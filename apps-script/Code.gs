@@ -51,6 +51,7 @@ const DEFAULT_SETTINGS = [
   ['TERM1_END', '', 'วันปิดภาคเรียนที่ 1 (YYYY-MM-DD)'],
   ['TERM2_START', '', 'วันเปิดภาคเรียนที่ 2 (YYYY-MM-DD)'],
   ['TERM2_END', '', 'วันปิดภาคเรียนที่ 2 (YYYY-MM-DD)'],
+  ['TEST_TIME', '', 'นาฬิกาทดสอบ HH:mm เช่น 08:25 · ใช้ได้เฉพาะโหมดทดสอบ · การแตะจะถูกบันทึกเป็นเวลานี้ของวันนั้น และช่อง "เครื่อง" มีคำว่า (ทดสอบ)'],
   ['ADMIN_PASSWORD', '', 'รหัสผู้ดูแลระบบ ใช้ปุ่ม "ผู้ดูแลระบบ" บนหน้าเว็บ (สลับโหมดทดสอบ/ใช้งานจริง และตั้งรหัส) · ตั้งในชีตนี้เท่านั้น'],
 ];
 
@@ -244,8 +245,15 @@ function tap_(p) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const ts = Number(p.ts) > 1700000000 ? new Date(Number(p.ts) * 1000) : new Date();
-    const dev = String(p.dev || '-').slice(0, 20);
+    let ts = Number(p.ts) > 1700000000 ? new Date(Number(p.ts) * 1000) : new Date();
+    let dev = String(p.dev || '-').slice(0, 20);
+    // นาฬิกาทดสอบ: เฉพาะโหมดทดสอบ — ใช้วันที่จริง แต่เวลาตาม TEST_TIME (วินาทีตามจริง)
+    const tt = testTime_(set);
+    if (tt && isOpen_()) {
+      const d0 = Utilities.formatDate(ts, TZ, 'yyyy-MM-dd'), sec = Utilities.formatDate(ts, TZ, 'ss');
+      ts = new Date(d0 + 'T' + tt + ':' + sec + '+07:00');
+      dev += ' (ทดสอบ)';
+    }
     const { sh, rows } = peopleRows_();
 
     let idx = rows.findIndex(r => normUid_(r[P.UID]) === uid);
@@ -498,9 +506,21 @@ function terms_(set) {
   });
   return t;
 }
+function testTime_(set) {
+  const v = set.TEST_TIME;
+  const t = v instanceof Date ? Utilities.formatDate(v, TZ, 'HH:mm') : String(v || '').trim();
+  const m = /^(\d{1,2}):(\d{2})$/.exec(t);
+  return m && +m[1] < 24 && +m[2] < 60 ? ('0' + m[1]).slice(-2) + ':' + m[2] : '';
+}
+function countTest_() {
+  const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
+  if (log.getLastRow() < 2) return 0;
+  return log.getRange(2, 10, log.getLastRow() - 1, 1).getValues().filter(r => String(r[0]).indexOf('(ทดสอบ)') >= 0).length;
+}
 function info_() {
   const set = settings_();
-  return { ok: true, open: isOpen_(), terms: terms_(set), onTime: cellText_(set.STAFF_ON_TIME || '08:30') };
+  const open = isOpen_();
+  return { ok: true, open, testTime: open ? testTime_(set) : '', terms: terms_(set), onTime: cellText_(set.STAFF_ON_TIME || '08:30') };
 }
 
 // สถานะรายวันของทุกคนในช่วง from..to
@@ -587,6 +607,14 @@ function admin_(p) {
       const live = p.value === 'live';
       if (live && (!set.TEACHER_PASSWORD || !set.HR_PASSWORD)) throw new Error('ตั้งรหัสดูรายงานและรหัสฝ่ายบุคคลให้ครบก่อนเปิดใช้งานจริง');
       setSetting_('OPEN_MODE', live ? 'FALSE' : 'TRUE');
+      if (live) setSetting_('TEST_TIME', '');                 // เปิดใช้จริง → ปิดนาฬิกาทดสอบ
+    } else if (op === 'testtime') {
+      const v = String(p.value || '').trim();
+      if (v && !testTime_({ TEST_TIME: v })) throw new Error('รูปแบบเวลาต้องเป็น HH:mm เช่น 08:25');
+      if (v && String(set.OPEN_MODE).toUpperCase() !== 'TRUE') throw new Error('ใช้นาฬิกาทดสอบได้เฉพาะโหมดทดสอบ');
+      setSetting_('TEST_TIME', v ? testTime_({ TEST_TIME: v }) : '');
+    } else if (op === 'cleartest') {
+      deleteRows_(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG), r => String(r[9]).indexOf('(ทดสอบ)') >= 0);
     } else if (op === 'setpw') {
       const v = String(p.value || '').trim();
       if (v.length < 4) throw new Error('รหัสต้องยาวอย่างน้อย 4 ตัวอักษร');
@@ -596,5 +624,6 @@ function admin_(p) {
     }
   } finally { lock.releaseLock(); }
   const s2 = settings_();
-  return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD };
+  return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD,
+           testTime: testTime_(s2), testCount: countTest_() };
 }

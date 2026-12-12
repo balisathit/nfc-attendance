@@ -180,12 +180,13 @@ async function api(params) {
   const r = await fetch(`${SCRIPT_URL}?${new URLSearchParams(params)}`);
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
-  if ('open' in j) setMode(j.open);
+  if ('open' in j) setMode(j.open, 'testTime' in j ? j.testTime : undefined);
   return j;
 }
-function setMode(open) {
+function setMode(open, tt) {
+  if (tt !== undefined) S.testTime = tt;
   const p = document.getElementById('modePill');
-  p.textContent = open ? 'โหมดทดสอบ · ทุกคนดูได้' : 'ใช้งานจริง';
+  p.textContent = open ? 'โหมดทดสอบ · ทุกคนดูได้' + (S.testTime ? ' · ⏰ นาฬิกาทดสอบ ' + S.testTime + ' น.' : '') : 'ใช้งานจริง';
   p.classList.toggle('live', !open);
 }
 
@@ -475,12 +476,19 @@ function adminOpen() {
         <div class="msg ${r.open ? '' : 'ok'}" style="background:${r.open ? 'var(--goldt)' : 'var(--greent)'}">สถานะตอนนี้: ${r.open ? 'โหมดทดสอบ (ทุกคนดูและติ๊กได้ ไม่ต้องใช้รหัส)' : 'ใช้งานจริง (ต้องใช้รหัส)'}</div>
         <div class="row"><input type="password" id="pView" placeholder="${r.hasView ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sView">ตั้งรหัสดูรายงาน</button></div>
         <div class="row"><input type="password" id="pHr" placeholder="${r.hasHr ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sHr">ตั้งรหัสฝ่ายบุคคล</button></div>
+        ${r.open ? `<hr><div class="eyebrow">⏰ นาฬิกาทดสอบ</div>
+        <p class="muted small" style="margin:2px 0 6px">${r.testTime ? 'เปิดอยู่: การแตะบัตรจะถูกบันทึกเป็นเวลา <b>' + r.testTime + ' น.</b> ของวันนั้น' : 'ปิดอยู่: บันทึกตามเวลาจริง'} · จอเครื่องสแกนยังแสดงเวลาจริง</p>
+        <div class="row"><input type="time" id="tT" value="${r.testTime || '08:25'}"><button class="btn sm" id="sT">ตั้งเวลา</button>${r.testTime ? '<button class="btn sm" id="cT">ปิดนาฬิกาทดสอบ</button>' : ''}</div>
+        <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
         <p class="muted small">รหัสดูรายงาน = ผู้บริหารและครูที่ได้รับอนุญาต · รหัสฝ่ายบุคคล = ใช้ติ๊กลา/ไปราชการ/วันหยุด</p>`;
       const g = id => body.querySelector('#' + id);
       g('sView').onclick = () => g('pView').value.trim() && call({ op: 'setpw', which: 'view', value: g('pView').value.trim() });
       g('sHr').onclick = () => g('pHr').value.trim() && call({ op: 'setpw', which: 'hr', value: g('pHr').value.trim() });
-      if (g('goLive')) g('goLive').onclick = () => confirm('เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') && call({ op: 'mode', value: 'live' }).then(() => { S.data = null; load(); });
+      if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { S.data = null; load(); });
+      if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { S.data = null; load(); });
+      if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { S.data = null; load(); });
+      if (g('goLive')) g('goLive').onclick = () => confirm('เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { S.data = null; load(); });
       if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { S.data = null; load(); });
     } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
