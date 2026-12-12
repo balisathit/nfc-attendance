@@ -8,7 +8,7 @@
  *    แล้วส่งขึ้นชีตเบื้องหลัง (งาน netTask บนแกน 0) คนถัดไปแตะต่อได้เลย ไม่ต้องรอ Google
  *  - บัตรที่ไม่มีในรายชื่อเครื่อง: รอคำตอบจากชีต (อาจเป็นบัตรที่รอผูก หรือรายชื่อเพิ่งเพิ่ม)
  *  - เน็ตล่ม: การแตะอยู่ในคิว (/queue.txt) ส่งตามให้เองเมื่อเน็ตกลับมา
- *  - โหลดรายชื่อใหม่ทุก 10 นาที · หน้ารอแสดงนาฬิกา อัปเดตทุกนาที
+ *  - โหลดรายชื่อใหม่ทุก 3 นาที · หน้ารอแสดงนาฬิกา อัปเดตทุกนาที
  *
  * ไลบรารี: MFRC522 (GithubCommunity 1.4.x) · GxEPD2 · U8g2_for_Adafruit_GFX
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
@@ -122,7 +122,7 @@ MFRC522 rfid(RC_SS, RC_RST);
 const char *PEOPLE_FILE = "/people.tsv";
 const char *QUEUE_FILE  = "/queue.txt";
 
-const uint32_t PEOPLE_EVERY_MS = 10UL * 60 * 1000;
+const uint32_t PEOPLE_EVERY_MS = 3UL * 60 * 1000;   // โหลดรายชื่อใหม่ทุก 3 นาที
 const uint32_t RETRY_MS        = 5000;    // ส่งไม่สำเร็จ รอเท่านี้แล้วลองใหม่
 const uint32_t WAIT_UNKNOWN_MS = 15000;   // บัตรที่ไม่มีในเครื่อง รอคำตอบจากชีตได้นานสุด
 
@@ -177,6 +177,27 @@ void printFit(const String &s, int x, int y, int maxW, const uint8_t *big, const
   printThai(s);
 }
 
+// บรรทัดชื่อ: ชื่อ (คำแรก) ตัวใหญ่ 24 + นามสกุล (ที่เหลือ) ตัว 16 ต่อท้ายบรรทัดเดียวกัน
+// ถ้านามสกุลยาวจนล้นจอ → ไม่แสดงนามสกุล · ถ้าชื่ออย่างเดียวยังล้น → ย่อเป็นตัว 16
+// ข้อความที่ไม่มีช่องว่าง (เช่น "ไม่พบบัตรในระบบ") แสดงตัวใหญ่ทั้งบรรทัดเหมือนเดิม
+void printName(const String &s, int x, int y, int maxW) {
+  String t = s; t.trim();
+  int sp = t.indexOf(' ');
+  if (sp < 0) { printFit(t, x, y, maxW, u8g2_font_etl24thai_t, u8g2_font_etl16thai_t); return; }
+  String first = t.substring(0, sp), last = t.substring(sp + 1); last.trim();
+  u8g2Fonts.setFont(u8g2_font_etl24thai_t);
+  int fw = thaiWidth(first);
+  if (fw > maxW) { printFit(first, x, y, maxW, u8g2_font_etl24thai_t, u8g2_font_etl16thai_t); return; }
+  u8g2Fonts.setCursor(x, y);
+  printThai(first);
+  u8g2Fonts.setFont(u8g2_font_etl16thai_t);
+  const int gap = 8;
+  if (last.length() && fw + gap + thaiWidth(last) <= maxW) {
+    u8g2Fonts.setCursor(x + fw + gap, y);
+    printThai(last);
+  }
+}
+
 // หน้าจอมาตรฐาน: แถบหัว + บรรทัดใหญ่ + 2 บรรทัดเล็ก
 // allowFull = true เฉพาะหน้ารอ: รีเฟรชเต็มจอ (กะพริบ ~2 วินาที) เพื่อล้างเงา จะไม่เกิดตอนแตะบัตร
 void drawScreenEx(const String &big, const String &l2, const String &l3, bool allowFull) {
@@ -192,13 +213,11 @@ void drawScreenEx(const String &big, const String &l2, const String &l3, bool al
     display.fillRect(0, 0, W, 24, GxEPD_BLACK);
     u8g2Fonts.setForegroundColor(GxEPD_WHITE);
     u8g2Fonts.setBackgroundColor(GxEPD_BLACK);
-    u8g2Fonts.setFont(u8g2_font_etl16thai_t);
-    u8g2Fonts.setCursor(6, 18);
-    printThai("โรงเรียนบาลีสาธิตศึกษา มจร");
+    printFit("โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่", 6, 18, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
 
     u8g2Fonts.setForegroundColor(GxEPD_BLACK);
     u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
-    printFit(big, 6, 62, W - 12, u8g2_font_etl24thai_t, u8g2_font_etl16thai_t);
+    printName(big, 6, 62, W - 12);
     printFit(l2, 6, 92, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
     printFit(l3, 6, 118, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
   } while (display.nextPage());
