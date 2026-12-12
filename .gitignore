@@ -1,0 +1,13 @@
+# รหัส WiFi และ DEVICE_KEY — ห้ามขึ้น GitHub
+config.h
+firmware/**/config.h
+
+# ไฟล์สำรองและข้อมูลบุคลากร
+_backup/
+*.xlsx
+*.csv
+
+# ไฟล์ระบบ
+.DS_Store
+Thumbs.db
+build/

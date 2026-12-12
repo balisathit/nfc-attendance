@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ระบบลงเวลาด้วยบัตร — โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่</title>
+<link rel="icon" href="logo.png">
+<style>
+@font-face{font-family:Mitr;font-weight:500;font-display:swap;src:url(fonts/mitr-thai-500-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Mitr;font-weight:500;font-display:swap;src:url(fonts/mitr-latin-500-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC}
+@font-face{font-family:Plex;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-thai-looped-thai-400-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Plex;font-weight:400;font-display:swap;src:url(fonts/ibm-plex-sans-thai-looped-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC}
+@font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(fonts/ibm-plex-sans-thai-looped-thai-600-normal.woff2) format("woff2");unicode-range:U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:Plex;font-weight:600;font-display:swap;src:url(fonts/ibm-plex-sans-thai-looped-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+2000-206F,U+20AC}
+/*
+  สไตล์: การ์ดขอบหมึกหนา เงาแข็ง (แบบห้องเรียนออนไลน์) · สีชมพูมหาจุฬา + ตราโรงเรียน (แบบระบบสแกนข้อสอบ)
+  ตัวหนังสือสีขาวบนพื้นชมพู ใส่ขอบเข้มให้อ่านง่าย (.wt)
+*/
+:root{
+  --p:#D65C86;--p2:#DE5C8E;--pd:#B8456E;--pt:#F6D9E1;--ink:#2a1f25;--mute:#6f6268;--bg:#faf6f8;--paper:#fff;--soft:#f6eef2;--line:#eadde3;
+  --gold:#e3a72f;--goldt:#fff4dc;--green:#2e9b5f;--greent:#e3f5ea;--red:#d64545;--redt:#fde8e8;--bluet:#e8f0fd;--violett:#f2ebfd;
+  --s-o:#7fcf9c;--s-l:#f2c35b;--s-a:#f39a6b;--s-v:#9ec0f0;--s-d:#c9aef0;--s-x:#ef7f8f;--s-h:#ece4e8;
+  --bw:2.5px;--sh:0 4px 0 var(--ink);--r:22px;
+  --wt:-1px -1px 0 #5a1a36,1px -1px 0 #5a1a36,-1px 1px 0 #5a1a36,1px 1px 0 #5a1a36,0 2px 0 #5a1a36;
+}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Plex,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,.big,.mitr{font-family:Mitr,Plex,sans-serif;font-weight:500;margin:0;line-height:1.2}
+h2{font-size:20px}
+.wt{color:#fff;text-shadow:var(--wt)}
+/* หัวเว็บ */
+header{background:linear-gradient(135deg,var(--p2),#C04A78);color:#fff;padding:14px max(4vw,16px) 16px;border-bottom:var(--bw) solid var(--ink)}
+.hd{max-width:1100px;margin:0 auto;display:flex;gap:12px;align-items:center}
+.hd img{width:58px;height:58px;border-radius:50%;background:#fff;border:3px solid var(--gold);flex:none}
+.hd h1{font-size:22px}.hd p{margin:0;font-size:13.5px;font-weight:600}
+.pillrow{max-width:1100px;margin:10px auto 0}
+.pill{display:inline-block;font-size:13px;font-weight:600;border:2px solid var(--ink);border-radius:99px;padding:1px 12px;color:var(--ink);background:var(--gold);box-shadow:0 2px 0 var(--ink)}
+.pill.live{background:var(--greent)}
+/* เมนู */
+.tabs{max-width:1100px;margin:16px auto 0;padding:0 max(4vw,16px);display:flex;gap:8px;flex-wrap:wrap}
+.tabs button{font:inherit;font-weight:600;border:var(--bw) solid var(--ink);background:#fff;color:var(--ink);border-radius:99px;padding:6px 18px;box-shadow:0 3px 0 var(--ink);cursor:pointer}
+.tabs button.on{background:var(--p);color:#fff;text-shadow:var(--wt)}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:var(--bw) solid var(--ink);display:none;grid-template-columns:repeat(4,1fr);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
+.bnav button{border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--mute);display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:52px}
+.bnav svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.bnav .on{color:var(--ink)}.bnav .on span{background:var(--pt);border-radius:99px;padding:0 8px;color:var(--pd)}
+main{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 110px}
+@media(max-width:800px){.tabs{display:none}.bnav{display:grid}.hd img{width:48px;height:48px}.hd h1{font-size:19px}}
+/* ส่วนประกอบ */
+.card{background:var(--paper);border:var(--bw) solid var(--ink);border-radius:var(--r);padding:16px;margin-bottom:16px;box-shadow:var(--sh)}
+.eyebrow{color:var(--pd);font-weight:600;font-size:14px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.seg{display:inline-flex;gap:4px;padding:4px;border:var(--bw) solid var(--ink);border-radius:18px;background:var(--soft);max-width:100%;overflow-x:auto}
+.seg button{flex:0 0 auto;border:2px solid transparent;background:none;color:var(--mute);font:inherit;font-weight:600;padding:5px 13px;border-radius:13px;white-space:nowrap;cursor:pointer}
+.seg button.on{background:var(--p);color:#fff;border-color:var(--ink);text-shadow:var(--wt)}
+.seg button:disabled{opacity:.4;cursor:not-allowed}
+input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:14px;padding:7px 12px;min-height:44px}
+.btn{font:inherit;font-weight:600;border:var(--bw) solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;padding:7px 16px;min-height:44px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 0 var(--ink)}
+.btn:active{transform:translateY(3px);box-shadow:none}
+.btn.pri{background:var(--p);color:#fff;text-shadow:var(--wt)}
+.btn.sm{min-height:34px;padding:2px 12px;font-size:14px;border-width:2px;border-radius:12px;box-shadow:0 2px 0 var(--ink)}
+.btn:disabled{opacity:.5;cursor:progress}
+.meta{margin-left:auto;font-size:14px;color:var(--mute)}
+.muted{color:var(--mute)}.small{font-size:14px}
+.msg{border:2px solid var(--ink);border-radius:14px;padding:10px 14px;margin-bottom:14px;font-weight:600}
+.msg.err{background:var(--redt)}.msg.ok{background:var(--greent)}
+.empty{padding:26px 10px;text-align:center;color:var(--mute)}
+.loading{padding:60px 0;text-align:center;color:var(--mute)}
+.spin{display:inline-block;width:1em;height:1em;margin-right:8px;vertical-align:-.15em;border:2.5px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+/* ตัวเลขสรุป */
+.kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:800px){.kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.k{border:var(--bw) solid var(--ink);border-radius:18px;padding:10px 12px;box-shadow:0 3px 0 var(--ink);background:#fff}
+.k .lb{font-size:13px;font-weight:600;color:var(--mute)}
+.k .big{font-size:30px;margin:2px 0}
+.k .tr{font-size:12.5px;font-weight:600;color:var(--mute)}.up{color:var(--green)!important}.dn{color:var(--red)!important}
+.k.g{background:var(--greent)}.k.y{background:var(--goldt)}.k.b{background:var(--bluet)}.k.v{background:var(--violett)}.k.r{background:var(--redt)}.k.p{background:var(--pt)}
+/* กราฟเวลามาถึง */
+.hist{display:flex;align-items:flex-end;gap:6px;height:200px;padding:14px 4px 0;border-bottom:var(--bw) solid var(--ink);position:relative}
+.hist .c{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%}
+.hist .b{width:100%;border:2px solid var(--ink);border-bottom:0;border-radius:10px 10px 0 0;background:var(--s-o)}
+.hist .b.l{background:var(--s-l)}
+.hist .n{font-size:12px;font-weight:600;color:var(--mute)}
+.hist .cut{position:absolute;top:0;bottom:0;border-left:3px dashed var(--red)}
+.hist .cut span{position:absolute;top:-4px;left:6px;font-size:12px;font-weight:700;color:var(--red);background:#fff;padding:0 4px;border-radius:6px;white-space:nowrap}
+.hx{display:flex;gap:6px;padding:4px 4px 0}.hx span{flex:1;text-align:center;font-size:11.5px;color:var(--mute);white-space:nowrap}
+.note{font-size:14px;color:var(--mute);margin-top:10px}.note b{color:var(--ink)}
+/* ปฏิทินรายบุคคล */
+.heat{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.heat table{border-collapse:separate;border-spacing:4px;font-size:13px}
+.heat td{width:var(--cs,26px);min-width:var(--cs,26px);height:var(--cs,26px);border:2px solid var(--ink);border-radius:8px;padding:0}
+.heat th{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
+.heat td.nm{border:0;width:auto;min-width:0;white-space:nowrap;padding-right:8px;font-weight:600;position:sticky;left:0;background:#fff;z-index:1}
+.heat.tiny td{border-width:1.5px;border-radius:4px}
+.lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px;margin-top:10px}.lg i{display:inline-block;width:14px;height:14px;border:2px solid var(--ink);border-radius:4px;vertical-align:-2px;margin-right:4px}
+/* รายวัน */
+.daybar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--ink);border-radius:16px;padding:8px 14px;margin-bottom:14px;background:#fff;font-weight:600}
+.daybar.hol{background:var(--goldt)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:16px}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.st{border:2px solid var(--ink);border-radius:14px;padding:6px 10px;background:#fff;display:flex;justify-content:space-between;align-items:center;gap:6px;font-weight:600;font-size:14px}
+.st b{font-family:Mitr,sans-serif;font-weight:500;font-size:22px}
+.roll{display:grid;gap:10px}
+.rr{background:#fff;border:2px solid var(--ink);border-radius:18px;padding:10px 12px;display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:6px 10px;align-items:center}
+.no{font-family:Mitr,sans-serif;text-align:center;background:var(--soft);border-radius:10px;padding:2px 0}
+.nm b{font-weight:600;overflow-wrap:anywhere}.nm small{display:block;color:var(--mute);font-size:13.5px}
+.tm{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+@media(max-width:640px){.rr{grid-template-columns:34px minmax(0,1fr)}.tm{grid-column:2;justify-content:flex-start}}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:13px;font-weight:600;border:2px solid var(--ink);border-radius:99px;padding:1px 10px;background:#fff;white-space:nowrap}
+.chip.o{background:var(--s-o)}.chip.l{background:var(--s-l)}.chip.a{background:var(--s-a)}.chip.v{background:var(--s-v)}.chip.d{background:var(--s-d)}.chip.x{background:var(--s-x)}.chip.none{background:var(--soft);color:var(--mute);border-color:var(--line)}
+.addlv{font:inherit;font-size:13px;font-weight:600;border:2px dashed var(--mute);background:#fff;color:var(--mute);border-radius:99px;padding:1px 10px;cursor:pointer}
+.addlv:hover{border-color:var(--pd);color:var(--pd)}
+.editor{grid-column:1/-1;border-top:2px dashed var(--line);padding-top:10px;display:grid;gap:8px}
+.choices{display:flex;flex-wrap:wrap;gap:6px}
+.choices button{font:inherit;font-size:14px;font-weight:600;border:2px solid var(--ink);background:#fff;border-radius:99px;padding:3px 12px;cursor:pointer}
+.choices button.on{background:var(--p);color:#fff;text-shadow:var(--wt)}
+.editor .row{display:flex;flex-wrap:wrap;gap:8px}.editor .row input{flex:1 1 180px}
+.linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--red);text-decoration:underline;cursor:pointer;padding:0 4px}
+/* ตาราง */
+.scroll{overflow-x:auto}
+table.t{border-collapse:collapse;width:100%;font-size:15px}
+table.t th,table.t td{border-bottom:1.5px dashed var(--line);padding:8px;text-align:left;vertical-align:middle}
+table.t th{font-size:13px;color:var(--mute);font-weight:600;white-space:nowrap}
+table.t td.num,table.t th.num{text-align:right;font-variant-numeric:tabular-nums}
+table.t td.nmc{min-width:170px}
+/* ผู้ดูแลระบบ */
+footer{text-align:center;color:var(--mute);font-size:13.5px;margin:6px 0 0}
+footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(--pd);text-decoration:underline;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(42,31,37,.45);z-index:40;display:grid;place-items:center;padding:16px}
+.sheet{background:#fff;border:var(--bw) solid var(--ink);border-radius:24px;box-shadow:var(--sh);width:min(520px,100%);max-height:90vh;overflow:auto;padding:18px}
+.sheet h2{margin-bottom:8px}
+.sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.sheet .row input{flex:1 1 180px}
+.sheet hr{border:0;border-top:2px dashed var(--line);margin:14px 0}
+</style>
+</head>
+<body>
+<header>
+  <div class="hd"><img src="logo.png" alt="ตราโรงเรียน"><div><h1 class="wt">ระบบลงเวลาด้วยบัตร</h1><p class="wt">โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่</p></div></div>
+  <div class="pillrow"><span class="pill" id="modePill">กำลังตรวจสอบ…</span></div>
+</header>
+<nav class="tabs" id="tabs"></nav>
+<main id="app"></main>
+<nav class="bnav" id="bnav"></nav>
+
+<script>
+/* ================= ตั้งค่า ================= */
+const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwCg4F2MIu7Ge8zfzWSkV4qe7f4RK8WrN6d89D5ZH4WZ4TePln5mbQ9XbBFiCxkZ2tF/exec';
+/* ========================================== */
+
+const app = document.getElementById('app');
+const PAGES = [
+  ['dash', 'แดชบอร์ด', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
+  ['day', 'รายวัน', '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>'],
+  ['month', 'รายเดือน', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
+  ['hol', 'วันหยุด', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+];
+const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา'], ['fy', 'ปีงบประมาณ']];
+const S = { page: 'dash', period: '30', date: today(), month: today().slice(0, 7), data: null, info: null, edit: null, draft: null, busy: false, timer: null };
+const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลังเที่ยง', v: 'ลา', d: 'ไปราชการ', x: 'ขาด' };
+
+/* ---------- ตัวช่วย ---------- */
+function today() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
+function addDays(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+const TH_MON = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const TH_MS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function thDate(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} ${TH_MON[m - 1]} ${y + 543}`; }
+function thShort(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} ${TH_MS[m - 1]} ${String(y + 543).slice(2)}`; }
+function thMonth(ym) { const [y, m] = ym.split('-').map(Number); return `${TH_MON[m - 1]} ${y + 543}`; }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function fmt(n) { return Number.isInteger(n) ? String(n) : n.toFixed(1); }
+function pct(a, b) { return b ? Math.round(a / b * 100) : 0; }
+function store(k, v) { try { if (v === undefined) return sessionStorage.getItem(k) || ''; v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); } catch (e) { S['_' + k] = v; return S['_' + k] || ''; } }
+const pw = () => store('nfc_pw'), hpw = () => store('nfc_hpw');
+function who() { try { return localStorage.getItem('nfc_by') || ''; } catch (e) { return ''; } }
+function setWho(v) { try { localStorage.setItem('nfc_by', v); } catch (e) {} }
+
+async function api(params) {
+  const r = await fetch(`${SCRIPT_URL}?${new URLSearchParams(params)}`);
+  const j = await r.json();
+  if (!j.ok) throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
+  if ('open' in j) setMode(j.open);
+  return j;
+}
+function setMode(open) {
+  const p = document.getElementById('modePill');
+  p.textContent = open ? 'โหมดทดสอบ · ทุกคนดูได้' : 'ใช้งานจริง';
+  p.classList.toggle('live', !open);
+}
+
+/* ---------- เมนู ---------- */
+function nav() {
+  document.getElementById('tabs').innerHTML = PAGES.map(([k, t]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}">${t}</button>`).join('');
+  document.getElementById('bnav').innerHTML = PAGES.map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; S.data = null; nav(); load(); window.scrollTo(0, 0); });
+}
+const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button></footer>`;
+
+/* ---------- โหลดข้อมูลตามหน้า ---------- */
+function periodRange(k) {
+  const t = today(), T = (S.info && S.info.terms) || {};
+  if (k === '7') return [addDays(t, -6), t];
+  if (k === '30') return [addDays(t, -29), t];
+  if (k === 'month') return [t.slice(0, 8) + '01', t];
+  if (k === 'fy') { const y = +t.slice(0, 4), m = +t.slice(5, 7); return [`${m >= 10 ? y : y - 1}-10-01`, t]; }
+  if (k === 'year') return T.TERM1_START && T.TERM2_END ? [T.TERM1_START, T.TERM2_END < t ? T.TERM2_END : t] : null;
+  if (k === 'term') {
+    if (T.TERM2_START && t >= T.TERM2_START && T.TERM2_END) return [T.TERM2_START, T.TERM2_END < t ? T.TERM2_END : t];
+    if (T.TERM1_START && T.TERM1_END && t >= T.TERM1_START) return [T.TERM1_START, T.TERM1_END < t ? T.TERM1_END : t];
+    return null;
+  }
+}
+
+async function load() {
+  clearTimeout(S.timer);
+  app.innerHTML = `<div class="loading"><span class="spin"></span>กำลังโหลด…</div>`;
+  try {
+    if (!S.info) S.info = await api({ action: 'info' });
+    if (S.page === 'dash') {
+      const r = periodRange(S.period) || periodRange('30');
+      S.data = await api({ action: 'dashboard', from: r[0], to: r[1], pw: pw() });
+    } else if (S.page === 'day') {
+      S.data = await api({ action: 'day', type: 'teacher', date: S.date, pw: pw() });
+      if (S.date === today()) S.timer = setTimeout(() => { if (!S.edit) load(); }, 60000);
+    } else if (S.page === 'month') {
+      S.data = await api({ action: 'month', type: 'teacher', month: S.month, pw: pw() });
+    } else {
+      S.data = await api({ action: 'holidays', pw: pw() });
+    }
+    render();
+  } catch (e) {
+    if (/รหัสผ่านไม่ถูกต้อง/.test(e.message)) { store('nfc_pw', ''); return login(e.message); }
+    app.innerHTML = `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="load()">ลองใหม่</button>` + footer();
+    bindFooter();
+  }
+}
+
+function login(err) {
+  app.innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
+    <div class="eyebrow">ใช้งานจริง</div><h2>ใส่รหัสดูรายงาน</h2>
+    <p class="muted small">ขอรหัสได้ที่ฝ่ายบุคคลหรือผู้บริหาร</p>
+    ${err ? `<div class="msg err">${esc(err)}</div>` : ''}
+    <form id="f" class="bar" style="margin:0"><input type="password" id="p" placeholder="รหัสผ่าน" style="flex:1" required><button class="btn pri">เข้าดู</button></form>
+  </div>` + footer();
+  document.getElementById('f').onsubmit = e => { e.preventDefault(); store('nfc_pw', document.getElementById('p').value.trim()); load(); };
+  bindFooter();
+}
+
+function render() {
+  const d = S.data;
+  let h = '';
+  if (S.page === 'dash') h = renderDash(d);
+  else if (S.page === 'day') h = renderDay(d);
+  else if (S.page === 'month') h = renderMonth(d);
+  else h = renderHol(d);
+  app.innerHTML = h + footer();
+  bindPage();
+  bindFooter();
+}
+
+/* ================= แดชบอร์ด ================= */
+function trend(cur, prev, unit, lowerIsBetter, hasPrev) {
+  if (!hasPrev) return '<div class="tr">ยังไม่มีข้อมูลช่วงก่อน</div>';
+  const diff = Math.round((cur - prev) * 10) / 10;
+  if (!diff) return '<div class="tr">เท่ากับช่วงก่อน</div>';
+  const good = lowerIsBetter ? diff < 0 : diff > 0;
+  return `<div class="tr ${good ? 'up' : 'dn'}">${diff > 0 ? '↑' : '↓'} ${fmt(Math.abs(diff))}${unit} จากช่วงก่อน</div>`;
+}
+function renderDash(d) {
+  const s = d.sum, p = d.prev.sum, hp = d.prev.workdays > 0;
+  const on = pct(s.onTime, s.arrivals), lt = pct(s.late + s.afterNoon, s.arrivals);
+  const pon = pct(p.onTime, p.arrivals), plt = pct(p.late + p.afterNoon, p.arrivals);
+  const T = (S.info && S.info.terms) || {};
+  const seg = PERIODS.map(([k, t]) => `<button data-per="${k}" class="${S.period === k ? 'on' : ''}" ${periodRange(k) ? '' : 'disabled title="ตั้งวันเปิด-ปิดภาคเรียนในชีต ตั้งค่า ก่อน"'}>${t}</button>`).join('');
+  return `<div class="bar"><div class="seg">${seg}</div><span class="meta">${thShort(d.from)} – ${thShort(d.to)}</span></div>
+  <div class="kpi">
+    <div class="k g"><div class="lb">มาตรงเวลา</div><div class="big">${on}%</div>${trend(on, pon, '%', false, hp)}</div>
+    <div class="k y"><div class="lb">มาสาย</div><div class="big">${lt}%</div>${trend(lt, plt, '%', true, hp)}</div>
+    <div class="k b"><div class="lb">วันลารวม</div><div class="big">${fmt(s.leave)}</div>${trend(s.leave, p.leave, ' วัน', true, hp)}</div>
+    <div class="k v"><div class="lb">ไปราชการ</div><div class="big">${fmt(s.duty)}</div><div class="tr">${hp ? 'ช่วงก่อน ' + fmt(p.duty) + ' วัน' : 'ยังไม่มีข้อมูลช่วงก่อน'}</div></div>
+    <div class="k r"><div class="lb">ขาด</div><div class="big">${fmt(s.absent)}</div>${trend(s.absent, p.absent, ' วัน', true, hp)}</div>
+    <div class="k p"><div class="lb">วันทำงาน</div><div class="big">${d.workdays.length}</div><div class="tr">${d.holidays ? 'หักวันหยุด ' + d.holidays + ' วัน' : 'ไม่รวมเสาร์-อาทิตย์'}</div></div>
+  </div>
+  ${histCard(d)}
+  ${heatCard(d)}`;
+}
+function toMin(hm) { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); }
+function hm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
+function histCard(d) {
+  const cut = toMin(d.onTime || '08:30');
+  const a = d.arrivals;
+  if (!a.length) return `<div class="card"><div class="eyebrow">เวลามาถึง</div><h2>ส่วนใหญ่มาถึงกี่โมง</h2><div class="empty">ยังไม่มีการแตะบัตรในช่วงนี้</div></div>`;
+  const start = cut - 90, end = cut + 60, step = 10;                 // 07:00 – 09:30 เมื่อเข้างาน 08:30
+  const bins = []; for (let m = start; m < end; m += step) bins.push({ m, n: 0 });
+  a.forEach(x => { let i = Math.floor((x - start) / step); i = Math.max(0, Math.min(bins.length - 1, i)); bins[i].n++; });
+  const mx = Math.max(...bins.map(b => b.n), 1);
+  const cutIdx = (cut - start) / step;
+  const before = a.filter(x => x <= cut).length;
+  const peak = bins.reduce((p, b) => b.n > p.n ? b : p, bins[0]);
+  const near = a.filter(x => x > cut - 10 && x <= cut).length;
+  return `<div class="card"><div class="eyebrow">เวลามาถึง</div><h2>ส่วนใหญ่มาถึงกี่โมง</h2>
+    <div class="hist">${bins.map((b, i) => `<div class="c"><span class="n">${b.n || ''}</span><div class="b ${b.m >= cut ? 'l' : ''}" style="height:${b.n / mx * 82}%"></div></div>`).join('')}
+      <div class="cut" style="left:${cutIdx / bins.length * 100}%"><span>${hm(cut)}</span></div></div>
+    <div class="hx">${bins.map((b, i) => `<span>${i % 2 ? '' : (i === 0 ? '≤' : '') + hm(b.m)}</span>`).join('')}</div>
+    <div class="note">มาถึงไม่เกิน ${hm(cut)} <b>${pct(before, a.length)}%</b> · ช่วงที่คนมามากที่สุด <b>${hm(peak.m)}–${hm(peak.m + step - 1)}</b> · เกือบสาย (10 นาทีสุดท้าย) <b>${near} ครั้ง</b> · ทั้งหมด ${a.length} ครั้ง</div></div>`;
+}
+function heatCard(d) {
+  const days = d.workdays;
+  if (!days.length || !d.people.length) return `<div class="card"><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>ยังไม่มีวันทำงานในช่วงนี้</h2></div>`;
+  const tiny = days.length > 45, cs = tiny ? 14 : 26;
+  const head = days.map((x, i) => {
+    if (!tiny) return `<th title="${thDate(x)}">${+x.slice(8)}</th>`;
+    const first = i === 0 || x.slice(5, 7) !== days[i - 1].slice(5, 7);
+    return `<th>${first ? TH_MS[+x.slice(5, 7) - 1] : ''}</th>`;
+  }).join('');
+  const rows = d.people.map(p => `<tr><td class="nm">${esc(p.name)}</td>${days.map(x => {
+    const k = p.s[x] || 'x';
+    return `<td style="background:var(--s-${k})" title="${esc(p.name)} · ${thDate(x)} · ${STATUS[k]}${p.t[x] ? ' ' + p.t[x] + ' น.' : ''}"></td>`;
+  }).join('')}</tr>`).join('');
+  return `<div class="card"><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>
+    <p class="muted small" style="margin:2px 0 6px">1 ช่อง = 1 วันทำงาน · แตะค้าง/ชี้ที่ช่องเพื่อดูรายละเอียด</p>
+    <div class="heat ${tiny ? 'tiny' : ''}" style="--cs:${cs}px"><table><tr><th></th>${head}</tr>${rows}</table></div>
+    <div class="lg">${Object.entries(STATUS).map(([k, t]) => `<span><i style="background:var(--s-${k})"></i>${t}</span>`).join('')}<span><i style="background:var(--s-h)"></i>วันหยุด (ไม่แสดง)</span></div></div>`;
+}
+
+/* ================= รายวัน ================= */
+function lvChip(l) { return l ? `<span class="chip ${l.type === 'ไปราชการ' ? 'd' : 'v'}" title="${esc((l.note || '') + (l.by ? ' · บันทึกโดย ' + l.by : ''))}">${esc(l.type)}${l.part && l.part !== 'เต็มวัน' ? ' (' + esc(l.part) + ')' : ''}</span>` : ''; }
+function noteChip(n) { const c = n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a'; return n ? `<span class="chip ${c}">${esc(n)}</span>` : ''; }
+function renderDay(d) {
+  const t = today(), past = S.date < t, future = S.date > t;
+  const c = { in: 0, on: 0, late: 0, after: 0, lv: 0, du: 0, abs: 0, early: 0 };
+  d.people.forEach(p => {
+    if (p.leave) { if (p.leave.type === 'ไปราชการ') c.du++; else c.lv++; }
+    if (p.in) { c.in++; if (p.inNote === 'ตรงเวลา') c.on++; else if (p.inNote === 'สาย') c.late++; else c.after++; }
+    else if (!p.leave) c.abs++;
+    if (p.outNote === 'กลับก่อนเวลา') c.early++;
+  });
+  const hol = d.holiday ? `<div class="daybar hol"><span>📅 ${esc(d.holiday)} — ไม่นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
+    : d.forcedWork ? `<div class="daybar"><span>🛠 ${esc(d.dayLabel)} — นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
+    : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span><button class="addlv" id="workSet">ตั้งเป็นวันทำงาน</button></div>`
+    : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></div>`;
+  const rows = d.people.map((p, i) => {
+    const ed = S.edit === p.key;
+    const inTxt = p.in ? `<span class="mitr">${esc(p.in)}</span>${noteChip(p.inNote)}` : p.leave ? '' : future ? '' : `<span class="chip ${past ? 'x' : 'none'}">${past ? 'ไม่มา' : 'ยังไม่มา'}</span>`;
+    const outTxt = p.out ? `<span class="muted small">กลับ</span> <span class="mitr">${esc(p.out)}</span>${noteChip(p.outNote)}` : '';
+    const lv = p.leave ? `${lvChip(p.leave)} <button class="addlv" data-lv="${esc(p.key)}">แก้</button>` : `<button class="addlv" data-lv="${esc(p.key)}">+ ลา/ราชการ</button>`;
+    return `<div class="rr"><div class="no">${i + 1}</div><div class="nm"><b>${esc(p.name)}</b><small>${esc(p.group)}${p.leave && p.leave.note ? ' · ' + esc(p.leave.note) : ''}</small></div>
+      <div class="tm">${inTxt}${outTxt}${lv}</div>${ed ? editor(p) : ''}</div>`;
+  }).join('');
+  return `<div class="bar"><input type="date" id="pick" value="${S.date}">${S.date !== t ? '<button class="btn sm" id="toToday">วันนี้</button>' : ''}<button class="btn sm" id="reload">รีเฟรช</button>
+    <span class="meta">${thDate(d.date)}${d.updated ? ' · อัปเดต ' + d.updated + ' น.' : ''}</span></div>
+  ${hol}
+  <div class="stats">
+    <div class="st">มาแล้ว <b>${c.in}/${d.people.length}</b></div><div class="st">ตรงเวลา <b style="color:var(--green)">${c.on}</b></div>
+    <div class="st">สาย <b style="color:#b07a10">${c.late}</b></div><div class="st">หลังเที่ยง <b style="color:#c4602b">${c.after}</b></div>
+    <div class="st">ลา <b style="color:#3b6cc4">${c.lv}</b></div><div class="st">ไปราชการ <b style="color:#7a4fc4">${c.du}</b></div>
+    <div class="st">${past ? 'ไม่มา' : 'ยังไม่มา'} <b style="color:var(--red)">${c.abs}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
+  </div>
+  <div class="roll">${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+}
+function editor(p) {
+  const d = S.data, r = S.draft;
+  const ch = (arr, cur, a) => arr.map(x => `<button class="${x === cur ? 'on' : ''}" data-${a}="${esc(x)}">${esc(x === 'ไปราชการ' ? 'ไปราชการ / อบรม' : x)}</button>`).join('');
+  return `<div class="editor"><div class="small"><b>${thDate(S.date)}</b> · เลือกประเภทและช่วงเวลา</div>
+    <div class="choices">${ch(d.leaveTypes || [], r.type, 'lt')}</div>
+    <div class="choices">${ch(d.leaveParts || [], r.part, 'lp')}</div>
+    <div class="row"><input id="lvNote" placeholder="หมายเหตุ (ถ้ามี) เช่น อบรมที่ สพท." value="${esc(r.note)}"><input id="lvBy" placeholder="ผู้บันทึก" value="${esc(r.by)}" style="flex:0 1 160px"></div>
+    <div class="row"><button class="btn pri sm" id="lvSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'บันทึก'}</button>
+      <button class="btn sm" id="lvCancel">ยกเลิก</button>${p.leave ? '<button class="linkbtn" id="lvClear">ลบรายการนี้</button>' : ''}</div></div>`;
+}
+
+/* ================= รายเดือน ================= */
+function renderMonth(d) {
+  const n = v => v ? fmt(v) : '0';
+  const rows = d.people.map((p, i) => `<tr><td>${i + 1}</td><td class="nmc"><b>${esc(p.name)}</b><div class="muted small">${esc(p.group)}</div></td>
+    <td class="num">${p.present}</td><td class="num">${p.late ? `<span class="chip l">${p.late}</span>` : 0}</td><td class="num">${p.afterNoon ? `<span class="chip a">${p.afterNoon}</span>` : 0}</td>
+    <td class="num">${p.early || 0}</td><td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>
+    <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td></tr>`).join('');
+  return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button>
+    <span class="meta">${thMonth(d.month)} · วันทำงาน ${d.workdays ?? d.schoolDays} วัน${d.holidays ? ' (หักวันหยุด ' + d.holidays + ')' : ''}</span></div>
+  <div class="card"><div class="scroll"><table class="t"><thead><tr><th>#</th><th>ชื่อ</th><th class="num">มา</th><th class="num">สาย</th><th class="num">หลังเที่ยง</th><th class="num">กลับก่อน</th>
+    <th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาอื่น</th><th class="num">ไปราชการ</th><th class="num">ขาด</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted small" style="margin:10px 0 0">นับเป็นวัน (ครึ่งวัน = 0.5) · "ขาด" = วันทำงานที่ไม่ได้แตะบัตรเข้า และไม่มีบันทึกลา/ไปราชการ · เริ่มนับตั้งแต่วันแรกที่ใช้ระบบ</p></div>`;
+}
+
+/* ================= วันหยุด ================= */
+function renderHol(d) {
+  const t = today();
+  const up = d.holidays.filter(h => h.date >= t), past = d.holidays.filter(h => h.date < t).reverse();
+  const list = l => l.length ? `<table class="t"><tbody>${l.map(h => `<tr><td>${thDate(h.date)}</td><td>${esc(h.name)}</td><td class="num"><button class="linkbtn" data-holdel="${h.date}">ลบ</button></td></tr>`).join('')}</tbody></table>` : '<div class="empty">ยังไม่มี</div>';
+  return `<div class="card"><div class="eyebrow">เพิ่มล่วงหน้าได้ · เลือกเป็นช่วงวันได้ (ข้ามวันอาทิตย์ให้เอง) · วันพระให้ตั้งชื่อขึ้นต้นว่า "วันพระ" เพื่อให้วันเสาร์เป็นวันเรียนชดเชย</div><h2>เพิ่มวันหยุด</h2>
+    <div class="bar" style="margin:10px 0 0"><label class="small">ตั้งแต่ <input type="date" id="hFrom" value="${t}"></label><label class="small">ถึง <input type="date" id="hTo" value="${t}"></label>
+    <input id="hName" placeholder="ชื่อวันหยุด เช่น วันพ่อแห่งชาติ" style="flex:1 1 200px"><button class="btn pri" id="hAdd" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'เพิ่ม'}</button></div></div>
+  <div class="card"><div class="eyebrow">${up.length} วัน</div><h2>วันหยุดที่จะถึง</h2>${list(up)}</div>
+  <div class="card"><div class="eyebrow">${past.length} วัน</div><h2>วันหยุดที่ผ่านมา</h2>${list(past)}</div>`;
+}
+
+/* ================= ปุ่มต่าง ๆ ================= */
+function bindPage() {
+  const $ = id => document.getElementById(id);
+  document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { S.period = b.dataset.per; load(); });
+  if ($('pick')) $('pick').onchange = e => { if (e.target.value) { S.date = e.target.value; S.edit = null; load(); } };
+  if ($('pickM')) $('pickM').onchange = e => { if (e.target.value) { S.month = e.target.value; load(); } };
+  if ($('toToday')) $('toToday').onclick = () => { S.date = today(); S.edit = null; load(); };
+  if ($('reload')) $('reload').onclick = load;
+  // การลา
+  document.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => {
+    const p = S.data.people.find(x => x.key === b.dataset.lv);
+    S.edit = p.key; S.draft = { type: p.leave ? p.leave.type : '', part: p.leave ? p.leave.part : 'เต็มวัน', note: p.leave ? p.leave.note : '', by: who() };
+    render();
+  });
+  const keep = () => { if ($('lvNote')) S.draft.note = $('lvNote').value.trim(); if ($('lvBy')) S.draft.by = $('lvBy').value.trim(); };
+  document.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { keep(); S.draft.type = b.dataset.lt; render(); });
+  document.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => { keep(); S.draft.part = b.dataset.lp; render(); });
+  if ($('lvCancel')) $('lvCancel').onclick = () => { S.edit = null; render(); };
+  if ($('lvSave')) $('lvSave').onclick = () => {
+    keep(); if (!S.draft.type) return toast('เลือกประเภทก่อน');
+    if (S.draft.by) setWho(S.draft.by);
+    write({ action: 'setLeave', date: S.date, key: S.edit, ltype: S.draft.type, part: S.draft.part, note: S.draft.note, by: S.draft.by });
+  };
+  if ($('lvClear')) $('lvClear').onclick = () => { if (confirm('ลบรายการลา/ไปราชการของวันนี้?')) write({ action: 'clearLeave', date: S.date, key: S.edit }); };
+  // วันหยุด
+  if ($('holSet')) $('holSet').onclick = () => { const n = prompt('ชื่อวันหยุด', 'วันหยุด'); if (n) write({ action: 'setHoliday', from: S.date, to: S.date, name: n.trim(), by: who() }); };
+  if ($('holClear')) $('holClear').onclick = () => { if (confirm('ยกเลิกรายการของวันนี้ แล้วกลับไปใช้ปฏิทินปกติ?')) write({ action: 'clearHoliday', date: S.date }); };
+  if ($('workSet')) $('workSet').onclick = () => { const n = prompt('เหตุผล (เช่น กิจกรรมพิเศษ)', 'กิจกรรมพิเศษ'); if (n !== null) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันทำงาน · ' + (n.trim() || 'พิเศษ'), by: who() }); };
+  if ($('hAdd')) $('hAdd').onclick = () => {
+    const from = $('hFrom').value, to = $('hTo').value || from, name = $('hName').value.trim();
+    if (!from || !name) return toast('ใส่วันที่และชื่อวันหยุด');
+    if (to < from) return toast('วันที่สิ้นสุดต้องไม่ก่อนวันเริ่ม');
+    write({ action: 'setHoliday', from, to, name, by: who() });
+  };
+  document.querySelectorAll('[data-holdel]').forEach(b => b.onclick = () => { if (confirm('ลบวันหยุด ' + thDate(b.dataset.holdel) + ' ?')) write({ action: 'clearHoliday', date: b.dataset.holdel }); });
+}
+function toast(t) { alert(t); }
+
+// บันทึก (ลา / วันหยุด) — ถ้าใช้งานจริงแล้วจะถามรหัสฝ่ายบุคคลครั้งแรก
+async function write(params) {
+  S.busy = true; render();
+  try {
+    await api(Object.assign({ pw: pw(), hpw: hpw() }, params));
+    S.busy = false; S.edit = null; load();
+  } catch (e) {
+    S.busy = false;
+    if (/รหัสผ่านฝ่ายบุคคล/.test(e.message)) {
+      const v = prompt('ใส่รหัสฝ่ายบุคคล / ผู้บริหาร เพื่อบันทึก');
+      store('nfc_hpw', (v || '').trim());
+      if (v) return write(params);
+      render(); return;
+    }
+    render(); toast(e.message);
+  }
+}
+
+/* ================= ผู้ดูแลระบบ ================= */
+function bindFooter() { const b = document.getElementById('adminBtn'); if (b) b.onclick = adminOpen; }
+function adminOpen() {
+  const m = document.createElement('div');
+  m.className = 'modal';
+  m.innerHTML = `<div class="sheet"><div class="eyebrow">ผู้ดูแลระบบ</div><h2>ตั้งค่าการใช้งาน</h2>
+    <p class="muted small">ใช้รหัส ADMIN_PASSWORD ที่ตั้งไว้ในชีต "ตั้งค่า"</p>
+    <form class="row" id="aF"><input type="password" id="aP" placeholder="รหัสผู้ดูแลระบบ" required><button class="btn pri">ตรวจสอบ</button></form>
+    <div id="aBody"></div><hr><button class="btn sm" id="aClose">ปิด</button></div>`;
+  document.body.appendChild(m);
+  const close = () => m.remove();
+  m.onclick = e => { if (e.target === m) close(); };
+  m.querySelector('#aClose').onclick = close;
+  let apw = '';
+  const body = m.querySelector('#aBody');
+  const call = async (extra) => {
+    body.innerHTML = '<p><span class="spin"></span>กำลังดำเนินการ…</p>';
+    try {
+      const r = await api(Object.assign({ action: 'admin', apw }, extra));
+      body.innerHTML = `
+        <div class="msg ${r.open ? '' : 'ok'}" style="background:${r.open ? 'var(--goldt)' : 'var(--greent)'}">สถานะตอนนี้: ${r.open ? 'โหมดทดสอบ (ทุกคนดูและติ๊กได้ ไม่ต้องใช้รหัส)' : 'ใช้งานจริง (ต้องใช้รหัส)'}</div>
+        <div class="row"><input type="password" id="pView" placeholder="${r.hasView ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sView">ตั้งรหัสดูรายงาน</button></div>
+        <div class="row"><input type="password" id="pHr" placeholder="${r.hasHr ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sHr">ตั้งรหัสฝ่ายบุคคล</button></div>
+        <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
+        <p class="muted small">รหัสดูรายงาน = ผู้บริหารและครูที่ได้รับอนุญาต · รหัสฝ่ายบุคคล = ใช้ติ๊กลา/ไปราชการ/วันหยุด</p>`;
+      const g = id => body.querySelector('#' + id);
+      g('sView').onclick = () => g('pView').value.trim() && call({ op: 'setpw', which: 'view', value: g('pView').value.trim() });
+      g('sHr').onclick = () => g('pHr').value.trim() && call({ op: 'setpw', which: 'hr', value: g('pHr').value.trim() });
+      if (g('goLive')) g('goLive').onclick = () => confirm('เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') && call({ op: 'mode', value: 'live' }).then(() => { S.data = null; load(); });
+      if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { S.data = null; load(); });
+    } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+  };
+  m.querySelector('#aF').onsubmit = e => { e.preventDefault(); apw = m.querySelector('#aP').value.trim(); call({ op: 'info' }); };
+  m.querySelector('#aP').focus();
+}
+
+nav();
+load();
+</script>
+</body>
+</html>
