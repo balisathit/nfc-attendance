@@ -2,11 +2,12 @@
  * ระบบลงเวลาด้วยบัตร NFC — โรงเรียนบาลีสาธิตศึกษา มจร วิทยาเขตเชียงใหม่
  * Google Apps Script (ผูกกับ Google Sheet)
  *
- * ชีตที่ใช้:  บุคคล · บันทึกเวลา · ตั้งค่า · การลา · วันหยุด
+ * ชีตที่ใช้:  บุคคล · บันทึกเวลา · ตั้งค่า · การลา · วันหยุด · สถานะเครื่อง (สร้างเองเมื่อเครื่องส่งสถานะครั้งแรก)
  * Endpoint (GET เท่านั้น เพื่อให้ ESP32 และ GitHub Pages เรียกได้ง่าย):
  *   ?action=ping
  *   ?action=people&key=DEVICE_KEY                       → TSV: uid \t ชื่อ \t ตำแหน่ง/ชั้น \t ประเภท
  *   ?action=tap&key=DEVICE_KEY&uid=XXXX&ts=EPOCH&dev=A  → TSV: OK|BOUND|UNKNOWN|DUP \t ...
+ *   ?action=status&key=DEVICE_KEY&dev=A&fw=..&rssi=..&ip=..&q=..&up=..&rr=..&ppl=..&heap=..&ota=..&ssid=..  → OK
  *   ?action=day&date=YYYY-MM-DD&type=teacher|student[&pw=...]   → JSON
  *   ?action=month&month=YYYY-MM&type=teacher&pw=...              → JSON
  *   ?action=setLeave&date=YYYY-MM-DD&key=รหัส&ltype=ลาป่วย&part=เต็มวัน&note=..&by=..&pw=..   → JSON
@@ -25,6 +26,9 @@ const SH_LOG = 'บันทึกเวลา';
 const SH_SET = 'ตั้งค่า';
 const SH_LEAVE = 'การลา';
 const SH_HOL = 'วันหยุด';
+const SH_DEV = 'สถานะเครื่อง';
+const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุด', 'เวอร์ชัน', 'สัญญาณ (dBm)', 'ระดับสัญญาณ', 'WiFi', 'IP', 'รอส่ง', 'รายชื่อในเครื่อง',
+                    'เปิดเครื่องมาแล้ว (นาที)', 'เปิดเครื่องล่าสุดเมื่อ', 'สาเหตุรีสตาร์ท', 'หน่วยความจำว่าง (KB)', 'อัปเดตผ่าน WiFi'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
 const P = { UID: 0, CODE: 1, NAME: 2, TYPE: 3, GROUP: 4, ACTIVE: 5, PAIR: 6 };
@@ -208,6 +212,7 @@ function doGet(e) {
       case 'ping': return text_('PONG\t' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'));
       case 'people': return people_(p);
       case 'tap': return tap_(p);
+      case 'status': return status_(p);
       case 'day': return json_(day_(p));
       case 'month': return json_(month_(p));
       case 'setLeave': return json_(setLeave_(p));
@@ -221,7 +226,7 @@ function doGet(e) {
       default: return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {
-    return p.action === 'tap' || p.action === 'people' ? text_('ERR\t' + err.message) : json_({ ok: false, error: err.message });
+    return p.action === 'tap' || p.action === 'people' || p.action === 'status' ? text_('ERR\t' + err.message) : json_({ ok: false, error: err.message });
   }
 }
 
@@ -233,6 +238,34 @@ function people_(p) {
     .filter(r => normUid_(r[P.UID]) && r[P.ACTIVE] !== false)
     .map(r => [normUid_(r[P.UID]), r[P.NAME], r[P.GROUP], r[P.TYPE]].map(x => String(x).replace(/[\t\n]/g, ' ')).join('\t'));
   return text_('PEOPLE\t' + lines.length + '\n' + lines.join('\n'));
+}
+
+/* ========================= ESP32: สถานะเครื่อง ========================= */
+// 1 แถวต่อ 1 เครื่อง (เขียนทับแถวเดิม) — ใช้ดูว่าเครื่องยังออนไลน์ สัญญาณ WiFi ดีไหม มีรายการค้างส่งไหม
+function status_(p) {
+  const set = settings_();
+  if (p.key !== set.DEVICE_KEY) return text_('ERR\tkey');
+  const dev = String(p.dev || '-').slice(0, 20);
+  const rssi = Number(p.rssi) || 0;
+  const level = rssi >= -60 ? 'ดีมาก' : rssi >= -70 ? 'ใช้ได้' : rssi >= -80 ? 'อ่อน' : 'อ่อนมาก';
+  const upMin = Number(p.up) || 0;
+  const now = new Date();
+  const row = [dev, now, String(p.fw || ''), rssi, level, String(p.ssid || ''), String(p.ip || ''), Number(p.q) || 0,
+               Number(p.ppl) || 0, upMin, new Date(now.getTime() - upMin * 60000), String(p.rr || ''), Number(p.heap) || 0,
+               p.ota === '1' ? 'เปิด' : 'ปิด'];
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureSheet_(SH_DEV, DEV_HEADER, 'A:A');
+    const n = sh.getLastRow() - 1;
+    const names = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(r => String(r[0])) : [];
+    const i = names.indexOf(dev);
+    const r = i >= 0 ? i + 2 : sh.getLastRow() + 1;
+    sh.getRange(r, 1, 1, row.length).setValues([row]);
+    sh.getRange(r, 2).setNumberFormat('yyyy-mm-dd hh:mm');
+    sh.getRange(r, 11).setNumberFormat('yyyy-mm-dd hh:mm');
+  } finally { lock.releaseLock(); }
+  return text_('OK');
 }
 
 /* ========================= ESP32: แตะบัตร ========================= */

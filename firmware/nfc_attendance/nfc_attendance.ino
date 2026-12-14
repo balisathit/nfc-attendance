@@ -9,18 +9,31 @@
  *  - บัตรที่ไม่มีในรายชื่อเครื่อง: รอคำตอบจากชีต (อาจเป็นบัตรที่รอผูก หรือรายชื่อเพิ่งเพิ่ม)
  *  - เน็ตล่ม: การแตะอยู่ในคิว (/queue.txt) ส่งตามให้เองเมื่อเน็ตกลับมา
  *  - โหลดรายชื่อใหม่ทุก 3 นาที · หน้ารอแสดงนาฬิกา อัปเดตทุกนาที
+ *  - ไอคอน WiFi มุมขวาบน (ขีดตามความแรงสัญญาณ · หลุด = ขีดจาง + x) อัปเดตพร้อมนาฬิกา
+ *  - ส่งสถานะเครื่องขึ้นชีต "สถานะเครื่อง" ทุก 10 นาที (เวอร์ชัน · สัญญาณ · IP · รอส่ง · เวลาเปิดเครื่อง)
+ *  - อัปเดตเฟิร์มแวร์ผ่าน WiFi (OTA): เปิด http://nfc-<DEVICE_NAME>.local/update
+ *    (หรือ http://<IP>/update) ผู้ใช้ admin + รหัส OTA_PASS ใน config.h → เลือกไฟล์ .bin → อัปโหลด
  *
  * ไลบรารี: MFRC522 (GithubCommunity 1.4.x) · GxEPD2 · U8g2_for_Adafruit_GFX
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
+#define FW_VERSION "2.1.0"
+
 #include "config.h"
+#ifndef OTA_PASS
+  #define OTA_PASS ""                // ไม่ได้ตั้ง = ปิดการอัปเดตผ่าน WiFi
+#endif
 #ifndef DISPLAY_FLIP
   #define DISPLAY_FLIP 1          // config.h รุ่นเก่าที่ยังไม่มีค่านี้ → สายอยู่ด้านขวา
 #endif
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <WebServer.h>
+#include <Update.h>
+#include <ESPmDNS.h>
+#include <esp_system.h>
 #include <LittleFS.h>
 #include <time.h>
 #include <vector>
@@ -123,6 +136,7 @@ const char *PEOPLE_FILE = "/people.tsv";
 const char *QUEUE_FILE  = "/queue.txt";
 
 const uint32_t PEOPLE_EVERY_MS = 3UL * 60 * 1000;   // โหลดรายชื่อใหม่ทุก 3 นาที
+const uint32_t STATUS_EVERY_MS = 10UL * 60 * 1000;  // ส่งสถานะเครื่องขึ้นชีตทุก 10 นาที
 const uint32_t RETRY_MS        = 5000;    // ส่งไม่สำเร็จ รอเท่านี้แล้วลองใหม่
 const uint32_t WAIT_UNKNOWN_MS = 15000;   // บัตรที่ไม่มีในเครื่อง รอคำตอบจากชีตได้นานสุด
 
@@ -133,6 +147,7 @@ String waitUid, waitResp;                 // บัตรที่ loop กำ�
 volatile bool waitDone = false;
 volatile bool needPeople = false;         // ขอให้ netTask โหลดรายชื่อใหม่
 String serverError;                       // ข้อความ ERR จากเซิร์ฟเวอร์ (ว่าง = ปกติ)
+volatile bool otaActive = false;          // กำลังอัปเดตเฟิร์มแวร์ → netTask หยุดส่งชั่วคราว
 #define FS_LOCK()   xSemaphoreTake(fsLock, portMAX_DELAY)
 #define FS_UNLOCK() xSemaphoreGive(fsLock)
 const uint32_t RESULT_SHOW_MS  = 4000;    // แสดงผลหลังแตะ แล้วกลับหน้ารอ
@@ -198,6 +213,39 @@ void printName(const String &s, int x, int y, int maxW) {
   }
 }
 
+// ระดับสัญญาณ WiFi: -1 = ไม่ได้ต่อ · 0–3 = จำนวนขีด
+int wifiLevel() {
+  if (WiFi.status() != WL_CONNECTED) return -1;
+  int r = WiFi.RSSI();
+  if (r >= -60) return 3;
+  if (r >= -70) return 2;
+  if (r >= -80) return 1;
+  return 0;
+}
+
+// ไอคอน WiFi แบบรูปพัด (สีขาวบนแถบหัวสีดำ) · ขีดที่ไม่ติด = จุดประจาง · ไม่ได้ต่อ = จางหมด + x
+void drawWifiIcon(int cx, int by, int level) {
+  const float band[4][2] = {{0, 2.3}, {5, 7.3}, {9.6, 11.9}, {14.2, 16.5}};
+  for (int py = by - 17; py <= by; py++) {
+    for (int px = cx - 12; px <= cx + 12; px++) {
+      int dx = px - cx, dy = by - py;
+      if (abs(dx) > dy + 1) continue;                    // นอกพัด 90°
+      float r = sqrtf(dx * dx + dy * dy);
+      for (int b = 0; b < 4; b++) {
+        if (r < band[b][0] || r > band[b][1]) continue;
+        bool lit = level >= 0 && b <= level;
+        if (lit || ((px + py) & 1) == 0) display.drawPixel(px, py, GxEPD_WHITE);
+      }
+    }
+  }
+  if (level < 0) {                                       // x มุมขวาล่างของไอคอน
+    for (int k = 0; k < 6; k++) {
+      display.drawPixel(cx + 7 + k, by - 6 + k, GxEPD_WHITE); display.drawPixel(cx + 8 + k, by - 6 + k, GxEPD_WHITE);
+      display.drawPixel(cx + 12 - k, by - 6 + k, GxEPD_WHITE); display.drawPixel(cx + 13 - k, by - 6 + k, GxEPD_WHITE);
+    }
+  }
+}
+
 // หน้าจอมาตรฐาน: แถบหัว + บรรทัดใหญ่ + 2 บรรทัดเล็ก
 // allowFull = true เฉพาะหน้ารอ: รีเฟรชเต็มจอ (กะพริบ ~2 วินาที) เพื่อล้างเงา จะไม่เกิดตอนแตะบัตร
 void drawScreenEx(const String &big, const String &l2, const String &l3, bool allowFull) {
@@ -207,13 +255,15 @@ void drawScreenEx(const String &big, const String &l2, const String &l3, bool al
   updates++;
 
   const int W = display.width();
+  const int wl = wifiLevel();
   display.firstPage();
   do {
     display.fillScreen(GxEPD_WHITE);
     display.fillRect(0, 0, W, 24, GxEPD_BLACK);
     u8g2Fonts.setForegroundColor(GxEPD_WHITE);
     u8g2Fonts.setBackgroundColor(GxEPD_BLACK);
-    printFit("โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่", 6, 18, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+    printFit("โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่", 6, 18, W - 40, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+    drawWifiIcon(W - 18, 20, wl);
 
     u8g2Fonts.setForegroundColor(GxEPD_BLACK);
     u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
@@ -368,12 +418,59 @@ void queuePop() {
 }
 
 // ======================================================================
+// สถานะเครื่อง → ชีต "สถานะเครื่อง"
+// ======================================================================
+const char *resetReasonText() {
+  switch (esp_reset_reason()) {
+    case ESP_RST_POWERON:  return "power-on";
+    case ESP_RST_SW:       return "restart";
+    case ESP_RST_PANIC:    return "crash";
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT:      return "watchdog";
+    case ESP_RST_BROWNOUT: return "brownout";
+    case ESP_RST_EXT:      return "reset-button";
+    default:               return "other";
+  }
+}
+
+String urlEncode(const String &s) {
+  String o; const char *hex = "0123456789ABCDEF";
+  for (size_t i = 0; i < s.length(); i++) {
+    uint8_t c = s[i];
+    if (isalnum(c) || c == '-' || c == '_' || c == '.') o += (char)c;
+    else { o += '%'; o += hex[c >> 4]; o += hex[c & 15]; }
+  }
+  return o;
+}
+
+bool sendStatus() {
+  int rssi = WiFi.RSSI();
+  String url = baseUrl("status") + "&dev=" + DEVICE_NAME + "&fw=" + FW_VERSION + "&rssi=" + String(rssi) +
+               "&ip=" + WiFi.localIP().toString() + "&q=" + String(queueCount()) + "&up=" + String(millis() / 60000) +
+               "&rr=" + resetReasonText() + "&ppl=" + String(peopleCount) + "&heap=" + String(ESP.getFreeHeap() / 1024) +
+               "&ota=" + (strlen(OTA_PASS) ? "1" : "0") + "&ssid=" + urlEncode(WiFi.SSID());
+  String resp;
+  bool ok = httpGet(url, resp);
+  Serial.printf("สถานะ: WiFi %d dBm · รอส่ง %d · %s\n", rssi, queueCount(), ok ? resp.substring(0, 20).c_str() : "ส่งไม่สำเร็จ");
+  return ok;
+}
+
+// ======================================================================
 // งานเบื้องหลัง (แกน 0): ส่งคิวขึ้นชีตทีละรายการ + โหลดรายชื่อใหม่ตามรอบ
 // ======================================================================
 void netTask(void *arg) {
   uint32_t lastPeople = millis();
+  uint32_t lastStatus = 0;
+  bool statusSent = false;
   for (;;) {
-    if (WiFi.status() != WL_CONNECTED) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
+    if (otaActive || WiFi.status() != WL_CONNECTED) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
+
+    if (!statusSent || millis() - lastStatus > STATUS_EVERY_MS) {
+      sendStatus();                                   // ส่งไม่สำเร็จก็ไม่เป็นไร รอรอบหน้า
+      statusSent = true;
+      lastStatus = millis();
+    }
 
     if (needPeople || millis() - lastPeople > PEOPLE_EVERY_MS) {
       if (refreshPeople()) needPeople = false;
@@ -482,6 +579,110 @@ void checkUnknownResult() {
 }
 
 // ======================================================================
+// อัปเดตเฟิร์มแวร์ผ่าน WiFi (OTA) — หน้าเว็บเล็กๆ บนเครื่อง
+// ======================================================================
+WebServer server(80);
+bool mdnsStarted = false;
+bool otaOk = false;
+String otaErr;
+
+bool otaAuth() {
+  if (!strlen(OTA_PASS)) return false;
+  if (!server.authenticate("admin", OTA_PASS)) { server.requestAuthentication(BASIC_AUTH, "NFC", "ต้องใช้รหัส"); return false; }
+  return true;
+}
+
+String pageHead(const String &title) {
+  return "<!DOCTYPE html><html lang=th><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+         "<title>" + title + "</title><style>body{font-family:sans-serif;max-width:480px;margin:24px auto;padding:0 16px;color:#2b2430}"
+         "h2{background:#DE5C8E;color:#fff;padding:8px 12px;border-radius:10px}td{padding:4px 8px}"
+         ".btn{display:inline-block;background:#DE5C8E;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:16px;text-decoration:none}"
+         "input[type=file]{margin:12px 0;font-size:16px}</style><h2>" + title + "</h2>";
+}
+
+void handleRoot() {
+  String h = pageHead("เครื่องลงเวลา " + String(DEVICE_NAME));
+  h += "<table><tr><td>เวอร์ชัน</td><td>" FW_VERSION "</td></tr>";
+  h += "<tr><td>WiFi</td><td>" + WiFi.SSID() + " · " + String(WiFi.RSSI()) + " dBm</td></tr>";
+  h += "<tr><td>IP</td><td>" + WiFi.localIP().toString() + "</td></tr>";
+  h += "<tr><td>รายชื่อในเครื่อง</td><td>" + String(peopleCount) + " คน</td></tr>";
+  h += "<tr><td>รอส่ง</td><td>" + String(queueCount()) + " รายการ</td></tr>";
+  h += "<tr><td>เปิดเครื่องมาแล้ว</td><td>" + String(millis() / 60000) + " นาที</td></tr></table><p>";
+  h += strlen(OTA_PASS) ? "<a class=btn href=/update>อัปเดตเฟิร์มแวร์</a>" : "การอัปเดตผ่าน WiFi ปิดอยู่ (ยังไม่ได้ใส่ OTA_PASS ใน config.h)";
+  server.send(200, "text/html; charset=utf-8", h);
+}
+
+void handleUpdatePage() {
+  if (!otaAuth()) { if (!strlen(OTA_PASS)) server.send(403, "text/plain; charset=utf-8", "OTA ปิดอยู่"); return; }
+  String h = pageHead("อัปเดตเฟิร์มแวร์");
+  h += "<p>เวอร์ชันตอนนี้: <b>" FW_VERSION "</b></p>"
+       "<p>เลือกไฟล์ <b>.bin</b> (Arduino IDE → Sketch → Export Compiled Binary → ใช้ไฟล์ nfc_attendance.ino.bin)</p>"
+       "<form method=POST action=/update enctype=multipart/form-data onsubmit=\"b.disabled=true;b.value='กำลังอัปโหลด อย่าปิดหน้านี้...'\">"
+       "<input type=file name=fw accept=.bin required><br><input id=b class=btn type=submit value='อัปโหลดและติดตั้ง'></form>"
+       "<p style=color:#777>ระหว่างอัปเดต เครื่องจะหยุดรับบัตรประมาณ 1 นาที แล้วรีสตาร์ทเอง</p>";
+  server.send(200, "text/html; charset=utf-8", h);
+}
+
+void handleUpdateUpload() {
+  HTTPUpload &up = server.upload();
+  if (up.status == UPLOAD_FILE_START) {
+    otaOk = false; otaErr = "";
+    if (!strlen(OTA_PASS) || !server.authenticate("admin", OTA_PASS)) { otaErr = "รหัสไม่ถูกต้อง"; return; }
+    if (!up.filename.endsWith(".bin")) { otaErr = "ต้องเป็นไฟล์ .bin"; return; }
+    otaActive = true;
+    Serial.printf("OTA เริ่ม: %s\n", up.filename.c_str());
+    drawScreen("กำลังอัปเดตเฟิร์มแวร์", "อย่าถอดปลั๊ก", "ประมาณ 1 นาที เครื่องจะรีสตาร์ทเอง");
+    if (!Update.begin(UPDATE_SIZE_UNKNOWN)) otaErr = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_WRITE) {
+    if (otaErr.length() || !otaActive) return;
+    if (Update.write(up.buf, up.currentSize) != up.currentSize) otaErr = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_END) {
+    if (otaErr.length() || !otaActive) { if (otaActive) Update.abort(); return; }
+    if (Update.end(true)) { otaOk = true; Serial.printf("OTA สำเร็จ %u bytes\n", up.totalSize); }
+    else otaErr = Update.errorString();
+  } else if (up.status == UPLOAD_FILE_ABORTED) {
+    if (otaActive) Update.abort();
+    otaErr = "การอัปโหลดถูกยกเลิก";
+  }
+}
+
+void handleUpdateDone() {
+  if (otaOk) {
+    server.send(200, "text/html; charset=utf-8", pageHead("อัปเดตสำเร็จ") + "<p>เครื่องกำลังรีสตาร์ท รอประมาณ 20 วินาที แล้วเปิด <a href=/>หน้าแรก</a> เพื่อดูเวอร์ชันใหม่</p>");
+    drawScreen("อัปเดตสำเร็จ", "กำลังรีสตาร์ท...", "");
+    delay(1500);
+    ESP.restart();
+  }
+  bool wasActive = otaActive;
+  otaActive = false;
+  String msg = otaErr.length() ? otaErr : "ไม่ได้รับไฟล์";
+  Serial.println("OTA ล้มเหลว: " + msg);
+  server.send(otaErr == "รหัสไม่ถูกต้อง" ? 401 : 500, "text/html; charset=utf-8",
+              pageHead("อัปเดตไม่สำเร็จ") + "<p>" + msg + "</p><p>เฟิร์มแวร์เดิมยังใช้งานได้ตามปกติ</p><a class=btn href=/update>ลองใหม่</a>");
+  if (wasActive) drawIdle();
+}
+
+void startWebServer() {
+  server.on("/", HTTP_GET, handleRoot);
+  server.on("/update", HTTP_GET, handleUpdatePage);
+  server.on("/update", HTTP_POST, handleUpdateDone, handleUpdateUpload);
+  server.onNotFound([]() { server.sendHeader("Location", "/"); server.send(302); });
+  const char *hdrs[] = {"Authorization"};
+  server.collectHeaders(hdrs, 1);
+  server.begin();
+}
+
+void startMdnsIfReady() {
+  if (mdnsStarted || WiFi.status() != WL_CONNECTED) return;
+  String host = "nfc-" + String(DEVICE_NAME);
+  if (MDNS.begin(host.c_str())) {
+    MDNS.addService("http", "tcp", 80);
+    mdnsStarted = true;
+    Serial.printf("เปิดหน้าเครื่องได้ที่ http://%s.local หรือ http://%s\n", host.c_str(), WiFi.localIP().toString().c_str());
+  }
+}
+
+// ======================================================================
 // setup / loop
 // ======================================================================
 void connectWiFi(uint32_t waitMs) {
@@ -524,6 +725,9 @@ void setup() {
   for (int i = 0; i < 20 && !timeReady(); i++) delay(250);
 
   if (WiFi.status() == WL_CONNECTED) refreshPeople();
+  startWebServer();
+  startMdnsIfReady();
+  Serial.printf("เฟิร์มแวร์ %s · OTA %s\n", FW_VERSION, strlen(OTA_PASS) ? "เปิด" : "ปิด (ไม่มี OTA_PASS)");
 
   // เริ่มงานส่งข้อมูลเบื้องหลังบนแกน 0 (loop ทำงานบนแกน 1)
   xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
@@ -542,6 +746,9 @@ uint32_t lastTapMs = 0, lastClockMin = 99;
 
 void loop() {
   uint32_t now = millis();
+  server.handleClient();
+  startMdnsIfReady();
+  if (otaActive) return;                    // ระหว่างอัปเดต ไม่รับบัตร ไม่วาดจอ
 
   // แตะบัตร
   if (rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) {
