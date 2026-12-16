@@ -21,7 +21,7 @@
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
-#define FW_VERSION "2.2.0"
+#define FW_VERSION "2.2.1"
 
 #include "config.h"
 #ifndef OTA_PASS
@@ -156,6 +156,7 @@ volatile bool waitDone = false;
 volatile bool needPeople = false;         // ขอให้ netTask โหลดรายชื่อใหม่
 String serverError;                       // ข้อความ ERR จากเซิร์ฟเวอร์ (ว่าง = ปกติ)
 volatile bool otaActive = false;          // กำลังอัปเดตเฟิร์มแวร์ → netTask หยุดส่งชั่วคราว
+volatile uint32_t readFailCount = 0;      // อ่านบัตรพลาด (รวมสัญญาณหลอก) ส่งไปกับสถานะเครื่องแล้วเริ่มนับใหม่
 
 // เหตุการณ์ที่รอส่งขึ้นแท็บ log (เก็บในหน่วยความจำ สูงสุด 30 รายการ เต็มแล้วทิ้งอันเก่าสุด)
 struct EvItem { String type, uid, detail; uint32_t ms; time_t ts; };
@@ -524,8 +525,8 @@ bool sendStatus() {
                "&ip=" + WiFi.localIP().toString() + "&q=" + String(queueCount()) + "&up=" + String(millis() / 60000) +
                "&rr=" + resetReasonText() + "&ppl=" + String(peopleCount) + "&heap=" + String(ESP.getFreeHeap() / 1024) +
                "&ota=" + (strlen(OTA_PASS) ? "1" : "0") + "&ssid=" + urlEncode(WiFi.SSID()) +
-               "&rtt=" + String(rttN ? rttSum / rttN : 0);
-  rttSum = 0; rttN = 0;
+               "&rtt=" + String(rttN ? rttSum / rttN : 0) + "&rf=" + String(readFailCount);
+  rttSum = 0; rttN = 0; readFailCount = 0;
   String resp;
   bool ok = httpGet(url, resp);
   Serial.printf("สถานะ: WiFi %d dBm · รอส่ง %d · %s\n", rssi, queueCount(), ok ? resp.substring(0, 20).c_str() : "ส่งไม่สำเร็จ");
@@ -897,6 +898,8 @@ void setup() {
 String lastUid;
 uint32_t lastTapMs = 0, lastClockMin = 99;
 uint32_t lastRcCheck = 0, lastReadFail = 0;
+uint32_t failBurstAt = 0;
+uint8_t failBurst = 0;
 bool wifiWasUp = true;
 uint32_t wifiDownAt = 0;
 
@@ -922,10 +925,18 @@ void loop() {
 
   // แตะบัตร
   if (rfid.PICC_IsNewCardPresent()) {
-    if (!rfid.PICC_ReadCardSerial()) {      // เจอบัตรแต่อ่านเลขไม่สำเร็จ (บันทึกไม่เกิน 1 ครั้ง/10 วินาที)
-      if (now - lastReadFail > 10000) { lastReadFail = now; addEvent("อ่านบัตรไม่สำเร็จ", "", "เจอบัตรแต่อ่าน UID ไม่ได้", 0); }
+    if (!rfid.PICC_ReadCardSerial()) {
+      // RC522 มีสัญญาณหลอกเป็นครั้งคราว (ไม่มีบัตรก็เกิดได้) → นับไว้เฉยๆ
+      // บันทึก log เฉพาะตอนอ่านพลาดติดกัน 3 ครั้งใน 3 วินาที (มีคนแตะจริงแต่อ่านไม่ได้) ไม่เกินนาทีละครั้ง
+      readFailCount++;
+      if (now - failBurstAt > 3000) { failBurstAt = now; failBurst = 0; }
+      if (++failBurst == 3 && now - lastReadFail > 60000) {
+        lastReadFail = now;
+        addEvent("อ่านบัตรไม่สำเร็จ", "", "อ่าน UID พลาดติดกัน 3 ครั้งใน 3 วินาที", 0);
+      }
       return;
     }
+    failBurst = 0;
     String uid = uidToString(rfid.uid);
     rfid.PICC_HaltA();
     rfid.PCD_StopCrypto1();

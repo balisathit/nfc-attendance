@@ -41,7 +41,7 @@ const SUM_HEADER = ['วันที่', 'วันทำงาน', 'มา', 
                     'เหตุการณ์ปัญหา', 'แยกประเภท', 'ช่วงเวลาที่มีปัญหา', 'สถานะเครื่อง', 'รายชื่อที่ยังไม่แตะ', 'สรุป', 'ทำเมื่อ'];
 const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุด', 'เวอร์ชัน', 'สัญญาณ (dBm)', 'ระดับสัญญาณ', 'WiFi', 'IP', 'รอส่ง', 'รายชื่อในเครื่อง',
                     'เปิดเครื่องมาแล้ว (นาที)', 'เปิดเครื่องล่าสุดเมื่อ', 'สาเหตุรีสตาร์ท', 'หน่วยความจำว่าง (KB)', 'อัปเดตผ่าน WiFi',
-                    'เวลาตอบกลับเฉลี่ย (ms)'];
+                    'เวลาตอบกลับเฉลี่ย (ms)', 'อ่านบัตรพลาด (ช่วงล่าสุด)'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
 const P = { UID: 0, CODE: 1, NAME: 2, TYPE: 3, GROUP: 4, ACTIVE: 5, PAIR: 6 };
@@ -269,7 +269,7 @@ function status_(p) {
   const now = new Date();
   const row = [dev, now, String(p.fw || ''), rssi, level, String(p.ssid || ''), String(p.ip || ''), Number(p.q) || 0,
                Number(p.ppl) || 0, upMin, new Date(now.getTime() - upMin * 60000), String(p.rr || ''), Number(p.heap) || 0,
-               p.ota === '1' ? 'เปิด' : 'ปิด', Number(p.rtt) || 0];
+               p.ota === '1' ? 'เปิด' : 'ปิด', Number(p.rtt) || 0, Number(p.rf) || 0];
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
