@@ -12,17 +12,23 @@
  *  - ไอคอน WiFi มุมขวาบน (ขีดตามความแรงสัญญาณ · หลุด = ขีดจาง + x) อัปเดตพร้อมนาฬิกา
  *  - ส่งสถานะเครื่องขึ้นชีต "สถานะเครื่อง" ทุก 10 นาที (เวอร์ชัน · สัญญาณ · IP · รอส่ง · เวลาเปิดเครื่อง)
  *  - อัปเดตเฟิร์มแวร์ผ่าน WiFi (OTA): เปิด http://nfc-<DEVICE_NAME>.local/update
- *    (หรือ http://<IP>/update) ผู้ใช้ admin + รหัส OTA_PASS ใน config.h → เลือกไฟล์ .bin → อัปโหลด
+ *    (หรือ http://<IP>/update) ผู้ใช้ OTA_USER + รหัส OTA_PASS ใน config.h → เลือกไฟล์ .bin → อัปโหลด
+ *  - 2.2: หน้ารอเป็นนาฬิกาใหญ่ · หน้าหลังแตะค้าง 10 วินาที (คนต่อไปแตะได้ทันที)
+ *         ส่งเหตุการณ์ปัญหาขึ้นแท็บ log (เปิดเครื่อง/สาเหตุ · WiFi ต่อใหม่ · อ่านบัตรไม่สำเร็จ ·
+ *         ส่งไม่สำเร็จ+จำนวนครั้ง · ตอบช้า · RC522 เริ่มใหม่) · เช็กสุขภาพ RC522 ทุก 2 นาที · watchdog 60 วินาที
  *
  * ไลบรารี: MFRC522 (GithubCommunity 1.4.x) · GxEPD2 · U8g2_for_Adafruit_GFX
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
-#define FW_VERSION "2.1.0"
+#define FW_VERSION "2.2.0"
 
 #include "config.h"
 #ifndef OTA_PASS
   #define OTA_PASS ""                // ไม่ได้ตั้ง = ปิดการอัปเดตผ่าน WiFi
+#endif
+#ifndef OTA_USER
+  #define OTA_USER "admin"
 #endif
 #ifndef DISPLAY_FLIP
   #define DISPLAY_FLIP 1          // config.h รุ่นเก่าที่ยังไม่มีค่านี้ → สายอยู่ด้านขวา
@@ -34,6 +40,8 @@
 #include <Update.h>
 #include <ESPmDNS.h>
 #include <esp_system.h>
+#include <esp_task_wdt.h>
+#include <esp_idf_version.h>
 #include <LittleFS.h>
 #include <time.h>
 #include <vector>
@@ -148,9 +156,16 @@ volatile bool waitDone = false;
 volatile bool needPeople = false;         // ขอให้ netTask โหลดรายชื่อใหม่
 String serverError;                       // ข้อความ ERR จากเซิร์ฟเวอร์ (ว่าง = ปกติ)
 volatile bool otaActive = false;          // กำลังอัปเดตเฟิร์มแวร์ → netTask หยุดส่งชั่วคราว
+
+// เหตุการณ์ที่รอส่งขึ้นแท็บ log (เก็บในหน่วยความจำ สูงสุด 30 รายการ เต็มแล้วทิ้งอันเก่าสุด)
+struct EvItem { String type, uid, detail; uint32_t ms; time_t ts; };
+std::vector<EvItem> evq;
 #define FS_LOCK()   xSemaphoreTake(fsLock, portMAX_DELAY)
 #define FS_UNLOCK() xSemaphoreGive(fsLock)
-const uint32_t RESULT_SHOW_MS  = 4000;    // แสดงผลหลังแตะ แล้วกลับหน้ารอ
+const uint32_t RESULT_SHOW_MS  = 10000;   // แสดงผลหลังแตะ 10 วินาที (ดูเวลา/เซ็นสมุด) · คนต่อไปแตะได้ทันที
+const uint32_t RC_CHECK_MS     = 120000;  // เช็กสุขภาพ RC522 ทุก 2 นาที
+const uint32_t WDT_TIMEOUT_MS  = 60000;   // ค้างเกินนี้ → รีสตาร์ทเอง
+const uint32_t SLOW_MS         = 5000;    // ส่งนานกว่านี้ = บันทึก "ตอบช้า"
 const uint32_t SAME_CARD_MS    = 5000;
 
 // ======================================================================
@@ -165,6 +180,15 @@ void beepError()   { beep(400); }
 // เวลา
 // ======================================================================
 bool timeReady() { return time(nullptr) > 1700000000; }
+
+void addEvent(const String &type, const String &uid, const String &detail, uint32_t ms) {
+  EvItem e{type, uid, detail, ms, timeReady() ? time(nullptr) : 0};
+  xSemaphoreTake(stLock, portMAX_DELAY);
+  if (evq.size() >= 30) evq.erase(evq.begin());
+  evq.push_back(e);
+  xSemaphoreGive(stLock);
+  Serial.printf("เหตุการณ์: %s %s %s\n", type.c_str(), uid.c_str(), detail.c_str());
+}
 
 String thaiDateTime() {
   if (!timeReady()) return "ยังไม่ได้ตั้งเวลา";
@@ -184,6 +208,14 @@ String thaiDateTime() {
 // จอ
 // ======================================================================
 int updates = 0, sinceFull = 0;
+
+// วันที่อย่างเดียว เช่น "จ. 14 ธ.ค. 69"
+String thaiDate() {
+  if (!timeReady()) return "ยังไม่ได้ตั้งเวลา";
+  String s = thaiDateTime();
+  int sp = s.lastIndexOf(' ');            // ตัดเวลา HH:MM ท้ายข้อความออก
+  return sp > 0 ? s.substring(0, sp) : s;
+}
 
 void printFit(const String &s, int x, int y, int maxW, const uint8_t *big, const uint8_t *small) {
   u8g2Fonts.setFont(big);
@@ -248,32 +280,47 @@ void drawWifiIcon(int cx, int by, int level) {
 
 // หน้าจอมาตรฐาน: แถบหัว + บรรทัดใหญ่ + 2 บรรทัดเล็ก
 // allowFull = true เฉพาะหน้ารอ: รีเฟรชเต็มจอ (กะพริบ ~2 วินาที) เพื่อล้างเงา จะไม่เกิดตอนแตะบัตร
-void drawScreenEx(const String &big, const String &l2, const String &l3, bool allowFull) {
+void beginFrame(bool allowFull) {
   bool full = updates == 0 || (allowFull && sinceFull >= 30);
   if (full) { display.setFullWindow(); sinceFull = 0; }
   else { display.setPartialWindow(0, 0, display.width(), display.height()); sinceFull++; }
   updates++;
+}
 
+// แถบหัวสีดำ: ชื่อโรงเรียน + ไอคอน WiFi (เรียกภายใน firstPage/nextPage)
+void drawHeader(int W, int wl) {
+  display.fillScreen(GxEPD_WHITE);
+  display.fillRect(0, 0, W, 24, GxEPD_BLACK);
+  u8g2Fonts.setForegroundColor(GxEPD_WHITE);
+  u8g2Fonts.setBackgroundColor(GxEPD_BLACK);
+  printFit("โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่", 6, 18, W - 40, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+  drawWifiIcon(W - 18, 20, wl);
+  u8g2Fonts.setForegroundColor(GxEPD_BLACK);
+  u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
+}
+
+// หน้าจอมาตรฐาน: ชื่อตัวใหญ่ + บรรทัดเล็ก + บรรทัดล่าง (bigLast = บรรทัดล่างตัวใหญ่ 24 เท่าชื่อ)
+void drawScreenEx(const String &big, const String &l2, const String &l3, bool allowFull, bool bigLast) {
+  beginFrame(allowFull);
   const int W = display.width();
   const int wl = wifiLevel();
   display.firstPage();
   do {
-    display.fillScreen(GxEPD_WHITE);
-    display.fillRect(0, 0, W, 24, GxEPD_BLACK);
-    u8g2Fonts.setForegroundColor(GxEPD_WHITE);
-    u8g2Fonts.setBackgroundColor(GxEPD_BLACK);
-    printFit("โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่", 6, 18, W - 40, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
-    drawWifiIcon(W - 18, 20, wl);
-
-    u8g2Fonts.setForegroundColor(GxEPD_BLACK);
-    u8g2Fonts.setBackgroundColor(GxEPD_WHITE);
-    printName(big, 6, 62, W - 12);
-    printFit(l2, 6, 92, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
-    printFit(l3, 6, 118, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+    drawHeader(W, wl);
+    if (bigLast) {
+      printName(big, 6, 56, W - 12);
+      printFit(l2, 6, 82, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+      printFit(l3, 6, 118, W - 12, u8g2_font_etl24thai_t, u8g2_font_etl16thai_t);
+    } else {
+      printName(big, 6, 62, W - 12);
+      printFit(l2, 6, 92, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+      printFit(l3, 6, 118, W - 12, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+    }
   } while (display.nextPage());
 }
 
-void drawScreen(const String &big, const String &l2, const String &l3) { drawScreenEx(big, l2, l3, false); }
+void drawScreen(const String &big, const String &l2, const String &l3) { drawScreenEx(big, l2, l3, false, false); }
+void drawResult(const String &name, const String &group, const String &timeLine) { drawScreenEx(name, group, timeLine, false, true); }
 
 int queueCount();
 
@@ -284,7 +331,24 @@ void drawIdle() {
   xSemaphoreTake(stLock, portMAX_DELAY);
   if (serverError.length()) net = "ระบบขัดข้อง · " + serverError;
   xSemaphoreGive(stLock);
-  drawScreenEx("แตะบัตรเพื่อลงเวลา", thaiDateTime(), net, true);
+  String clock = "--:--";
+  if (timeReady()) { time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm); char b[8]; snprintf(b, sizeof(b), "%02d:%02d", tm.tm_hour, tm.tm_min); clock = b; }
+
+  // หน้ารอแบบ ข: นาฬิกาใหญ่ซ้าย · วันที่/สถานะขวา · "แตะบัตรเพื่อลงเวลา" ด้านล่าง
+  beginFrame(true);
+  const int W = display.width();
+  const int wl = wifiLevel();
+  display.firstPage();
+  do {
+    drawHeader(W, wl);
+    u8g2Fonts.setFont(u8g2_font_logisoso42_tn);
+    u8g2Fonts.setCursor(6, 76);
+    u8g2Fonts.print(clock);
+    int rx = max(6 + (int)u8g2Fonts.getUTF8Width(clock.c_str()) + 14, 128);
+    printFit(thaiDate(), rx, 48, W - rx - 4, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+    printFit(net, rx, 72, W - rx - 4, u8g2_font_etl16thai_t, u8g2_font_etl14thai_t);
+    printFit("แตะบัตรเพื่อลงเวลา", 6, 116, W - 12, u8g2_font_etl24thai_t, u8g2_font_etl16thai_t);
+  } while (display.nextPage());
 }
 
 // ======================================================================
@@ -444,12 +508,24 @@ String urlEncode(const String &s) {
   return o;
 }
 
+uint32_t rttSum = 0, rttN = 0;            // เวลาตอบกลับเฉลี่ยของการแตะ (รีเซ็ตทุกครั้งที่ส่งสถานะ)
+
+// (ไม่ใช้ struct ในพารามิเตอร์ — Arduino สร้าง prototype ไว้บนสุดก่อน struct จะถูกประกาศ)
+bool sendEvent(const String &type, const String &uid, const String &detail, uint32_t ms, long ts) {
+  String url = baseUrl("event") + "&dev=" + DEVICE_NAME + "&type=" + urlEncode(type) + "&uid=" + uid +
+               "&detail=" + urlEncode(detail) + "&ms=" + String(ms) + "&ts=" + String(ts);
+  String resp;
+  return httpGet(url, resp) && !resp.startsWith("ERR");
+}
+
 bool sendStatus() {
   int rssi = WiFi.RSSI();
   String url = baseUrl("status") + "&dev=" + DEVICE_NAME + "&fw=" + FW_VERSION + "&rssi=" + String(rssi) +
                "&ip=" + WiFi.localIP().toString() + "&q=" + String(queueCount()) + "&up=" + String(millis() / 60000) +
                "&rr=" + resetReasonText() + "&ppl=" + String(peopleCount) + "&heap=" + String(ESP.getFreeHeap() / 1024) +
-               "&ota=" + (strlen(OTA_PASS) ? "1" : "0") + "&ssid=" + urlEncode(WiFi.SSID());
+               "&ota=" + (strlen(OTA_PASS) ? "1" : "0") + "&ssid=" + urlEncode(WiFi.SSID()) +
+               "&rtt=" + String(rttN ? rttSum / rttN : 0);
+  rttSum = 0; rttN = 0;
   String resp;
   bool ok = httpGet(url, resp);
   Serial.printf("สถานะ: WiFi %d dBm · รอส่ง %d · %s\n", rssi, queueCount(), ok ? resp.substring(0, 20).c_str() : "ส่งไม่สำเร็จ");
@@ -463,7 +539,10 @@ void netTask(void *arg) {
   uint32_t lastPeople = millis();
   uint32_t lastStatus = 0;
   bool statusSent = false;
+  int retries = 0;                                    // จำนวนครั้งที่ส่งรายการแรกในคิวไม่สำเร็จ
+  esp_task_wdt_add(NULL);
   for (;;) {
+    esp_task_wdt_reset();
     if (otaActive || WiFi.status() != WL_CONNECTED) { vTaskDelay(pdMS_TO_TICKS(1000)); continue; }
 
     if (!statusSent || millis() - lastStatus > STATUS_EVERY_MS) {
@@ -477,6 +556,23 @@ void netTask(void *arg) {
       lastPeople = millis();
     }
 
+    // ส่งเหตุการณ์ทีละ 1 รายการ (คิวการแตะสำคัญกว่า จึงส่งเหตุการณ์เฉพาะตอนคิวว่าง)
+    if (queueCount() == 0) {
+      xSemaphoreTake(stLock, portMAX_DELAY);
+      bool has = !evq.empty();
+      EvItem e = has ? evq.front() : EvItem{};
+      xSemaphoreGive(stLock);
+      if (has) {
+        esp_task_wdt_reset();
+        if (sendEvent(e.type, e.uid, e.detail, e.ms, (long)e.ts)) {
+          xSemaphoreTake(stLock, portMAX_DELAY);
+          if (!evq.empty()) evq.erase(evq.begin());
+          xSemaphoreGive(stLock);
+        } else vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
+        continue;
+      }
+    }
+
     String line;
     if (!queuePeek(line)) { vTaskDelay(pdMS_TO_TICKS(100)); continue; }
 
@@ -484,9 +580,15 @@ void netTask(void *arg) {
     String url = baseUrl("tap") + "&uid=" + c[0] + "&ts=" + (c.size() > 1 ? c[1] : "0") + "&dev=" + DEVICE_NAME;
     String resp;
     uint32_t t0 = millis();
-    if (!httpGet(url, resp)) { vTaskDelay(pdMS_TO_TICKS(RETRY_MS)); continue; }   // เน็ตหลุด → เก็บไว้ ลองใหม่
+    esp_task_wdt_reset();
+    if (!httpGet(url, resp)) { retries++; vTaskDelay(pdMS_TO_TICKS(RETRY_MS)); continue; }   // เน็ตหลุด → เก็บไว้ ลองใหม่
+    uint32_t ms = millis() - t0;
     resp.trim();
-    Serial.printf("ส่ง %s → %s (%lu ms)\n", c[0].c_str(), resp.substring(0, 40).c_str(), (unsigned long)(millis() - t0));
+    Serial.printf("ส่ง %s → %s (%lu ms)\n", c[0].c_str(), resp.substring(0, 40).c_str(), (unsigned long)ms);
+    rttSum += ms; rttN++;
+    if (retries > 0) addEvent("ส่งไม่สำเร็จ", c[0], "ลองใหม่ " + String(retries) + " ครั้ง แล้วส่งได้", ms);
+    else if (ms > SLOW_MS) addEvent("ตอบช้า", c[0], "", ms);
+    retries = 0;
 
     bool isErr = resp.startsWith("ERR");
     xSemaphoreTake(stLock, portMAX_DELAY);
@@ -537,7 +639,7 @@ void handleTap(const String &uid) {
     beepOk();
     queueAdd(uid, ts);
     String t = hhmm(ts);
-    drawScreen(name, group, t.length() ? "ลงเวลาแล้ว " + t + " น." : "ลงเวลาแล้ว");
+    drawResult(name, group, t.length() ? "ลงเวลา " + t + " น." : "ลงเวลาแล้ว");
   } else {
     // บัตรที่ไม่รู้จัก: แจ้งทันที แล้วส่งไปเช็กเบื้องหลัง (อาจเป็นบัตรรอผูก หรือรายชื่อในเครื่องยังเก่า)
     beepUnknown();
@@ -566,12 +668,12 @@ void checkUnknownResult() {
   while (c.size() < 3) c.push_back("");
   if (c[0] == "BOUND") {                 // BOUND name group
     beepOk();
-    drawScreen(c[1], "ผูกบัตรสำเร็จ", c[2]);
+    drawResult(c[1], c[2], "ผูกบัตรสำเร็จ");
     showingResult = true;
     resultAt = millis();
   } else if (c[0] == "OK" || c[0] == "DUP") {   // ชีตรู้จักบัตรนี้ (รายชื่อในเครื่องเก่า) — ชีตบันทึกให้แล้ว
     beepOk();
-    drawScreen(c[1], c[2], "ลงเวลาแล้ว (โหลดรายชื่อใหม่)");
+    drawResult(c[1], c[2], c.size() > 5 && c[5].length() ? "ลงเวลา " + c[5] + " น." : "ลงเวลาแล้ว");
     showingResult = true;
     resultAt = millis();
   }
@@ -588,7 +690,7 @@ String otaErr;
 
 bool otaAuth() {
   if (!strlen(OTA_PASS)) return false;
-  if (!server.authenticate("admin", OTA_PASS)) { server.requestAuthentication(BASIC_AUTH, "NFC", "ต้องใช้รหัส"); return false; }
+  if (!server.authenticate(OTA_USER, OTA_PASS)) { server.requestAuthentication(BASIC_AUTH, "NFC", "ต้องใช้รหัส"); return false; }
   return true;
 }
 
@@ -627,13 +729,14 @@ void handleUpdateUpload() {
   HTTPUpload &up = server.upload();
   if (up.status == UPLOAD_FILE_START) {
     otaOk = false; otaErr = "";
-    if (!strlen(OTA_PASS) || !server.authenticate("admin", OTA_PASS)) { otaErr = "รหัสไม่ถูกต้อง"; return; }
+    if (!strlen(OTA_PASS) || !server.authenticate(OTA_USER, OTA_PASS)) { otaErr = "รหัสไม่ถูกต้อง"; return; }
     if (!up.filename.endsWith(".bin")) { otaErr = "ต้องเป็นไฟล์ .bin"; return; }
     otaActive = true;
     Serial.printf("OTA เริ่ม: %s\n", up.filename.c_str());
     drawScreen("กำลังอัปเดตเฟิร์มแวร์", "อย่าถอดปลั๊ก", "ประมาณ 1 นาที เครื่องจะรีสตาร์ทเอง");
     if (!Update.begin(UPDATE_SIZE_UNKNOWN)) otaErr = Update.errorString();
   } else if (up.status == UPLOAD_FILE_WRITE) {
+    esp_task_wdt_reset();                    // อัปโหลดทั้งไฟล์ใช้เวลานาน กัน watchdog รีสตาร์ทกลางทาง
     if (otaErr.length() || !otaActive) return;
     if (Update.write(up.buf, up.currentSize) != up.currentSize) otaErr = Update.errorString();
   } else if (up.status == UPLOAD_FILE_END) {
@@ -685,6 +788,51 @@ void startMdnsIfReady() {
 // ======================================================================
 // setup / loop
 // ======================================================================
+// ======================================================================
+// สุขภาพ RC522 + watchdog
+// ======================================================================
+bool rcFault = false;                     // RC522 ไม่ตอบ (จอขึ้นข้อความเตือน)
+
+bool rcAlive() {
+  byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+  return !(v == 0x00 || v == 0xFF);
+}
+
+// เรียกทุก 2 นาที: ชิปไม่ตอบ หรือเสาอากาศถูกปิด → เริ่ม RC522 ใหม่ แล้วบันทึกเหตุการณ์
+void checkRc522() {
+  byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
+  byte tx = rfid.PCD_ReadRegister(MFRC522::TxControlReg);
+  bool chipOk = !(v == 0x00 || v == 0xFF);
+  bool antOk = (tx & 0x03) == 0x03;
+  if (chipOk && antOk) {
+    if (rcFault) { rcFault = false; addEvent("RC522 กลับมาใช้ได้", "", "", 0); drawIdle(); }
+    return;
+  }
+  rfid.PCD_Init();
+  bool okNow = rcAlive();
+  char d[64];
+  snprintf(d, sizeof(d), "%s (Version 0x%02X, Tx 0x%02X) → %s", chipOk ? "เสาอากาศปิด" : "ชิปไม่ตอบ", v, tx, okNow ? "ใช้ได้แล้ว" : "ยังไม่ได้");
+  addEvent("RC522 เริ่มใหม่", "", d, 0);
+  if (!okNow && !rcFault) {
+    rcFault = true;
+    beepError();
+    drawScreen("เครื่องอ่านบัตรขัดข้อง", "กำลังลองเริ่มใหม่ทุก 2 นาที", "ถ้าไม่หาย เช็กสาย RC522 / แจ้งผู้ดูแล");
+  } else if (okNow && rcFault) {
+    rcFault = false;
+    drawIdle();
+  }
+}
+
+void setupWatchdog() {
+#if ESP_IDF_VERSION_MAJOR >= 5
+  esp_task_wdt_config_t cfg = { .timeout_ms = WDT_TIMEOUT_MS, .idle_core_mask = 0, .trigger_panic = true };
+  if (esp_task_wdt_init(&cfg) == ESP_ERR_INVALID_STATE) esp_task_wdt_reconfigure(&cfg);
+#else
+  esp_task_wdt_init(WDT_TIMEOUT_MS / 1000, true);
+#endif
+  esp_task_wdt_add(NULL);                 // เฝ้า loop (งานบนแกน 1)
+}
+
 void connectWiFi(uint32_t waitMs) {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
@@ -725,17 +873,22 @@ void setup() {
   for (int i = 0; i < 20 && !timeReady(); i++) delay(250);
 
   if (WiFi.status() == WL_CONNECTED) refreshPeople();
+  addEvent("เปิดเครื่อง", "", String("เฟิร์มแวร์ ") + FW_VERSION + " · สาเหตุ " + resetReasonText(), 0);
   startWebServer();
   startMdnsIfReady();
   Serial.printf("เฟิร์มแวร์ %s · OTA %s\n", FW_VERSION, strlen(OTA_PASS) ? "เปิด" : "ปิด (ไม่มี OTA_PASS)");
 
+  setupWatchdog();
   // เริ่มงานส่งข้อมูลเบื้องหลังบนแกน 0 (loop ทำงานบนแกน 1)
   xTaskCreatePinnedToCore(netTask, "net", 16384, nullptr, 1, nullptr, 0);
 
   if (!rcOk) {
+    // ไม่ค้างเครื่องแล้ว: เตือนบนจอ บันทึกเหตุการณ์ แล้วให้ checkRc522() ลองเริ่มใหม่ทุก 2 นาที
+    rcFault = true;
     beepError();
-    drawScreen("ไม่พบเครื่องอ่านบัตร", "เช็กสาย RC522 (SDA MISO 3V3)", "แล้วกดปุ่ม EN เพื่อเริ่มใหม่");
-    while (true) delay(1000);
+    addEvent("RC522 เริ่มใหม่", "", "ไม่พบตอนเปิดเครื่อง", 0);
+    drawScreen("ไม่พบเครื่องอ่านบัตร", "เช็กสาย RC522 (SDA MISO 3V3)", "จะลองเริ่มใหม่เองทุก 2 นาที");
+    return;
   }
   beepOk();
   drawIdle();
@@ -743,15 +896,36 @@ void setup() {
 
 String lastUid;
 uint32_t lastTapMs = 0, lastClockMin = 99;
+uint32_t lastRcCheck = 0, lastReadFail = 0;
+bool wifiWasUp = true;
+uint32_t wifiDownAt = 0;
 
 void loop() {
+  esp_task_wdt_reset();
   uint32_t now = millis();
   server.handleClient();
   startMdnsIfReady();
   if (otaActive) return;                    // ระหว่างอัปเดต ไม่รับบัตร ไม่วาดจอ
 
+  // WiFi หลุด/ต่อใหม่ → บันทึกเหตุการณ์ตอนต่อกลับมาได้
+  bool up = WiFi.status() == WL_CONNECTED;
+  if (wifiWasUp && !up) wifiDownAt = now;
+  if (!wifiWasUp && up) addEvent("WiFi ต่อใหม่", "", "หลุดไป " + String((now - wifiDownAt) / 1000) + " วินาที · สัญญาณ " + String(WiFi.RSSI()) + " dBm", 0);
+  wifiWasUp = up;
+
+  // เช็กสุขภาพ RC522 ทุก 2 นาที (ตอนไม่ได้แสดงผลการแตะ)
+  if (now - lastRcCheck > RC_CHECK_MS && !showingResult) {
+    lastRcCheck = now;
+    checkRc522();
+  }
+  if (rcFault) { delay(20); return; }
+
   // แตะบัตร
-  if (rfid.PICC_IsNewCardPresent() && rfid.PICC_ReadCardSerial()) {
+  if (rfid.PICC_IsNewCardPresent()) {
+    if (!rfid.PICC_ReadCardSerial()) {      // เจอบัตรแต่อ่านเลขไม่สำเร็จ (บันทึกไม่เกิน 1 ครั้ง/10 วินาที)
+      if (now - lastReadFail > 10000) { lastReadFail = now; addEvent("อ่านบัตรไม่สำเร็จ", "", "เจอบัตรแต่อ่าน UID ไม่ได้", 0); }
+      return;
+    }
     String uid = uidToString(rfid.uid);
     rfid.PICC_HaltA();
     rfid.PCD_StopCrypto1();

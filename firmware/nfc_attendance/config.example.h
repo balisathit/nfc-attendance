@@ -19,5 +19,6 @@
 #define DISPLAY_FLIP  1           // 1 = ขาจอ/สายอยู่ด้านขวา (หมุนภาพ 180°) · 0 = ขาจออยู่ด้านซ้าย (แบบเดิม)
 
 // ---- อัปเดตเฟิร์มแวร์ผ่าน WiFi (OTA) ----
-// รหัสหน้า http://nfc-<DEVICE_NAME>.local/update (ชื่อผู้ใช้: admin) · เว้นว่าง "" = ปิด OTA
+// หน้า http://nfc-<DEVICE_NAME>.local/update · เว้นรหัสว่าง "" = ปิด OTA
+#define OTA_USER      "ตั้งชื่อผู้ใช้"
 #define OTA_PASS      "ตั้งรหัสอย่างน้อย8ตัว"
