@@ -146,7 +146,7 @@ function settings_() {
  * ทุกครั้งที่มีการเขียน (แตะบัตร ลา แก้เวลา วันหยุด บัตร) จะเปลี่ยนเลขเวอร์ชัน → แคชเก่าใช้ไม่ได้ทันที
  * แก้ในชีตด้วยมือ: หน้าเว็บเห็นภายใน 1 นาที หรือกด "รีเฟรช" (ส่ง fresh=1 ข้ามแคช) */
 function cacheVer_() { return CacheService.getScriptCache().get('ver') || '0'; }
-function bump_() { try { CacheService.getScriptCache().put('ver', String(Date.now()), 21600); } catch (e) {} }
+function bump_() { try { CacheService.getScriptCache().put('ver', Date.now() + '-' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
 function cached_(p, fn) {
   const c = CacheService.getScriptCache();
   const k = 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
