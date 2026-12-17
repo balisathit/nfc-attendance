@@ -499,10 +499,10 @@ function renderCards(d) {
       : `<p class="muted small">${sp.length ? 'ไม่มีบัตรสำรองว่าง (ผูกบัตรสำรองด้านล่างก่อน หรือรอคืน)' : 'ยังไม่มีบัตรสำรอง — กด "+ เพิ่มบัตรสำรอง" ด้านล่าง'}</p>`}
     ${d.loans.length ? d.loans.map(l => `<div class="crow"><div><b>${esc(l.spareName)}</b> → ${esc(l.teacherName)}${l.note ? ` <span class="muted small">· ${esc(l.note)}</span>` : ''}</div>
       <div class="acts">${l.returned ? '<span class="chip o">คืนแล้ว</span>' : `<span class="chip l">ยืมอยู่</span><button class="btn sm" data-ret="${esc(l.spareKey)}">คืนแล้ว</button>`}</div></div>`).join('') : '<div class="empty">วันนี้ยังไม่มีการยืม</div>'}</div>
-  <div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิกบัตร" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
-    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
   <div class="card"><div class="eyebrow">บัตรเปล่าไว้ให้ยืมตอนครูลืมบัตร</div><h2>บัตรสำรอง</h2>
-    ${sp.map(row).join('') || '<div class="empty">ยังไม่มี</div>'}<div style="margin-top:10px"><button class="btn sm" id="spAdd">+ เพิ่มบัตรสำรอง</button></div></div>`;
+    ${sp.map(row).join('') || '<div class="empty">ยังไม่มี</div>'}<div style="margin-top:10px"><button class="btn sm" id="spAdd">+ เพิ่มบัตรสำรอง</button></div></div>
+  <div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิกบัตร" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
+    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
 }
 
 /* ================= ปุ่มต่าง ๆ ================= */
