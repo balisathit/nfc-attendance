@@ -28,7 +28,7 @@
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
-#define FW_VERSION "2.3.0"
+#define FW_VERSION "2.3.1"
 
 #include "config.h"
 #ifndef OTA_PASS
@@ -887,12 +887,19 @@ bool otaAuth() {
   return true;
 }
 
+// ไอคอนโหลดจากหน้าเว็บรายงานบน GitHub (มือถือที่เปิดหน้านี้ต่อเน็ตอยู่แล้ว) — ไม่กินที่ในเครื่อง
+#define ICON_URL "https://balisathit.github.io/nfc-attendance/"
 String pageHead(const String &title) {
   return "<!DOCTYPE html><html lang=th><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+         "<link rel=icon href=" ICON_URL "favicon.png><link rel=apple-touch-icon href=" ICON_URL "apple-touch-icon.png>"
          "<title>" + title + "</title><style>body{font-family:sans-serif;max-width:480px;margin:24px auto;padding:0 16px;color:#2b2430}"
+         ".top{display:flex;align-items:center;gap:12px;margin-bottom:8px}.top img{width:56px;height:56px;border-radius:14px}"
+         ".top b{font-size:18px}.top small{display:block;color:#777}"
          "h2{background:#DE5C8E;color:#fff;padding:8px 12px;border-radius:10px}td{padding:4px 8px}"
          ".btn{display:inline-block;background:#DE5C8E;color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:16px;text-decoration:none}"
-         "input[type=file]{margin:12px 0;font-size:16px}</style><h2>" + title + "</h2>";
+         "input[type=file]{margin:12px 0;font-size:16px}</style>"
+         "<div class=top><img src=" ICON_URL "icon-192.png alt=''><div><b>ระบบลงเวลาด้วยบัตร</b><small>โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่</small></div></div>"
+         "<h2>" + title + "</h2>";
 }
 
 void handleRoot() {
