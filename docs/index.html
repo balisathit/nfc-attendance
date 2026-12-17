@@ -41,7 +41,7 @@ header{background:linear-gradient(135deg,var(--p2),#C04A78);color:#fff;padding:1
 .tabs{max-width:1100px;margin:16px auto 0;padding:0 max(4vw,16px);display:flex;gap:8px;flex-wrap:wrap}
 .tabs button{font:inherit;font-weight:600;border:var(--bw) solid var(--ink);background:#fff;color:var(--ink);border-radius:99px;padding:6px 18px;box-shadow:0 3px 0 var(--ink);cursor:pointer}
 .tabs button.on{background:var(--p);color:#fff;text-shadow:var(--wt)}
-.bnav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:var(--bw) solid var(--ink);display:none;grid-template-columns:repeat(4,1fr);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
+.bnav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:var(--bw) solid var(--ink);display:none;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
 .bnav button{border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--mute);display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:52px}
 .bnav svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .bnav .on{color:var(--ink)}.bnav .on span{background:var(--pt);border-radius:99px;padding:0 8px;color:var(--pd)}
@@ -118,6 +118,34 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .choices button.on{background:var(--p);color:#fff;text-shadow:var(--wt)}
 .editor .row{display:flex;flex-wrap:wrap;gap:8px}.editor .row input{flex:1 1 180px}
 .linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--red);text-decoration:underline;cursor:pointer;padding:0 4px}
+/* รายวันแบบแถวเดียว (2.3) */
+.list{background:#fff;border:var(--bw) solid var(--ink);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden;margin-bottom:16px}
+.lh,.r1{display:grid;grid-template-columns:30px minmax(0,1fr) 78px 78px 38px;gap:6px;align-items:center;padding:7px 10px}
+.lh{font-size:12.5px;font-weight:600;color:var(--mute);background:var(--soft);border-bottom:2px solid var(--ink)}
+.r1{border-bottom:1.5px dashed var(--line);min-height:46px}.r1:last-child{border-bottom:0}
+.r1.ed{background:#fffafc}
+.r1 .no{font-size:13px;padding:1px 0}
+.r1 .nm1{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.r1 .nm1 small{font-weight:400;color:var(--mute);font-size:12.5px;margin-left:6px}
+@media(max-width:640px){.r1 .nm1 small{display:none}.r1 .nm1{font-size:14.5px}.tc{font-size:14px}.lh,.r1{grid-template-columns:22px minmax(0,1fr) 58px 58px 32px;gap:4px;padding:7px 6px}}
+.tc{font-family:Mitr,sans-serif;font-size:15px;text-align:center;border:2px solid var(--ink);border-radius:10px;padding:1px 0;white-space:nowrap;position:relative}
+.tc.o{background:var(--s-o)}.tc.l{background:var(--s-l)}.tc.a{background:var(--s-a)}.tc.x{background:var(--s-x);font-family:Plex,sans-serif;font-size:12.5px;font-weight:600}
+.tc.none{border-color:var(--line);color:var(--mute);font-size:13px;font-family:Plex,sans-serif}
+.tc.lv{grid-column:span 2;font-family:Plex,sans-serif;font-size:13px;font-weight:600;background:var(--s-v)}.tc.lv.d{background:var(--s-d)}
+.tc sup{position:absolute;top:-7px;right:-5px;font-size:11px;background:#fff;border:1.5px solid var(--ink);border-radius:99px;line-height:1;padding:2px 3px;font-family:Plex,sans-serif}
+.more{font:inherit;font-size:18px;line-height:1;border:2px solid var(--ink);background:#fff;border-radius:10px;height:32px;cursor:pointer;padding:0}
+.more.on{background:var(--p);color:#fff}
+.r1 .editor{grid-column:1/-1}
+.tabs2{display:flex;gap:6px;flex-wrap:wrap}
+.lgd{font-size:13px;color:var(--mute);margin:-6px 0 16px;display:flex;flex-wrap:wrap;gap:4px 14px}
+/* หน้าบัตร */
+.crow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;padding:9px 0;border-bottom:1.5px dashed var(--line)}
+.crow:last-child{border-bottom:0}
+.crow .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center}
+.ex{display:inline-flex;align-items:center;gap:4px;font-size:13.5px;font-weight:600;cursor:pointer;white-space:nowrap}
+.ex input{min-height:0;width:18px;height:18px;accent-color:var(--p)}
+.wait{background:var(--goldt);border:2px solid var(--ink);border-radius:16px;padding:10px 14px;margin-bottom:12px;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+@media(max-width:640px){.crow{grid-template-columns:1fr}.crow .acts{justify-content:flex-start}}
 /* ตาราง */
 .scroll{overflow-x:auto}
 table.t{border-collapse:collapse;width:100%;font-size:15px}
@@ -151,13 +179,14 @@ const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbwCg4F2MIu7Ge8zfzWSk
 
 const app = document.getElementById('app');
 const PAGES = [
-  ['dash', 'แดชบอร์ด', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
   ['day', 'รายวัน', '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>'],
+  ['dash', 'แดชบอร์ด', '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'],
   ['month', 'รายเดือน', '<path d="M4 6h16M4 12h16M4 18h10"/>'],
   ['hol', 'วันหยุด', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'],
+  ['cards', 'บัตร', '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>'],
 ];
 const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา'], ['fy', 'ปีงบประมาณ']];
-const S = { page: 'dash', period: '30', date: today(), month: today().slice(0, 7), data: null, info: null, edit: null, draft: null, busy: false, timer: null };
+const S = { page: 'day', period: '30', date: today(), month: today().slice(0, 7), data: null, info: null, edit: null, etab: 'time', draft: null, busy: false, timer: null };
 const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลังเที่ยง', v: 'ลา', d: 'ไปราชการ', x: 'ขาด' };
 
 /* ---------- ตัวช่วย ---------- */
@@ -194,7 +223,7 @@ function setMode(open, tt) {
 function nav() {
   document.getElementById('tabs').innerHTML = PAGES.map(([k, t]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}">${t}</button>`).join('');
   document.getElementById('bnav').innerHTML = PAGES.map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; S.data = null; nav(); load(); window.scrollTo(0, 0); });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
 }
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button></footer>`;
 
@@ -213,28 +242,55 @@ function periodRange(k) {
   }
 }
 
-async function load() {
+// พารามิเตอร์ของหน้าที่เปิดอยู่
+function pageParams() {
+  if (S.page === 'dash') { const r = periodRange(S.period) || periodRange('30'); return { action: 'dashboard', from: r[0], to: r[1] }; }
+  if (S.page === 'day') return { action: 'day', type: 'teacher', date: S.date };
+  if (S.page === 'month') return { action: 'month', type: 'teacher', month: S.month };
+  if (S.page === 'cards') return { action: 'cards' };
+  return { action: 'holidays' };
+}
+/* โหลดข้อมูล
+ *  - จำผลล่าสุดของแต่ละหน้าไว้ (MEM) สลับหน้ากลับมาเห็นทันที แล้วค่อยอัปเดตเบื้องหลัง
+ *  - REQ: ถ้ากดเปลี่ยนหน้าระหว่างโหลด คำตอบของหน้าเก่าจะถูกทิ้ง (แก้บั๊กหน้าวันหยุดขึ้น error)
+ *  - fresh: กดรีเฟรช / หลังบันทึก → ข้ามแคชของเซิร์ฟเวอร์ (เห็นที่แก้ในชีตทันที) */
+const MEM = new Map();
+let REQ = 0;
+async function load(opt) {
+  opt = opt || {};
   clearTimeout(S.timer);
-  app.innerHTML = `<div class="loading"><span class="spin"></span>กำลังโหลด…</div>`;
+  const my = ++REQ;
   try {
     if (!S.info) S.info = await api({ action: 'info' });
-    if (S.page === 'dash') {
-      const r = periodRange(S.period) || periodRange('30');
-      S.data = await api({ action: 'dashboard', from: r[0], to: r[1], pw: pw() });
-    } else if (S.page === 'day') {
-      S.data = await api({ action: 'day', type: 'teacher', date: S.date, pw: pw() });
-      if (S.date === today()) S.timer = setTimeout(() => { if (!S.edit) load(); }, 60000);
-    } else if (S.page === 'month') {
-      S.data = await api({ action: 'month', type: 'teacher', month: S.month, pw: pw() });
-    } else {
-      S.data = await api({ action: 'holidays', pw: pw() });
+    if (my !== REQ) return;
+    const prm = pageParams();
+    const key = JSON.stringify(prm);
+    const hit = MEM.get(key);
+    if (hit && !opt.fresh) {
+      S.data = hit.data;
+      if (!opt.quiet) render();
+      if (Date.now() - hit.t < 20000) return schedule();
+    } else if (!opt.quiet) {
+      app.innerHTML = `<div class="loading"><span class="spin"></span>กำลังโหลด…</div>`;
     }
-    render();
+    const data = await api(Object.assign({}, prm, { pw: pw() }, opt.fresh ? { fresh: '1' } : {}));
+    if (my !== REQ) return;                       // ผู้ใช้เปลี่ยนหน้าไปแล้ว
+    MEM.set(key, { t: Date.now(), data });
+    S.data = data;
+    if (!(S.edit && opt.quiet)) render();          // กำลังพิมพ์ในช่องแก้ไข → ไม่วาดทับ
+    schedule();
   } catch (e) {
-    if (/รหัสผ่านไม่ถูกต้อง/.test(e.message)) { store('nfc_pw', ''); return login(e.message); }
-    app.innerHTML = `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="load()">ลองใหม่</button>` + footer();
+    if (my !== REQ) return;
+    if (/รหัสผ่านไม่ถูกต้อง/.test(e.message)) { store('nfc_pw', ''); MEM.clear(); return login(e.message); }
+    app.innerHTML = `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="load({fresh:true})">ลองใหม่</button>` + footer();
     bindFooter();
   }
+}
+// หน้ารายวันของวันนี้ อัปเดตเองทุก 60 วินาที · หน้าบัตรตอนรอผูกบัตร ทุก 4 วินาที
+function schedule() {
+  clearTimeout(S.timer);
+  if (S.page === 'day' && S.date === today()) S.timer = setTimeout(() => load({ quiet: true }), 60000);
+  if (S.page === 'cards' && S.data && S.data.pairLeft > 0) S.timer = setTimeout(() => load({ quiet: true, fresh: true }), 4000);
 }
 
 function login(err) {
@@ -254,6 +310,7 @@ function render() {
   if (S.page === 'dash') h = renderDash(d);
   else if (S.page === 'day') h = renderDay(d);
   else if (S.page === 'month') h = renderMonth(d);
+  else if (S.page === 'cards') h = renderCards(d);
   else h = renderHol(d);
   app.innerHTML = h + footer();
   bindPage();
@@ -326,15 +383,15 @@ function heatCard(d) {
 }
 
 /* ================= รายวัน ================= */
-function lvChip(l) { return l ? `<span class="chip ${l.type === 'ไปราชการ' ? 'd' : 'v'}" title="${esc((l.note || '') + (l.by ? ' · บันทึกโดย ' + l.by : ''))}">${esc(l.type)}${l.part && l.part !== 'เต็มวัน' ? ' (' + esc(l.part) + ')' : ''}</span>` : ''; }
-function noteChip(n) { const c = n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a'; return n ? `<span class="chip ${c}">${esc(n)}</span>` : ''; }
+const CLS = n => n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a';
 function renderDay(d) {
   const t = today(), past = S.date < t, future = S.date > t;
-  const c = { in: 0, on: 0, late: 0, after: 0, lv: 0, du: 0, abs: 0, early: 0 };
+  const c = { in: 0, on: 0, late: 0, after: 0, lv: 0, du: 0, abs: 0, early: 0, out: 0 };
   d.people.forEach(p => {
     if (p.leave) { if (p.leave.type === 'ไปราชการ') c.du++; else c.lv++; }
     if (p.in) { c.in++; if (p.inNote === 'ตรงเวลา') c.on++; else if (p.inNote === 'สาย') c.late++; else c.after++; }
     else if (!p.leave) c.abs++;
+    if (p.out) c.out++;
     if (p.outNote === 'กลับก่อนเวลา') c.early++;
   });
   const hol = d.holiday ? `<div class="daybar hol"><span>📅 ${esc(d.holiday)} — ไม่นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
@@ -343,38 +400,61 @@ function renderDay(d) {
     : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></div>`;
   const rows = d.people.map((p, i) => {
     const ed = S.edit === p.key;
-    const inTxt = p.in ? `<span class="mitr">${esc(p.in)}</span>${noteChip(p.inNote)}` : p.leave ? '' : future ? '' : `<span class="chip ${past ? 'x' : 'none'}">${past ? 'ไม่มา' : 'ยังไม่มา'}</span>`;
-    const outTxt = p.out ? `<span class="muted small">กลับ</span> <span class="mitr">${esc(p.out)}</span>${noteChip(p.outNote)}` : '';
-    const lv = p.leave ? `${lvChip(p.leave)} <button class="addlv" data-lv="${esc(p.key)}">แก้</button>` : `<button class="addlv" data-lv="${esc(p.key)}">+ ลา/ราชการ</button>`;
-    return `<div class="rr"><div class="no">${i + 1}</div><div class="nm"><b>${esc(p.name)}</b><small>${esc(p.group)}${p.leave && p.leave.note ? ' · ' + esc(p.leave.note) : ''}</small></div>
-      <div class="tm">${inTxt}${outTxt}${lv}</div>${ed ? editor(p) : ''}</div>`;
+    const mk = (on, k) => on ? `<sup title="${k === 'x' ? 'ยกเว้นลงเวลา' : 'ฝ่ายบุคคลแก้เวลา'}">${k === 'x' ? '★' : '✎'}</sup>` : '';
+    let cells;
+    if (p.leave && !p.in) {
+      cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc(p.leave.note || '')}">${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}</div>`;
+    } else {
+      const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.manual && p.manual.in, 'm')}</div>`
+        : future || !d.workday ? `<div class="tc none">—</div>` : `<div class="tc x">${past ? 'ไม่มา' : 'ยังไม่มา'}</div>`;
+      const outC = p.out ? `<div class="tc ${CLS(p.outNote)}" title="${esc(p.outNote)}">${esc(p.out)}${mk(p.manual && p.manual.out, 'm')}</div>` : (p.in ? `<div class="tc none">–</div>` : '<div></div>');
+      cells = inC + outC;
+    }
+    return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
+      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}</small></div>
+      ${cells}<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>
+      ${ed ? editor(p) : ''}</div>`;
   }).join('');
   return `<div class="bar"><input type="date" id="pick" value="${S.date}">${S.date !== t ? '<button class="btn sm" id="toToday">วันนี้</button>' : ''}<button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta">${thDate(d.date)}${d.updated ? ' · อัปเดต ' + d.updated + ' น.' : ''}</span></div>
   ${hol}
   <div class="stats">
     <div class="st">มาแล้ว <b>${c.in}/${d.people.length}</b></div><div class="st">ตรงเวลา <b style="color:var(--green)">${c.on}</b></div>
-    <div class="st">สาย <b style="color:#b07a10">${c.late}</b></div><div class="st">หลังเที่ยง <b style="color:#c4602b">${c.after}</b></div>
+    <div class="st">สาย <b style="color:#b07a10">${c.late + c.after}</b></div><div class="st">${past ? 'ไม่มา' : 'ยังไม่มา'} <b style="color:var(--red)">${c.abs}</b></div>
     <div class="st">ลา <b style="color:#3b6cc4">${c.lv}</b></div><div class="st">ไปราชการ <b style="color:#7a4fc4">${c.du}</b></div>
-    <div class="st">${past ? 'ไม่มา' : 'ยังไม่มา'} <b style="color:var(--red)">${c.abs}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
+    <div class="st">ออกงานแล้ว <b>${c.out}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
   </div>
-  <div class="roll">${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+  <div class="list"><div class="lh"><span>#</span><span>ชื่อ</span><span style="text-align:center">เข้า</span><span style="text-align:center">ออก</span><span></span></div>
+    ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
+  <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span><span>⋯ ลา / แก้เวลา</span></div>`;
 }
 function editor(p) {
   const d = S.data, r = S.draft;
+  const tabs = `<div class="tabs2 choices"><button class="${S.etab === 'time' ? 'on' : ''}" data-etab="time">ติ๊กมา / แก้เวลา</button><button class="${S.etab === 'leave' ? 'on' : ''}" data-etab="leave">ลา / ไปราชการ</button></div>`;
+  const save = (id, txt) => `<button class="btn pri sm" id="${id}" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : txt}</button>`;
+  const by = `<input id="edBy" placeholder="ผู้บันทึก" value="${esc(r.by)}" style="flex:0 1 160px">`;
+  if (S.etab === 'time') {
+    const m = p.manual;
+    return `<div class="editor">${tabs}
+      <div class="small"><b>${esc(p.name)}</b> · ${thDate(S.date)} · ใส่เวลาที่ถูกต้อง (เว้นว่าง = ใช้เวลาที่แตะจริง)${p.exempt ? ' · คนนี้ยกเว้นลงเวลา' : ''}</div>
+      <div class="row"><label class="small">เข้า <input type="time" id="tIn" value="${esc(r.tin)}"></label><label class="small">ออก <input type="time" id="tOut" value="${esc(r.tout)}"></label>
+        <button class="btn sm" id="tQuick">ติ๊กมา ${esc(d.onTime || '08:30')}–${esc(d.leaveTime || '16:30')}</button></div>
+      <div class="row"><input id="tNote" placeholder="เหตุผล เช่น ลืมแตะบัตร / บัตรหาย / แตะผิด" value="${esc(r.note)}">${by}</div>
+      <div class="row">${save('tSave', 'บันทึกเวลา')}<button class="btn sm" id="edCancel">ยกเลิก</button>${m ? '<button class="linkbtn" id="tClear">ลบการแก้ไข (กลับไปใช้เวลาที่แตะจริง)</button>' : ''}</div>
+      ${m ? `<div class="muted small">แก้ไว้โดย ${esc(m.by || '-')}${m.note ? ' · ' + esc(m.note) : ''}</div>` : ''}</div>`;
+  }
   const ch = (arr, cur, a) => arr.map(x => `<button class="${x === cur ? 'on' : ''}" data-${a}="${esc(x)}">${esc(x === 'ไปราชการ' ? 'ไปราชการ / อบรม' : x)}</button>`).join('');
-  return `<div class="editor"><div class="small"><b>${thDate(S.date)}</b> · เลือกประเภทและช่วงเวลา</div>
+  return `<div class="editor">${tabs}<div class="small"><b>${esc(p.name)}</b> · ${thDate(S.date)} · เลือกประเภทและช่วงเวลา</div>
     <div class="choices">${ch(d.leaveTypes || [], r.type, 'lt')}</div>
     <div class="choices">${ch(d.leaveParts || [], r.part, 'lp')}</div>
-    <div class="row"><input id="lvNote" placeholder="หมายเหตุ (ถ้ามี) เช่น อบรมที่ สพท." value="${esc(r.note)}"><input id="lvBy" placeholder="ผู้บันทึก" value="${esc(r.by)}" style="flex:0 1 160px"></div>
-    <div class="row"><button class="btn pri sm" id="lvSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'บันทึก'}</button>
-      <button class="btn sm" id="lvCancel">ยกเลิก</button>${p.leave ? '<button class="linkbtn" id="lvClear">ลบรายการนี้</button>' : ''}</div></div>`;
+    <div class="row"><input id="lvNote" placeholder="หมายเหตุ (ถ้ามี) เช่น อบรมที่ สพท." value="${esc(r.lnote)}">${by}</div>
+    <div class="row">${save('lvSave', 'บันทึกการลา')}<button class="btn sm" id="edCancel">ยกเลิก</button>${p.leave ? '<button class="linkbtn" id="lvClear">ลบรายการลา</button>' : ''}</div></div>`;
 }
 
 /* ================= รายเดือน ================= */
 function renderMonth(d) {
   const n = v => v ? fmt(v) : '0';
-  const rows = d.people.map((p, i) => `<tr><td>${i + 1}</td><td class="nmc"><b>${esc(p.name)}</b><div class="muted small">${esc(p.group)}</div></td>
+  const rows = d.people.map((p, i) => `<tr><td>${i + 1}</td><td class="nmc"><b>${esc(p.name)}</b>${p.exempt ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
     <td class="num">${p.present}</td><td class="num">${p.late ? `<span class="chip l">${p.late}</span>` : 0}</td><td class="num">${p.afterNoon ? `<span class="chip a">${p.afterNoon}</span>` : 0}</td>
     <td class="num">${p.early || 0}</td><td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>
     <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td></tr>`).join('');
@@ -397,6 +477,34 @@ function renderHol(d) {
   <div class="card"><div class="eyebrow">${past.length} วัน</div><h2>วันหยุดที่ผ่านมา</h2>${list(past)}</div>`;
 }
 
+/* ================= บัตร: ผูกบัตร / ยืมบัตร / ยกเว้น ================= */
+function renderCards(d) {
+  const tch = d.people.filter(p => !p.spare && p.active), sp = d.people.filter(p => p.spare && p.active);
+  const waiting = d.pairLeft > 0 && d.people.find(p => p.pair);
+  const cardChip = p => p.card ? `<span class="chip o">บัตร …${esc(p.card)}</span>` : `<span class="chip x">ยังไม่มีบัตร</span>`;
+  const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span></div>
+    <div class="acts">${cardChip(p)}
+      ${p.pair && waiting ? '<span class="chip l">รอแตะบัตร…</span>' : `<button class="btn sm" data-pair="${esc(p.key)}" ${waiting ? 'disabled' : ''}>${p.card ? 'เปลี่ยนบัตร' : 'ผูกบัตร'}</button>`}
+      ${p.card ? `<button class="linkbtn" data-unbind="${esc(p.key)}">ยกเลิกบัตร</button>` : ''}
+      ${p.spare ? '' : `<label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div></div>`;
+  const loaned = d.loans.filter(l => !l.returned);
+  const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
+  const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
+  const mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  return `${waiting ? `<div class="wait"><span>⏳ รอแตะบัตรของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
+  <div class="card"><div class="eyebrow">บัตรสำรองใช้ได้เฉพาะวันนี้ · คืนแล้วกด "คืนแล้ว"</div><h2>ยืมบัตรวันนี้</h2>
+    ${freeSp.length ? `<div class="bar" style="margin:10px 0 6px"><select id="lnSp">${freeSp.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
+      <select id="lnT" style="flex:1 1 200px"><option value="">— เลือกครูที่ยืม —</option>${freeT.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
+      <input id="lnNote" placeholder="หมายเหตุ เช่น ลืมบัตร" style="flex:1 1 160px"><button class="btn pri" id="lnAdd" ${S.busy ? 'disabled' : ''}>ให้ยืม</button></div>`
+      : `<p class="muted small">${sp.length ? 'ไม่มีบัตรสำรองว่าง (ผูกบัตรสำรองด้านล่างก่อน หรือรอคืน)' : 'ยังไม่มีบัตรสำรอง — กด "+ เพิ่มบัตรสำรอง" ด้านล่าง'}</p>`}
+    ${d.loans.length ? d.loans.map(l => `<div class="crow"><div><b>${esc(l.spareName)}</b> → ${esc(l.teacherName)}${l.note ? ` <span class="muted small">· ${esc(l.note)}</span>` : ''}</div>
+      <div class="acts">${l.returned ? '<span class="chip o">คืนแล้ว</span>' : `<span class="chip l">ยืมอยู่</span><button class="btn sm" data-ret="${esc(l.spareKey)}">คืนแล้ว</button>`}</div></div>`).join('') : '<div class="empty">วันนี้ยังไม่มีการยืม</div>'}</div>
+  <div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิกบัตร" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
+    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
+  <div class="card"><div class="eyebrow">บัตรเปล่าไว้ให้ยืมตอนครูลืมบัตร</div><h2>บัตรสำรอง</h2>
+    ${sp.map(row).join('') || '<div class="empty">ยังไม่มี</div>'}<div style="margin-top:10px"><button class="btn sm" id="spAdd">+ เพิ่มบัตรสำรอง</button></div></div>`;
+}
+
 /* ================= ปุ่มต่าง ๆ ================= */
 function bindPage() {
   const $ = id => document.getElementById(id);
@@ -404,21 +512,44 @@ function bindPage() {
   if ($('pick')) $('pick').onchange = e => { if (e.target.value) { S.date = e.target.value; S.edit = null; load(); } };
   if ($('pickM')) $('pickM').onchange = e => { if (e.target.value) { S.month = e.target.value; load(); } };
   if ($('toToday')) $('toToday').onclick = () => { S.date = today(); S.edit = null; load(); };
-  if ($('reload')) $('reload').onclick = load;
-  // การลา
-  document.querySelectorAll('[data-lv]').forEach(b => b.onclick = () => {
-    const p = S.data.people.find(x => x.key === b.dataset.lv);
-    S.edit = p.key; S.draft = { type: p.leave ? p.leave.type : '', part: p.leave ? p.leave.part : 'เต็มวัน', note: p.leave ? p.leave.note : '', by: who() };
+  if ($('reload')) $('reload').onclick = () => load({ fresh: true });
+  // รายวัน: เปิด/ปิดช่องแก้ไข (ติ๊กมา/แก้เวลา · ลา)
+  document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
+    if (S.edit === b.dataset.ed) { S.edit = null; return render(); }
+    const p = S.data.people.find(x => x.key === b.dataset.ed);
+    const m = p.manual || {};
+    S.edit = p.key;
+    S.etab = p.leave && !p.in ? 'leave' : 'time';
+    S.draft = { tin: m.in || p.in || '', tout: m.out || p.out || '', note: m.note || '', type: p.leave ? p.leave.type : '', part: p.leave ? p.leave.part : 'เต็มวัน', lnote: p.leave ? p.leave.note : '', by: who() };
     render();
   });
-  const keep = () => { if ($('lvNote')) S.draft.note = $('lvNote').value.trim(); if ($('lvBy')) S.draft.by = $('lvBy').value.trim(); };
+  const keep = () => {
+    const v = id => $(id) ? $(id).value.trim() : undefined;
+    if (v('tIn') !== undefined) S.draft.tin = v('tIn');
+    if (v('tOut') !== undefined) S.draft.tout = v('tOut');
+    if (v('tNote') !== undefined) S.draft.note = v('tNote');
+    if (v('lvNote') !== undefined) S.draft.lnote = v('lvNote');
+    if (v('edBy') !== undefined) S.draft.by = v('edBy');
+  };
+  document.querySelectorAll('[data-etab]').forEach(b => b.onclick = () => { keep(); S.etab = b.dataset.etab; render(); });
   document.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { keep(); S.draft.type = b.dataset.lt; render(); });
   document.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => { keep(); S.draft.part = b.dataset.lp; render(); });
-  if ($('lvCancel')) $('lvCancel').onclick = () => { S.edit = null; render(); };
+  if ($('edCancel')) $('edCancel').onclick = () => { S.edit = null; render(); };
+  if ($('tQuick')) $('tQuick').onclick = () => { keep(); S.draft.tin = S.data.onTime || '08:30'; S.draft.tout = S.date < today() ? (S.data.leaveTime || '16:30') : S.draft.tout; if (!S.draft.note) S.draft.note = 'ฝ่ายบุคคลรับรองว่ามา'; render(); };
+  if ($('tSave')) $('tSave').onclick = () => {
+    keep();
+    const p = S.data.people.find(x => x.key === S.edit);
+    const tin = S.draft.tin !== (p.in || '') || (p.manual && p.manual.in) ? S.draft.tin : '';
+    const tout = S.draft.tout !== (p.out || '') || (p.manual && p.manual.out) ? S.draft.tout : '';
+    if (!tin && !tout) return toast('ยังไม่ได้เปลี่ยนเวลา');
+    if (S.draft.by) setWho(S.draft.by);
+    write({ action: 'setAdjust', date: S.date, key: S.edit, tin, tout, note: S.draft.note, by: S.draft.by });
+  };
+  if ($('tClear')) $('tClear').onclick = () => { if (confirm('ลบการแก้ไขเวลา แล้วกลับไปใช้เวลาที่แตะบัตรจริง?')) write({ action: 'clearAdjust', date: S.date, key: S.edit }); };
   if ($('lvSave')) $('lvSave').onclick = () => {
     keep(); if (!S.draft.type) return toast('เลือกประเภทก่อน');
     if (S.draft.by) setWho(S.draft.by);
-    write({ action: 'setLeave', date: S.date, key: S.edit, ltype: S.draft.type, part: S.draft.part, note: S.draft.note, by: S.draft.by });
+    write({ action: 'setLeave', date: S.date, key: S.edit, ltype: S.draft.type, part: S.draft.part, note: S.draft.lnote, by: S.draft.by });
   };
   if ($('lvClear')) $('lvClear').onclick = () => { if (confirm('ลบรายการลา/ไปราชการของวันนี้?')) write({ action: 'clearLeave', date: S.date, key: S.edit }); };
   // วันหยุด
@@ -432,6 +563,26 @@ function bindPage() {
     write({ action: 'setHoliday', from, to, name, by: who() });
   };
   document.querySelectorAll('[data-holdel]').forEach(b => b.onclick = () => { if (confirm('ลบวันหยุด ' + thDate(b.dataset.holdel) + ' ?')) write({ action: 'clearHoliday', date: b.dataset.holdel }); });
+  // บัตร
+  const nm = k => (S.data.people.find(p => p.key === k) || {}).name || k;
+  document.querySelectorAll('[data-pair]').forEach(b => b.onclick = () => {
+    const p = S.data.people.find(x => x.key === b.dataset.pair);
+    if (p.card && !confirm(`เปลี่ยนบัตรของ ${p.name}? บัตรเดิม (…${p.card}) จะใช้ไม่ได้หลังแตะบัตรใหม่`)) return;
+    write({ action: 'setPair', key: p.key, by: who() });
+  });
+  if ($('pairCancel')) $('pairCancel').onclick = () => write({ action: 'cancelPair' });
+  document.querySelectorAll('[data-unbind]').forEach(b => b.onclick = () => { if (confirm(`ยกเลิกบัตรของ ${nm(b.dataset.unbind)}? (เช่น บัตรหาย) บัตรใบนั้นจะใช้ลงเวลาไม่ได้อีก`)) write({ action: 'unbind', key: b.dataset.unbind, by: who() }); });
+  document.querySelectorAll('[data-ex]').forEach(b => b.onchange = () => {
+    const on = b.checked;
+    if (!confirm(on ? `ยกเว้นลงเวลาให้ ${nm(b.dataset.ex)}? จะขึ้นว่ามาตรงเวลาทุกวันทำงาน` : `ยกเลิกการยกเว้นของ ${nm(b.dataset.ex)}?`)) { b.checked = !on; return; }
+    write({ action: 'setExempt', key: b.dataset.ex, value: on ? '1' : '0' });
+  });
+  if ($('lnAdd')) $('lnAdd').onclick = () => {
+    if (!$('lnT').value) return toast('เลือกครูที่ยืมก่อน');
+    write({ action: 'setLoan', spareKey: $('lnSp').value, teacherKey: $('lnT').value, note: $('lnNote').value.trim(), by: who() });
+  };
+  document.querySelectorAll('[data-ret]').forEach(b => b.onclick = () => write({ action: 'returnLoan', spareKey: b.dataset.ret }));
+  if ($('spAdd')) $('spAdd').onclick = () => { if (confirm('เพิ่มบัตรสำรองอีก 1 ใบ?')) write({ action: 'addSpare' }); };
 }
 function toast(t) { alert(t); }
 
@@ -440,7 +591,7 @@ async function write(params) {
   S.busy = true; render();
   try {
     await api(Object.assign({ pw: pw(), hpw: hpw() }, params));
-    S.busy = false; S.edit = null; load();
+    S.busy = false; S.edit = null; MEM.clear(); load({ fresh: true });
   } catch (e) {
     S.busy = false;
     if (/รหัสผ่านฝ่ายบุคคล/.test(e.message)) {
@@ -485,11 +636,11 @@ function adminOpen() {
       const g = id => body.querySelector('#' + id);
       g('sView').onclick = () => g('pView').value.trim() && call({ op: 'setpw', which: 'view', value: g('pView').value.trim() });
       g('sHr').onclick = () => g('pHr').value.trim() && call({ op: 'setpw', which: 'hr', value: g('pHr').value.trim() });
-      if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { S.data = null; load(); });
-      if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { S.data = null; load(); });
-      if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { S.data = null; load(); });
-      if (g('goLive')) g('goLive').onclick = () => confirm('เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { S.data = null; load(); });
-      if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { S.data = null; load(); });
+      if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { MEM.clear(); load({ fresh: true }); });
+      if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { MEM.clear(); load({ fresh: true }); });
+      if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.clear(); load({ fresh: true }); });
+      if (g('goLive')) g('goLive').onclick = () => confirm('เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
+      if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { MEM.clear(); load({ fresh: true }); });
     } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
   m.querySelector('#aF').onsubmit = e => { e.preventDefault(); apw = m.querySelector('#aP').value.trim(); call({ op: 'info' }); };

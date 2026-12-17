@@ -16,12 +16,19 @@
  *  - 2.2: หน้ารอเป็นนาฬิกาใหญ่ · หน้าหลังแตะค้าง 10 วินาที (คนต่อไปแตะได้ทันที)
  *         ส่งเหตุการณ์ปัญหาขึ้นแท็บ log (เปิดเครื่อง/สาเหตุ · WiFi ต่อใหม่ · อ่านบัตรไม่สำเร็จ ·
  *         ส่งไม่สำเร็จ+จำนวนครั้ง · ตอบช้า · RC522 เริ่มใหม่) · เช็กสุขภาพ RC522 ทุก 2 นาที · watchdog 60 วินาที
+ *  - 2.3: จอบอก "เข้างาน / ออกงาน" ทันที ตามกติกาเดียวกับชีต
+ *         แตะแรกของวัน = เข้างาน (ตรงเวลา / สาย N นาที / มาหลังเที่ยง)
+ *         หลังเข้างาน: แตะครั้งแรกหลังเวลาตัด (12:00) และห่างจากเวลาเข้า 10 นาทีขึ้นไป = ออกงาน (ตรงเวลา / กลับก่อนเวลา)
+ *         แตะอื่นๆ = "ลงเวลาเข้า/ออกไว้แล้ว" (ไม่นับ แต่ยังส่งขึ้นชีตเพื่อเก็บใน log)
+ *         เวลาเข้างาน/เลิกงาน/เวลาตัด และเวลาเข้า-ออกของวันนี้ มาจากชีตพร้อมรายชื่อ (ทุก 3 นาที)
+ *         เครื่องจำการแตะของวันนี้ไว้ใน /today.txt (ปิดเปิดเครื่องแล้วไม่ลืม)
+ *         บัตรที่เครื่องไม่รู้จัก (เช่น บัตรสำรองที่ให้ยืม) ขึ้น "กำลังตรวจสอบบัตร" แล้วแสดงตามคำตอบของชีต
  *
  * ไลบรารี: MFRC522 (GithubCommunity 1.4.x) · GxEPD2 · U8g2_for_Adafruit_GFX
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
-#define FW_VERSION "2.2.1"
+#define FW_VERSION "2.3.0"
 
 #include "config.h"
 #ifndef OTA_PASS
@@ -142,6 +149,14 @@ MFRC522 rfid(RC_SS, RC_RST);
 
 const char *PEOPLE_FILE = "/people.tsv";
 const char *QUEUE_FILE  = "/queue.txt";
+const char *TODAY_FILE  = "/today.txt";   // การแตะของวันนี้: บรรทัดแรก = วันที่ · ต่อไป uid \t เข้า \t ออก
+
+// เวลาตามชีต (นาทีของวัน) — ได้มาพร้อมรายชื่อ · ค่าเริ่มต้นใช้จนกว่าจะโหลดได้
+int onTimeMin = 8 * 60 + 30;              // ตรงเวลา ≤ 08:30
+int leaveMin  = 16 * 60 + 30;             // เลิกงาน 16:30 (ก่อนนี้ = กลับก่อนเวลา)
+int cutoffMin = 12 * 60;                  // เวลาตัด 12:00 (หลังนี้แตะแล้วเป็นออกงาน)
+const int IN_GAP_MIN = 10;                // ออกงานได้เมื่อห่างจากเวลาเข้าอย่างน้อย 10 นาที
+String peopleDate;                        // วันที่ของเวลาเข้า-ออกในไฟล์รายชื่อ (ต้องตรงกับวันนี้จึงใช้)
 
 const uint32_t PEOPLE_EVERY_MS = 3UL * 60 * 1000;   // โหลดรายชื่อใหม่ทุก 3 นาที
 const uint32_t STATUS_EVERY_MS = 10UL * 60 * 1000;  // ส่งสถานะเครื่องขึ้นชีตทุก 10 นาที
@@ -393,6 +408,32 @@ std::vector<String> splitTab(const String &s) {
 // ======================================================================
 int peopleCount = 0;
 
+// "08:30" → 510 นาที (รูปแบบผิด = -1)
+int hmToMin(const String &s) {
+  int c = s.indexOf(':');
+  if (c < 1) return -1;
+  int h = s.substring(0, c).toInt(), m = s.substring(c + 1).toInt();
+  if (h < 0 || h > 23 || m < 0 || m > 59) return -1;
+  return h * 60 + m;
+}
+
+// บรรทัดหัวของรายชื่อ: PEOPLE \t จำนวน \t ตรงเวลา \t เลิกงาน \t เวลาตัด \t วันที่ (ชีตรุ่นเก่ามีแค่ 2 ช่องแรก)
+void parsePeopleHeader(const String &head) {
+  std::vector<String> h = splitTab(head);
+  if (h.size() > 1) peopleCount = h[1].toInt();
+  if (h.size() > 4) {
+    int a = hmToMin(h[2]), b = hmToMin(h[3]), c = hmToMin(h[4]);
+    if (a >= 0) onTimeMin = a;
+    if (b >= 0) leaveMin = b;
+    if (c >= 0) cutoffMin = c;
+  }
+  String d = h.size() > 5 ? h[5] : "";
+  d.trim();
+  xSemaphoreTake(stLock, portMAX_DELAY);
+  peopleDate = d;
+  xSemaphoreGive(stLock);
+}
+
 bool refreshPeople() {
   String body;
   if (!httpGet(baseUrl("people"), body)) return false;
@@ -401,15 +442,26 @@ bool refreshPeople() {
   FS_LOCK();
   File f = LittleFS.open(PEOPLE_FILE, "w");
   if (!f) { FS_UNLOCK(); return false; }
-  if (nl > 0) f.print(body.substring(nl + 1));
+  f.print(body);                          // เก็บทั้งบรรทัดหัว (เวลา) ไว้ด้วย เปิดเครื่องตอนเน็ตล่มก็ยังใช้ได้
   f.close();
   FS_UNLOCK();
-  peopleCount = body.substring(7, nl > 0 ? nl : body.length()).toInt();
-  Serial.printf("โหลดรายชื่อ %d คน\n", peopleCount);
+  parsePeopleHeader(nl > 0 ? body.substring(0, nl) : body);
+  Serial.printf("โหลดรายชื่อ %d คน · ตรงเวลา %d · เลิก %d · ตัด %d\n", peopleCount, onTimeMin, leaveMin, cutoffMin);
   return true;
 }
 
-bool lookupPerson(const String &uid, String &name, String &group) {
+// เปิดเครื่อง: อ่านบรรทัดหัวจากไฟล์รายชื่อเดิม (ใช้ได้แม้ยังไม่มีเน็ต)
+void loadPeopleHeader() {
+  FS_LOCK();
+  File f = LittleFS.open(PEOPLE_FILE, "r");
+  String head = f ? f.readStringUntil('\n') : "";
+  if (f) f.close();
+  FS_UNLOCK();
+  if (head.startsWith("PEOPLE\t")) parsePeopleHeader(head);
+}
+
+// srvIn/srvOut = เวลาเข้า-ออกของวันนี้ตามชีต (ตอนโหลดรายชื่อครั้งล่าสุด)
+bool lookupPerson(const String &uid, String &name, String &group, String &srvIn, String &srvOut) {
   bool found = false;
   FS_LOCK();
   File f = LittleFS.open(PEOPLE_FILE, "r");
@@ -417,9 +469,12 @@ bool lookupPerson(const String &uid, String &name, String &group) {
     while (f.available()) {
       String line = f.readStringUntil('\n');
       if (!line.startsWith(uid + "\t")) continue;
+      line.trim();
       std::vector<String> c = splitTab(line);
       name = c.size() > 1 ? c[1] : "";
       group = c.size() > 2 ? c[2] : "";
+      srvIn = c.size() > 4 ? c[4] : "";
+      srvOut = c.size() > 5 ? c[5] : "";
       found = true;
       break;
     }
@@ -427,6 +482,60 @@ bool lookupPerson(const String &uid, String &name, String &group) {
   }
   FS_UNLOCK();
   return found;
+}
+
+// ======================================================================
+// การแตะของวันนี้ในเครื่อง (/today.txt) — ใช้ตัดสินเข้างาน/ออกงานบนจอทันที
+// ======================================================================
+String todayIso() {
+  if (!timeReady()) return "";
+  time_t t = time(nullptr); struct tm tm; localtime_r(&t, &tm);
+  char b[24]; snprintf(b, sizeof(b), "%04d-%02d-%02d", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday);
+  return String(b);
+}
+
+void todayGet(const String &uid, String &in, String &out) {
+  in = ""; out = "";
+  String today = todayIso();
+  FS_LOCK();
+  File f = LittleFS.open(TODAY_FILE, "r");
+  if (f) {
+    String d = f.readStringUntil('\n'); d.trim();
+    if (d == today) {
+      while (f.available()) {
+        String line = f.readStringUntil('\n'); line.trim();
+        if (!line.startsWith(uid + "\t")) continue;
+        std::vector<String> c = splitTab(line);
+        in = c.size() > 1 ? c[1] : "";
+        out = c.size() > 2 ? c[2] : "";
+        break;
+      }
+    }
+    f.close();
+  }
+  FS_UNLOCK();
+}
+
+void todaySet(const String &uid, const String &in, const String &out) {
+  String today = todayIso();
+  if (!today.length()) return;
+  FS_LOCK();
+  std::vector<String> lines;
+  File f = LittleFS.open(TODAY_FILE, "r");
+  if (f) {
+    String d = f.readStringUntil('\n'); d.trim();
+    if (d == today) {                     // วันใหม่ → เริ่มไฟล์ใหม่
+      while (f.available()) {
+        String l = f.readStringUntil('\n'); l.trim();
+        if (l.length() > 3 && !l.startsWith(uid + "\t")) lines.push_back(l);
+      }
+    }
+    f.close();
+  }
+  lines.push_back(uid + "\t" + in + "\t" + out);
+  File w = LittleFS.open(TODAY_FILE, "w");
+  if (w) { w.println(today); for (auto &l : lines) w.println(l); w.close(); }
+  FS_UNLOCK();
 }
 
 // ======================================================================
@@ -601,8 +710,8 @@ void netTask(void *arg) {
     queuePop();
     if (resp.startsWith("BOUND") || resp.startsWith("OK")) {
       // บัตรที่เครื่องยังไม่รู้จักแต่ชีตรู้จัก → โหลดรายชื่อใหม่ จะได้เร็วในครั้งหน้า
-      String n, g;
-      if (!lookupPerson(c[0], n, g)) needPeople = true;
+      String n, g, i, o;
+      if (!lookupPerson(c[0], n, g, i, o)) needPeople = true;
     }
   }
 }
@@ -629,36 +738,97 @@ String hhmm(time_t ts) {
   return String(b);
 }
 
+// ตัดสินเข้างาน/ออกงานในเครื่องทันที (กติกาเดียวกับชีต · ชีตยืนยัน/แก้ทีหลัง)
+// big = บรรทัดล่างตัวใหญ่ เช่น "เข้างาน 08:12 น." · note = สถานะ เช่น "ตรงเวลา" "สาย 12 นาที"
+void decideTap(const String &uid, time_t ts, const String &srvIn, const String &srvOut, String &big, String &note) {
+  String now = hhmm(ts);
+  int nowM = hmToMin(now);
+  String locIn, locOut;
+  todayGet(uid, locIn, locOut);
+  // ชีตเป็นหลัก (รวมที่ฝ่ายบุคคลแก้) ถ้าชีตยังไม่มี (เพิ่งแตะ ยังส่งไม่ถึง) ใช้ของเครื่อง
+  xSemaphoreTake(stLock, portMAX_DELAY);
+  bool srvToday = peopleDate.length() && peopleDate == todayIso();
+  xSemaphoreGive(stLock);
+  String in = srvToday && srvIn.length() ? srvIn : locIn;
+  String out = srvToday && srvOut.length() ? srvOut : locOut;
+  int inM = hmToMin(in);
+
+  if (!in.length() || inM < 0) {                                   // แตะแรกของวัน = เข้างาน
+    big = "เข้างาน " + now + " น.";
+    if (nowM <= onTimeMin) note = "ตรงเวลา";
+    else if (nowM <= cutoffMin) note = "สาย " + String(nowM - onTimeMin) + " นาที";
+    else note = "มาหลังเที่ยง";
+    todaySet(uid, now, "");
+  } else if (out.length()) {                                       // ออกงานไปแล้ว
+    big = "ออกงาน " + out + " น.";
+    note = "ลงเวลาออกไว้แล้ว";
+  } else if (nowM < cutoffMin || nowM - inM < IN_GAP_MIN) {        // ยังไม่ถึงเวลาตัด = แตะซ้ำตอนเช้า
+    big = "เข้างาน " + in + " น.";
+    note = "ลงเวลาเข้าไว้แล้ว";
+  } else {                                                         // แตะครั้งแรกหลังเวลาตัด = ออกงาน
+    big = "ออกงาน " + now + " น.";
+    note = nowM < leaveMin ? "กลับก่อนเวลา" : "ตรงเวลา";
+    todaySet(uid, in, now);
+  }
+}
+
+bool waitingUnknown = false;              // กำลังรอชีตตอบเรื่องบัตรที่เครื่องไม่รู้จัก
+uint32_t unknownAt = 0;
+
 void handleTap(const String &uid) {
-  String name, group;
-  bool known = lookupPerson(uid, name, group);
+  String name, group, srvIn, srvOut;
+  bool known = lookupPerson(uid, name, group, srvIn, srvOut);
   time_t ts = timeReady() ? time(nullptr) : 0;
   Serial.printf("แตะ %s %s\n", uid.c_str(), known ? name.c_str() : "(ไม่มีในเครื่อง)");
 
   if (known) {
-    // บัตรที่รู้จัก: ปี๊บ + ขึ้นผลทันที แล้วให้ netTask ส่งขึ้นชีตเบื้องหลัง
+    // บัตรที่รู้จัก: ปี๊บ + ขึ้นผลทันที แล้วให้ netTask ส่งขึ้นชีตเบื้องหลัง (ทุกครั้ง ชีตเก็บแตะซ้ำไว้ใน log)
+    waitingUnknown = false;               // ถ้ากำลังรอบัตรก่อนหน้า ไม่ต้องแสดงผลนั้นทับแล้ว
     beepOk();
     queueAdd(uid, ts);
-    String t = hhmm(ts);
-    drawResult(name, group, t.length() ? "ลงเวลา " + t + " น." : "ลงเวลาแล้ว");
+    if (ts > 0) {
+      String big, note;
+      decideTap(uid, ts, srvIn, srvOut, big, note);
+      String line2 = note;
+      if (group.length()) line2 += " - " + group;
+      drawResult(name, line2, big);
+    } else {
+      drawResult(name, group, "ลงเวลาแล้ว");                     // ยังไม่ได้ตั้งเวลา (ชีตใช้เวลาที่ได้รับแทน)
+    }
   } else {
-    // บัตรที่ไม่รู้จัก: แจ้งทันที แล้วส่งไปเช็กเบื้องหลัง (อาจเป็นบัตรรอผูก หรือรายชื่อในเครื่องยังเก่า)
-    beepUnknown();
+    // บัตรที่เครื่องไม่รู้จัก: ส่งไปถามชีต (อาจเป็นบัตรสำรองที่ให้ยืม · บัตรรอผูก · รายชื่อในเครื่องยังเก่า)
+    beep(40);
     xSemaphoreTake(stLock, portMAX_DELAY);
     waitUid = uid;
     waitResp = "";
     waitDone = false;
     xSemaphoreGive(stLock);
     queueAdd(uid, ts);
-    drawScreen("ไม่พบบัตรในระบบ", "UID " + uid, "แจ้งฝ่ายวิชาการเพื่อลงทะเบียนบัตร");
+    waitingUnknown = true;
+    unknownAt = millis();
+    drawScreen("กำลังตรวจสอบบัตร...", "UID " + uid, "รอสักครู่");
   }
   showingResult = true;
   resultAt = millis();
 }
 
-// เรียกจาก loop: ถ้าคำตอบของบัตรที่ไม่รู้จักกลับมาแล้ว และเป็นการผูกบัตร → ขึ้นจอแจ้ง
+// เรียกจาก loop: คำตอบของบัตรที่เครื่องไม่รู้จักกลับมาแล้ว → ขึ้นจอตามคำตอบ · ไม่ตอบใน 15 วินาที → แจ้งว่าเก็บไว้ส่งทีหลัง
 void checkUnknownResult() {
-  if (!waitDone) return;
+  if (!waitingUnknown) return;
+  if (!waitDone) {
+    if (millis() - unknownAt > WAIT_UNKNOWN_MS) {
+      waitingUnknown = false;
+      xSemaphoreTake(stLock, portMAX_DELAY);
+      waitUid = "";
+      xSemaphoreGive(stLock);
+      beepUnknown();
+      drawScreen("ยังตรวจสอบบัตรไม่ได้", "บันทึกการแตะไว้แล้ว จะส่งเมื่อเน็ตกลับมา", "ถ้าเป็นบัตรใหม่ แจ้งผู้ดูแลระบบ");
+      showingResult = true;
+      resultAt = millis();
+    }
+    return;
+  }
+  waitingUnknown = false;
   xSemaphoreTake(stLock, portMAX_DELAY);
   String resp = waitResp;
   waitDone = false;
@@ -666,19 +836,41 @@ void checkUnknownResult() {
   xSemaphoreGive(stLock);
 
   std::vector<String> c = splitTab(resp);
-  while (c.size() < 3) c.push_back("");
+  while (c.size() < 6) c.push_back("");
+  String big, note;
   if (c[0] == "BOUND") {                 // BOUND name group
     beepOk();
-    drawResult(c[1], c[2], "ผูกบัตรสำเร็จ");
-    showingResult = true;
-    resultAt = millis();
-  } else if (c[0] == "OK" || c[0] == "DUP") {   // ชีตรู้จักบัตรนี้ (รายชื่อในเครื่องเก่า) — ชีตบันทึกให้แล้ว
+    big = "ผูกบัตรสำเร็จ";
+    note = c[2];
+  } else if (c[0] == "OK") {             // OK name group สถานะ หมายเหตุ HH:MM
     beepOk();
-    drawResult(c[1], c[2], c.size() > 5 && c[5].length() ? "ลงเวลา " + c[5] + " น." : "ลงเวลาแล้ว");
+    String t = c[5];
+    if (t.length()) t += " น.";
+    String n = c[4];
+    if (n == "ปกติ") n = "ตรงเวลา";
+    if (c[3] == "มา") { big = "เข้างาน " + t; note = n; }
+    else if (c[3] == "กลับ") { big = "ออกงาน " + t; note = n; }
+    else if (c[3] == "เข้าแล้ว") { big = "เข้างาน " + t; note = "ลงเวลาเข้าไว้แล้ว"; }
+    else if (c[3] == "ออกแล้ว") { big = "ออกงาน " + t; note = "ลงเวลาออกไว้แล้ว"; }
+    else { big = "ลงเวลา " + t; note = c[4]; }
+    if (c[2].length()) note += " - " + c[2];
+  } else if (c[0] == "DUP") {
+    big = "ลงเวลาไว้แล้ว";
+    note = c[2];
+  } else {                               // UNKNOWN / ERR
+    beepUnknown();
+    String why = "แจ้งผู้ดูแลระบบเพื่อลงทะเบียนบัตร";
+    if (c[0] == "UNKNOWN" && c[2].length()) why = c[2];
+    String uidLine = "UID ";
+    uidLine += c[0] == "UNKNOWN" ? c[1] : String("-");
+    drawScreen("ไม่พบบัตรในระบบ", why, uidLine);
     showingResult = true;
     resultAt = millis();
+    return;
   }
-  // UNKNOWN / ERR: จอขึ้น "ไม่พบบัตร" ไปแล้ว ไม่ต้องทำอะไรเพิ่ม
+  drawResult(c[1], note, big);
+  showingResult = true;
+  resultAt = millis();
 }
 
 // ======================================================================
@@ -864,6 +1056,7 @@ void setup() {
   drawScreen("กำลังเริ่มระบบ...", "เชื่อมต่อ WiFi", WIFI_SSID);
 
   if (!LittleFS.begin(true)) Serial.println("LittleFS ใช้ไม่ได้");
+  loadPeopleHeader();                     // เวลาเข้างาน/เลิกงาน/เวลาตัด จากรายชื่อที่โหลดไว้ครั้งก่อน
   rfid.PCD_Init();
   byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
   bool rcOk = !(v == 0x00 || v == 0xFF);
@@ -949,7 +1142,7 @@ void loop() {
   }
 
   // กลับหน้ารอ
-  if (showingResult && now - resultAt > RESULT_SHOW_MS) {
+  if (showingResult && !waitingUnknown && now - resultAt > RESULT_SHOW_MS) {
     showingResult = false;
     drawIdle();
     lastClockMin = 99;

@@ -2,14 +2,23 @@
  * ระบบลงเวลาด้วยบัตร NFC — โรงเรียนบาลีสาธิตศึกษา มจร วิทยาเขตเชียงใหม่
  * Google Apps Script (ผูกกับ Google Sheet)
  *
- * ชีตที่ใช้:  บุคคล · บันทึกเวลา · ตั้งค่า · การลา · วันหยุด · สถานะเครื่อง · log · ยืมบัตร · สรุปประจำวัน
- *   (log/ยืมบัตร/สรุปประจำวัน/สถานะเครื่อง สร้างเองเมื่อใช้ครั้งแรก หรือกด Run setup)
- * กติกาเข้า-ออก: เข้า = แตะแรกของวัน · ออก = แตะสุดท้ายหลังเวลา OUT_CUTOFF ·
- *   แตะระหว่างวัน (หลังเข้า ก่อน OUT_CUTOFF) เก็บในแท็บ log แต่ไม่นับ · แตะซ้ำใน 60 วินาที เก็บใน log
+ * เวอร์ชัน 2.3
+ * ชีตที่ใช้:  บุคคล · บันทึกเวลา · ตั้งค่า · การลา · วันหยุด · สถานะเครื่อง · log · ยืมบัตร · สรุปประจำวัน · ปรับปรุงเวลา
+ *   (แท็บที่ยังไม่มีจะสร้างเองเมื่อใช้ครั้งแรก หรือกด Run setup)
+ * กติกาเข้า-ออก (2.3):
+ *   - แตะแรกของวัน = เข้างาน (ตรงเวลา / สาย / มาหลังเที่ยง)
+ *   - หลังเข้างาน: แตะครั้งแรกที่ "หลัง OUT_CUTOFF (12:00)" และห่างจากเวลาเข้าอย่างน้อย 10 นาที = ออกงาน (นับครั้งแรก)
+ *   - แตะอื่นๆ (ซ้ำตอนเช้า / หลังออกแล้ว / ซ้ำใน 60 วินาที) เก็บในแท็บ log ไม่นับ
+ *   - แตะผิด → ฝ่ายบุคคล/แอดมินแก้ในหน้าเว็บ (แท็บ "ปรับปรุงเวลา") ข้อมูลการแตะจริงไม่ถูกลบ
+ * บัตรสำรอง: แถวในแท็บบุคคลที่ประเภท = "บัตรสำรอง" · ให้ยืมผ่านหน้าเว็บ ใช้ได้เฉพาะวันนั้น
+ * ยกเว้นลงเวลา: ติ๊กคอลัมน์ "ยกเว้นลงเวลา" ในแท็บบุคคล (หรือในหน้าเว็บ) → วันทำงานขึ้น "มา · ตรงเวลา" เสมอ (ลา/ไปราชการ ทับได้)
  * สรุปประจำวัน: ฟังก์ชัน dailySummary() — กด Run installTriggers 1 ครั้ง ให้ทำงานเองทุกวัน 17:00
  * Endpoint (GET เท่านั้น เพื่อให้ ESP32 และ GitHub Pages เรียกได้ง่าย):
  *   ?action=ping
- *   ?action=people&key=DEVICE_KEY                       → TSV: uid \t ชื่อ \t ตำแหน่ง/ชั้น \t ประเภท
+ *   ?action=people&key=DEVICE_KEY  → บรรทัดแรก: PEOPLE \t จำนวน \t เวลาตรงเวลา \t เวลาเลิกงาน \t เวลาตัด \t วันที่
+ *                                    ต่อไป: uid \t ชื่อ \t ตำแหน่ง/ชั้น \t ประเภท \t เข้าวันนี้ HH:MM \t ออกวันนี้ HH:MM
+ *   ?action=cards | setPair | cancelPair | unbind | setExempt | setLoan | returnLoan | addSpare   (หน้าเว็บ: บัตร)
+ *   ?action=setAdjust&date=..&key=..&tin=HH:MM&tout=HH:MM&note=..&by=..  · ?action=clearAdjust&date=..&key=..
  *   ?action=tap&key=DEVICE_KEY&uid=XXXX&ts=EPOCH&dev=A  → TSV: OK|BOUND|UNKNOWN|DUP \t ...
  *   ?action=status&key=DEVICE_KEY&dev=A&fw=..&rssi=..&ip=..&q=..&up=..&rr=..&ppl=..&heap=..&ota=..&ssid=..&rtt=..  → OK
  *   ?action=event&key=DEVICE_KEY&dev=A&type=..&uid=..&detail=..&ms=..&ts=EPOCH  → OK  (เหตุการณ์ปัญหาจากเครื่อง → แท็บ log)
@@ -44,13 +53,19 @@ const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุ�
                     'เวลาตอบกลับเฉลี่ย (ms)', 'อ่านบัตรพลาด (ช่วงล่าสุด)'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
-const P = { UID: 0, CODE: 1, NAME: 2, TYPE: 3, GROUP: 4, ACTIVE: 5, PAIR: 6 };
-const PEOPLE_HEADER = ['UID บัตร', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร'];
+const P = { UID: 0, CODE: 1, NAME: 2, TYPE: 3, GROUP: 4, ACTIVE: 5, PAIR: 6, EXEMPT: 7 };
+const PEOPLE_HEADER = ['UID บัตร', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา'];
+const SPARE = 'บัตรสำรอง';                 // ประเภทของบัตรสำรอง (ให้ยืม)
+const SH_ADJ = 'ปรับปรุงเวลา';
+const ADJ_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'เวลาเข้า', 'เวลาออก', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
+const IN_GAP_MIN = 10;                     // แตะออกได้เมื่อห่างจากเวลาเข้าอย่างน้อยเท่านี้ (นาที)
+const PAIR_MIN = 10;                       // "รอผูกบัตร" ที่ตั้งจากหน้าเว็บ หมดอายุใน 10 นาที
 const LEAVE_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'ประเภท', 'ช่วง', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const HOL_HEADER = ['วันที่', 'ชื่อวันหยุด', 'บันทึกโดย', 'เวลาบันทึก'];
 const LEAVE_TYPES = ['ลาป่วย', 'ลากิจ', 'ลาคลอด', 'ลาอื่นๆ', 'ไปราชการ'];   // ไปราชการ/อบรม ไม่นับเป็นลาและไม่นับเป็นขาด
 const LEAVE_PARTS = ['เต็มวัน', 'ครึ่งเช้า', 'ครึ่งบ่าย'];
-const LOG_HEADER = ['เวลาบันทึก', 'วันที่', 'เวลา', 'UID', 'ชื่อ', 'ประเภท', 'ตำแหน่ง/ชั้น', 'สถานะ', 'หมายเหตุ', 'เครื่อง'];
+const LOG_HEADER = ['เวลาบันทึก', 'วันที่', 'เวลา', 'UID', 'ชื่อ', 'ประเภท', 'ตำแหน่ง/ชั้น', 'สถานะ', 'หมายเหตุ', 'เครื่อง', 'รหัส'];
+const LOGC = 11;                           // จำนวนคอลัมน์ที่อ่านจากแท็บบันทึกเวลา
 
 const DEFAULT_SETTINGS = [
   ['DEVICE_KEY', '', 'รหัสลับของเครื่องสแกน (ใส่ใน config.h ของ ESP32 ให้ตรงกัน)'],
@@ -61,7 +76,7 @@ const DEFAULT_SETTINGS = [
   ['STUDENT_ON_TIME', '08:30', 'นักเรียน: ตรงเวลา'],
   ['STUDENT_LATE_UNTIL', '12:00', 'นักเรียน: สาย'],
   ['STUDENT_LEAVE', '15:30', 'นักเรียน: กลับก่อนเวลา'],
-  ['OUT_CUTOFF', '15:00', 'เวลาตัด: แตะหลังเวลานี้ = แตะออก (ใช้แตะสุดท้ายของวัน) · แตะหลังเข้าแต่ก่อนเวลานี้ = แตะระหว่างวัน (เก็บใน log ไม่นับ)'],
+  ['OUT_CUTOFF', '12:00', 'เวลาตัด: แตะแรกของวัน = เข้างาน · หลังเข้างานแล้ว แตะครั้งแรกที่หลังเวลานี้ = ออกงาน (นับครั้งแรก) · แตะอื่นๆ เก็บใน log ไม่นับ'],
   ['OPEN_MODE', 'TRUE', 'ช่วงทดสอบ TRUE = ดูรายงานและติ๊กการลา/วันหยุดได้โดยไม่ต้องใช้รหัส · เปิดใช้จริงให้เปลี่ยนเป็น FALSE'],
   ['HR_PASSWORD', '', 'รหัสฝ่ายบุคคลและผู้บริหาร ใช้ติ๊กการลา/ไปราชการ/วันหยุด (มีผลเมื่อ OPEN_MODE = FALSE)'],
   ['TERM1_START', '', 'วันเปิดภาคเรียนที่ 1 รูปแบบ ค.ศ. YYYY-MM-DD เช่น 2026-05-18'],
@@ -86,6 +101,7 @@ function setup() {
   const n = Math.max(p.getLastRow() - 1, 1);
   p.getRange(2, P.ACTIVE + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.PAIR + 1, n, 1).insertCheckboxes();
+  p.getRange(2, P.EXEMPT + 1, n, 1).insertCheckboxes();
 
   let l = ss.getSheetByName(SH_LOG) || ss.insertSheet(SH_LOG);
   if (l.getLastRow() === 0) l.appendRow(LOG_HEADER);
@@ -110,15 +126,37 @@ function setup() {
   ensureSheet_(SH_EVT, EVT_HEADER, 'B:B');
   ensureLoanSheet_();
   ensureSheet_(SH_SUM, SUM_HEADER, 'A:A');
+  ensureSheet_(SH_ADJ, ADJ_HEADER, 'A:E');
   SpreadsheetApp.getUi && Logger.log('ติดตั้งเสร็จ ดูค่า DEVICE_KEY และ TEACHER_PASSWORD ในชีต "ตั้งค่า"');
 }
 
 /* ========================= ตัวช่วย ========================= */
+let SET_ = null;                          // อ่านชีตตั้งค่าครั้งเดียวต่อ 1 คำขอ (เร็วขึ้น)
 function settings_() {
+  if (SET_) return SET_;
   const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_SET);
   const out = {};
   s.getDataRange().getValues().slice(1).forEach(r => { if (r[0]) out[String(r[0]).trim()] = cellText_(r[1]); });
+  SET_ = out;
   return out;
+}
+
+/* ---------- แคช (ให้หน้าเว็บเร็วขึ้น) ----------
+ * ผลของ day / month / dashboard / holidays / cards เก็บไว้ 60 วินาที
+ * ทุกครั้งที่มีการเขียน (แตะบัตร ลา แก้เวลา วันหยุด บัตร) จะเปลี่ยนเลขเวอร์ชัน → แคชเก่าใช้ไม่ได้ทันที
+ * แก้ในชีตด้วยมือ: หน้าเว็บเห็นภายใน 1 นาที หรือกด "รีเฟรช" (ส่ง fresh=1 ข้ามแคช) */
+function cacheVer_() { return CacheService.getScriptCache().get('ver') || '0'; }
+function bump_() { try { CacheService.getScriptCache().put('ver', String(Date.now()), 21600); } catch (e) {} }
+function cached_(p, fn) {
+  const c = CacheService.getScriptCache();
+  const k = 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
+  if (p.fresh !== '1') {
+    const hit = c.get(k);
+    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+  }
+  const s = JSON.stringify(fn(p));
+  try { if (s.length < 95000) c.put(k, s, 60); } catch (e) {}
+  return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.JSON);
 }
 // ค่าเวลาในชีตอาจถูกแปลงเป็น Date — แปลงกลับเป็นข้อความ HH:mm
 function cellText_(v) {
@@ -128,7 +166,11 @@ function cellText_(v) {
 function toMin_(hhmm) { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); }
 function text_(s) { return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.TEXT); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
-function isTeacher_(type) { return String(type).trim() !== 'นักเรียน'; }
+function isSpare_(type) { return String(type).trim() === SPARE; }
+function isTeacher_(type) { const t = String(type).trim(); return t !== 'นักเรียน' && t !== SPARE; }
+function hm_(v) { const s = v instanceof Date ? Utilities.formatDate(v, TZ, 'HH:mm') : String(v || '').trim(); const m = /^(\d{1,2}):(\d{2})/.exec(s); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
+function inNote_(hhmm, set) { const t = toMin_(hhmm); return t <= toMin_(set.STAFF_ON_TIME || '08:30') ? 'ตรงเวลา' : t <= toMin_(set.STAFF_LATE_UNTIL || '12:00') ? 'สาย' : 'มาหลังเที่ยง'; }
+function outNote_(hhmm, set) { return toMin_(hhmm) < toMin_(set.STAFF_LEAVE || '16:30') ? 'กลับก่อนเวลา' : 'ปกติ'; }
 // วันที่/เวลาในชีตอาจถูกแปลงเป็น Date อัตโนมัติ — แปลงกลับเป็นข้อความเสมอ
 function dstr_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v); }
 function tstr_(v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'HH:mm:ss') : String(v); }
@@ -230,16 +272,28 @@ function doGet(e) {
       case 'tap': return tap_(p);
       case 'status': return status_(p);
       case 'event': return event_(p);
-      case 'day': return json_(day_(p));
-      case 'month': return json_(month_(p));
-      case 'setLeave': return json_(setLeave_(p));
-      case 'clearLeave': return json_(clearLeave_(p));
-      case 'holidays': return json_(holidays_(p));
-      case 'setHoliday': return json_(setHoliday_(p));
-      case 'clearHoliday': return json_(clearHoliday_(p));
-      case 'dashboard': return json_(dashboard_(p));
+      // อ่าน (ผ่านแคช — ตรวจรหัสก่อนเสมอ)
+      case 'day': checkType_(p); return cached_(p, day_);
+      case 'month': checkType_(p); return cached_(p, month_);
+      case 'dashboard': checkType_({ type: 'teacher', pw: p.pw }); return cached_(p, dashboard_);
+      case 'holidays': return cached_(p, holidays_);
+      case 'cards': checkType_({ type: 'teacher', pw: p.pw }); return cached_(p, cards_);
+      // เขียน (ฝ่ายบุคคล) → ล้างแคช
+      case 'setLeave': return write_(setLeave_, p);
+      case 'clearLeave': return write_(clearLeave_, p);
+      case 'setHoliday': return write_(setHoliday_, p);
+      case 'clearHoliday': return write_(clearHoliday_, p);
+      case 'setAdjust': return write_(setAdjust_, p);
+      case 'clearAdjust': return write_(clearAdjust_, p);
+      case 'setPair': return write_(setPair_, p);
+      case 'cancelPair': return write_(cancelPair_, p);
+      case 'unbind': return write_(unbind_, p);
+      case 'setExempt': return write_(setExempt_, p);
+      case 'setLoan': return write_(setLoan_, p);
+      case 'returnLoan': return write_(returnLoan_, p);
+      case 'addSpare': return write_(addSpare_, p);
       case 'info': return json_(info_());
-      case 'admin': return json_(admin_(p));
+      case 'admin': { const r = admin_(p); bump_(); return json_(r); }
       default: return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {
@@ -247,14 +301,29 @@ function doGet(e) {
   }
 }
 
+function write_(fn, p) { const r = fn(p); bump_(); return json_(r); }
+
 /* ========================= ESP32: รายชื่อ ========================= */
+// ส่งเวลาเข้า-ออกของวันนี้ไปด้วย เครื่องจะได้ตัดสิน "เข้างาน/ออกงาน" บนจอได้ถูก แม้เพิ่งเปิดเครื่อง หรือฝ่ายบุคคลเพิ่งแก้เวลา
+// บัตรสำรองไม่ส่งไปเครื่อง → เครื่องจะถามชีตทุกครั้ง (ชีตรู้ว่าวันนี้ใครยืม)
 function people_(p) {
   const set = settings_();
   if (p.key !== set.DEVICE_KEY) return text_('ERR\tkey');
-  const lines = peopleRows_().rows
-    .filter(r => normUid_(r[P.UID]) && r[P.ACTIVE] !== false)
-    .map(r => [normUid_(r[P.UID]), r[P.NAME], r[P.GROUP], r[P.TYPE]].map(x => String(x).replace(/[\t\n]/g, ' ')).join('\t'));
-  return text_('PEOPLE\t' + lines.length + '\n' + lines.join('\n'));
+  ensureLogHeader_();
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const rows = peopleRows_().rows.filter(r => normUid_(r[P.UID]) && r[P.ACTIVE] !== false && !isSpare_(r[P.TYPE]));
+  const att = attendance_(today, today, rows, { withExempt: false });
+  const lines = rows.map(r => {
+    const rec = (att.rec[personKey_(r)] || {})[today] || {};
+    return [normUid_(r[P.UID]), r[P.NAME], r[P.GROUP], r[P.TYPE], rec.in || '', rec.out || '']
+      .map(x => String(x).replace(/[\t\n]/g, ' ')).join('\t');
+  });
+  const head = ['PEOPLE', lines.length, hm_(set.STAFF_ON_TIME || '08:30'), hm_(set.STAFF_LEAVE || '16:30'), hm_(set.OUT_CUTOFF || '12:00'), today];
+  return text_(head.join('\t') + '\n' + lines.join('\n'));
+}
+function ensureLogHeader_() {
+  const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
+  if (String(log.getRange(1, 11).getValue()) !== 'รหัส') log.getRange(1, 1, 1, LOG_HEADER.length).setValues([LOG_HEADER]).setFontWeight('bold').setBackground('#e2e8f0');
 }
 
 /* ========================= ESP32: สถานะเครื่อง ========================= */
@@ -337,6 +406,9 @@ function loanPerson_(uid, dateStr, rows) {
 }
 
 /* ========================= ESP32: แตะบัตร ========================= */
+// ตอบกลับ: OK \t ชื่อ \t ตำแหน่ง \t สถานะ \t หมายเหตุ \t HH:MM
+//   สถานะ: มา (เข้างาน) · กลับ (ออกงาน) · เข้าแล้ว (แตะซ้ำตอนเช้า ไม่นับ) · ออกแล้ว (แตะหลังออกงาน ไม่นับ)
+//   DUP = แตะซ้ำภายใน 60 วินาที · BOUND = ผูกบัตรใหม่ · UNKNOWN = ไม่รู้จักบัตร
 function tap_(p) {
   const set = settings_();
   if (p.key !== set.DEVICE_KEY) return text_('ERR\tkey');
@@ -365,29 +437,43 @@ function tap_(p) {
     const delayMin = Math.round((Date.now() - ts.getTime()) / 60000);
     if (Number(p.ts) > 1700000000 && delayMin >= 2) logEvent_(new Date(), dev, 'ส่งย้อนหลัง', uid, '', 'ถึงช้ากว่าเวลาแตะ ' + delayMin + ' นาที', '');
 
-    let idx = rows.findIndex(r => normUid_(r[P.UID]) === uid);
-    let person = idx >= 0 ? rows[idx] : null;
+    let person = rows.find(r => normUid_(r[P.UID]) === uid) || null;
     let logUid = uid;
 
-    // ไม่อยู่ในรายชื่อหลัก → ดูว่าเป็นบัตรสำรองที่ยืมไปวันนี้หรือไม่
+    // บัตรสำรอง → ดูว่าวันนี้ใครยืม (ไม่มีคนยืม = ใช้ไม่ได้)
+    if (person && isSpare_(person[P.TYPE])) {
+      const lp = loanPerson_(uid, dateStr, rows);
+      if (!lp) {
+        logEvent_(ts, dev, 'บัตรไม่รู้จัก', uid, person[P.NAME], 'บัตรสำรองยังไม่ได้ให้ใครยืมวันนี้', '');
+        return text_(['UNKNOWN', uid, person[P.NAME] + ' ยังไม่ได้ให้ยืม'].join('\t'));
+      }
+      dev += ' (' + person[P.NAME] + ')';
+      logEvent_(ts, dev, 'ใช้บัตรยืม', uid, lp[P.NAME], person[P.NAME] + ' แทนบัตรของ ' + lp[P.NAME], '');
+      person = lp;
+      logUid = normUid_(lp[P.UID]) || uid;
+    }
+
+    // ไม่อยู่ในรายชื่อหลัก → บัตรสำรองแบบเดิม (ใส่ UID ตรงในแท็บยืมบัตร) ที่ยืมไปวันนี้หรือไม่
     if (!person) {
       const lp = loanPerson_(uid, dateStr, rows);
       if (lp) {
         person = lp;
-        logUid = normUid_(lp[P.UID]) || uid;       // บันทึกด้วยบัตรเดิมของครู รายงานจะได้นับถูกคน
+        logUid = normUid_(lp[P.UID]) || uid;
         dev += ' (บัตรยืม ' + uid + ')';
         logEvent_(ts, dev, 'ใช้บัตรยืม', uid, lp[P.NAME], 'บัตรสำรองแทน ' + (logUid !== uid ? logUid : '(ไม่มีบัตรเดิม)'), '');
       }
     }
 
-    // บัตรใหม่: ถ้ามีคนติ๊ก "รอผูกบัตร" ไว้ 1 คน → ผูกบัตรให้คนนั้นเลย
+    // บัตรใหม่: ถ้ามีคนติ๊ก "รอผูกบัตร" ไว้ 1 คน (และยังไม่หมดอายุ) → ผูกบัตรให้คนนั้นเลย
     if (!person) {
-      const waiting = rows.map((r, i) => (r[P.PAIR] === true ? i : -1)).filter(i => i >= 0);
+      const waiting = pairWaiting_(rows, sh);
       if (waiting.length === 1) {
         const i = waiting[0];
         sh.getRange(i + 2, P.UID + 1).setValue(uid);
         sh.getRange(i + 2, P.PAIR + 1).setValue(false);
+        PropertiesService.getScriptProperties().deleteProperty('PAIR_AT');
         logEvent_(ts, dev, 'ผูกบัตร', uid, rows[i][P.NAME], '', '');
+        bump_();
         return text_(['BOUND', rows[i][P.NAME], rows[i][P.GROUP]].join('\t'));
       }
       const why = waiting.length > 1 ? 'ติ๊กรอผูกบัตรไว้เกิน 1 คน' : '';
@@ -403,22 +489,26 @@ function tap_(p) {
     const onTime = toMin_(teacher ? set.STAFF_ON_TIME : set.STUDENT_ON_TIME);
     const lateUntil = toMin_(teacher ? set.STAFF_LATE_UNTIL : set.STUDENT_LATE_UNTIL);
     const leave = toMin_(teacher ? set.STAFF_LEAVE : set.STUDENT_LEAVE);
-    const cutoff = toMin_(set.OUT_CUTOFF || '15:00');
+    const cutoff = toMin_(set.OUT_CUTOFF || '12:00');
+    const code = String(person[P.CODE] || '').trim();
 
-    // หาการแตะของคนนี้วันนี้ (ไล่จากท้ายชีต พอเจอวันก่อนหน้าก็หยุด)
+    // การแตะของคนนี้วันนี้ (ไล่จากท้ายชีต พอเจอวันก่อนหน้าก็หยุด) — จับคู่ด้วยรหัส ถ้าไม่มีใช้ UID
     const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
     const last = log.getLastRow();
-    let firstIn = null, lastTap = null;
+    let firstIn = null, firstOut = null, lastTap = null, inTxt = '', inNote = '', outTxt = '', outNote = '';
     if (last > 1) {
-      const start = Math.max(2, last - 3000);
-      const vals = log.getRange(start, 1, last - start + 1, 8).getValues();
+      const start = Math.max(2, last - 1500);
+      const vals = log.getRange(start, 1, last - start + 1, LOGC).getValues();
       for (let i = vals.length - 1; i >= 0; i--) {
-        const d = dstr_(vals[i][1]);
-        if (d < dateStr) break;
-        if (d === dateStr && normUid_(vals[i][3]) === logUid) {
-          if (!lastTap) lastTap = vals[i][0];
-          if (vals[i][7] === 'มา') firstIn = vals[i][0];
-        }
+        const v = vals[i];
+        const d = dstr_(v[1]);
+        if (d && d < dateStr) break;
+        if (d !== dateStr) continue;
+        const same = code && String(v[10] || '').trim() ? String(v[10]).trim() === code : normUid_(v[3]) === logUid;
+        if (!same) continue;
+        if (!lastTap) lastTap = v[0];
+        if (v[7] === 'มา') { firstIn = v[0]; inTxt = tstr_(v[2]).slice(0, 5); inNote = String(v[8]); }
+        if (v[7] === 'กลับ') { firstOut = v[0]; outTxt = tstr_(v[2]).slice(0, 5); outNote = String(v[8]); }
       }
     }
 
@@ -431,20 +521,36 @@ function tap_(p) {
         logEvent_(ts, dev, 'แตะซ้ำ', uid, person[P.NAME], 'ภายใน 60 วินาทีหลังแตะครั้งก่อน', '');
         return text_(['DUP', person[P.NAME], person[P.GROUP], 'ลงเวลาไว้แล้ว'].join('\t'));
       }
-      if (nowMin < cutoff) {
-        // แตะระหว่างวัน: เก็บใน log แต่ไม่นับเป็นเข้า/ออก
-        logEvent_(ts, dev, 'แตะระหว่างวัน', uid, person[P.NAME], 'ก่อนเวลาตัด ' + (set.OUT_CUTOFF || '15:00') + ' — ไม่นับ', '');
-        return text_(['OK', person[P.NAME], person[P.GROUP], 'ระหว่างวัน', 'ไม่นับ', timeStr.slice(0, 5)].join('\t'));
+      if (firstOut) {
+        logEvent_(ts, dev, 'ลงเวลาออกแล้ว', uid, person[P.NAME], 'ออกงานไว้แล้ว ' + outTxt + ' น. — ไม่นับ', '');
+        return text_(['OK', person[P.NAME], person[P.GROUP], 'ออกแล้ว', outNote, outTxt].join('\t'));
+      }
+      if (nowMin < cutoff || (ts - new Date(firstIn)) < IN_GAP_MIN * 60000) {
+        logEvent_(ts, dev, 'ลงเวลาเข้าแล้ว', uid, person[P.NAME], 'เข้างานไว้แล้ว ' + inTxt + ' น. — ไม่นับ', '');
+        return text_(['OK', person[P.NAME], person[P.GROUP], 'เข้าแล้ว', inNote, inTxt].join('\t'));
       }
       status = 'กลับ';
       note = nowMin < leave ? 'กลับก่อนเวลา' : 'ปกติ';
     }
 
-    log.appendRow([ts, dateStr, timeStr, logUid, person[P.NAME], person[P.TYPE], person[P.GROUP], status, note, dev]);
+    log.appendRow([ts, dateStr, timeStr, logUid, person[P.NAME], person[P.TYPE], person[P.GROUP], status, note, dev, code]);
+    bump_();
     return text_(['OK', person[P.NAME], person[P.GROUP], status, note, timeStr.slice(0, 5)].join('\t'));
   } finally {
     lock.releaseLock();
   }
+}
+
+// แถวที่รอผูกบัตร (index ในชีตบุคคล) · ถ้าตั้งจากหน้าเว็บแล้วเกิน 10 นาที → ยกเลิกให้เอง
+function pairWaiting_(rows, sh) {
+  const waiting = rows.map((r, i) => (r[P.PAIR] === true ? i : -1)).filter(i => i >= 0);
+  const at = Number(PropertiesService.getScriptProperties().getProperty('PAIR_AT') || 0);
+  if (at && Date.now() - at > PAIR_MIN * 60000) {
+    waiting.forEach(i => sh.getRange(i + 2, P.PAIR + 1).setValue(false));
+    PropertiesService.getScriptProperties().deleteProperty('PAIR_AT');
+    return [];
+  }
+  return waiting;
 }
 
 /* ========================= สรุปประจำวัน (ตอนเย็น) ========================= */
@@ -472,7 +578,7 @@ function dailySummary(dateArg) {
   // เหตุการณ์ของวันนี้จากแท็บ log
   const ev = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EVT);
   const evRows = ev && ev.getLastRow() > 1 ? ev.getRange(2, 1, ev.getLastRow() - 1, 8).getValues().filter(r => dstr_(r[1]) === date) : [];
-  const INFO = ['ผูกบัตร', 'เปิดเครื่อง', 'แตะระหว่างวัน', 'ใช้บัตรยืม', 'RC522 กลับมาใช้ได้'];   // ไม่นับเป็นปัญหา
+  const INFO = ['ผูกบัตร', 'เปิดเครื่อง', 'แตะระหว่างวัน', 'ใช้บัตรยืม', 'RC522 กลับมาใช้ได้', 'แตะซ้ำ', 'ลงเวลาเข้าแล้ว', 'ลงเวลาออกแล้ว', 'ยกเลิกบัตร'];   // ไม่นับเป็นปัญหา
   const prob = evRows.filter(r => INFO.indexOf(String(r[3])) < 0);
   const byType = {}, byHour = {};
   prob.forEach(r => {
@@ -518,12 +624,85 @@ function dailySummary(dateArg) {
 }
 
 /* ========================= หน้าเว็บสรุป ========================= */
+// อ่านเฉพาะแถวในช่วงวันที่ (อ่านคอลัมน์วันที่ก่อน แล้วอ่านเฉพาะช่วงที่ต้องใช้ — เร็วกว่าอ่านทั้งชีต)
 function readLog_(fromStr, toStr) {
   const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
   const last = log.getLastRow();
   if (last < 2) return [];
-  return log.getRange(2, 1, last - 1, 10).getValues()
+  const dates = log.getRange(2, 2, last - 1, 1).getValues();
+  let a = -1, b = -1;
+  for (let i = 0; i < dates.length; i++) {
+    const d = dstr_(dates[i][0]);
+    if (d >= fromStr && d <= toStr) { if (a < 0) a = i; b = i; }
+  }
+  if (a < 0) return [];
+  return log.getRange(a + 2, 1, b - a + 1, LOGC).getValues()
     .filter(r => { const d = dstr_(r[1]); return d >= fromStr && d <= toStr; });
+}
+
+// ฝ่ายบุคคลปรับปรุงเวลา → { 'YYYY-MM-DD|key': {in, out, note, by} }
+function readAdj_(fromStr, toStr) {
+  const sh = ensureSheet_(SH_ADJ, ADJ_HEADER, 'A:E');
+  const out = {};
+  if (sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, ADJ_HEADER.length).getValues().forEach(r => {
+    const d = dstr_(r[0]);
+    if (d < fromStr || d > toStr || !r[1]) return;
+    out[d + '|' + String(r[1]).trim()] = { in: hm_(r[3]), out: hm_(r[4]), note: String(r[5] || ''), by: String(r[6] || '') };
+  });
+  return out;
+}
+
+/* เวลาเข้า-ออกจริงของทุกคนในช่วงวันที่ (รวมการแตะ + ฝ่ายบุคคลแก้ + ยกเว้นลงเวลา)
+ *  rows = แถวในชีตบุคคล · opts.workdays = วันทำงาน (ใช้กับคนที่ยกเว้น) · opts.leave = การลา (ลาเต็มวันทับการยกเว้น)
+ *  → { rec: { key: { 'YYYY-MM-DD': {in, inNote, out, outNote, manual, exempt} } } } */
+function attendance_(from, to, rows, opts) {
+  opts = opts || {};
+  const set = settings_();
+  const byCode = {}, byUid = {}, byName = {}, rec = {};
+  rows.forEach(r => {
+    const k = personKey_(r);
+    rec[k] = {};
+    const c = String(r[P.CODE] || '').trim(); if (c) byCode[c] = k;
+    const u = normUid_(r[P.UID]); if (u) byUid[u] = k;
+    const n = String(r[P.NAME] || '').trim(); if (n && !byName[n]) byName[n] = k;
+  });
+  readLog_(from, to).forEach(v => {
+    const c = String(v[10] || '').trim();
+    const k = (c && byCode[c]) || byUid[normUid_(v[3])] || byName[String(v[4]).trim()];
+    if (!k) return;
+    const d = dstr_(v[1]);
+    const x = rec[k][d] || (rec[k][d] = {});
+    const t = tstr_(v[2]).slice(0, 5);
+    if (v[7] === 'มา' && (!x.in || t < x.in)) { x.in = t; x.inNote = String(v[8]); }
+    if (v[7] === 'กลับ' && (!x.out || t < x.out)) { x.out = t; x.outNote = String(v[8]); }   // ออกงาน = ครั้งแรก
+  });
+  const adj = readAdj_(from, to);
+  Object.keys(adj).forEach(id => {
+    const [d, k] = [id.slice(0, 10), id.slice(11)];
+    if (!rec[k]) return;
+    const a = adj[id], x = rec[k][d] || (rec[k][d] = {});
+    if (a.in) { x.in = a.in; x.inNote = inNote_(a.in, set); }
+    if (a.out) { x.out = a.out; x.outNote = outNote_(a.out, set); }
+    x.manual = a;
+  });
+  if (opts.withExempt !== false && opts.workdays) {
+    const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+    const on = hm_(set.STAFF_ON_TIME || '08:30');
+    const leave = opts.leave || {};
+    rows.filter(r => r[P.EXEMPT] === true).forEach(r => {
+      const k = personKey_(r);
+      opts.workdays.forEach(d => {
+        if (d > today) return;
+        const l = leave[d + '|' + k];
+        if (l && l.part === 'เต็มวัน') return;
+        const x = rec[k][d] || (rec[k][d] = {});
+        if (x.manual && x.manual.in) return;
+        x.in = on; x.inNote = 'ตรงเวลา'; x.exempt = true;
+      });
+    });
+  }
+  return { rec };
 }
 
 function checkType_(p) {
@@ -531,34 +710,37 @@ function checkType_(p) {
   if (type === 'teacher' && !isOpen_() && String(p.pw || '') !== settings_().TEACHER_PASSWORD) throw new Error('รหัสผ่านไม่ถูกต้อง');
   return type;
 }
+function reportRows_(wantTeacher) {
+  return peopleRows_().rows.filter(r => r[P.NAME] && r[P.ACTIVE] !== false && !isSpare_(r[P.TYPE]) && isTeacher_(r[P.TYPE]) === wantTeacher);
+}
+// วันแรกที่ใช้ระบบ = วันแรกที่มีการแตะบัตรในชีต (ก่อนหน้านั้นไม่นับขาด)
+function firstDay_(todayStr) {
+  const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
+  return log.getLastRow() >= 2 ? (dstr_(log.getRange(2, 2).getValue()) || todayStr) : todayStr;
+}
 
 function day_(p) {
   const type = checkType_(p);
   const date = isoDate_(p.date) || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const wantTeacher = type === 'teacher';
-  const people = peopleRows_().rows
-    .filter(r => r[P.NAME] && r[P.ACTIVE] !== false && isTeacher_(r[P.TYPE]) === wantTeacher);
-  const map = new Map();   // Map รักษาลำดับตามชีต
+  const rows = reportRows_(wantTeacher);
   const leave = wantTeacher ? readLeave_(date, date) : {};
-  people.forEach((r, i) => {
-    const uid = normUid_(r[P.UID]) || ('_row' + i);
-    const key = personKey_(r);
-    map.set(uid, { key, name: r[P.NAME], group: r[P.GROUP], code: String(r[P.CODE]), in: '', inNote: '', out: '', outNote: '',
-                   leave: leave[date + '|' + key] || null });
-  });
-  readLog_(date, date).forEach(r => {
-    const m = map.get(normUid_(r[3]));
-    if (!m) return;
-    if (r[7] === 'มา' && !m.in) { m.in = tstr_(r[2]).slice(0, 5); m.inNote = r[8]; }
-    if (r[7] === 'กลับ') { m.out = tstr_(r[2]).slice(0, 5); m.outNote = r[8]; }   // ใช้ครั้งสุดท้าย
-  });
   const hmap = readHolidays_(addDays_(date, -6), date);
   const di = dayInfo_(date, hmap);
+  const att = attendance_(date, date, rows, { workdays: di.work ? [date] : [], leave });
+  const people = rows.map(r => {
+    const key = personKey_(r);
+    const x = att.rec[key][date] || {};
+    return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], exempt: r[P.EXEMPT] === true,
+             in: x.in || '', inNote: x.inNote || '', out: x.out || '', outNote: x.outNote || '',
+             manual: x.manual || null, leave: leave[date + '|' + key] || null };
+  });
   const hol = isHoliday_(hmap[date]) ? hmap[date] : '';
   return { ok: true, type, date, open: isOpen_(), holiday: hol, workday: di.work, dayLabel: di.label,
            forcedWork: (hmap[date] || '').indexOf(WORK_MARK) === 0, weekend: !di.work && !hol,
-           leaveTypes: LEAVE_TYPES, leaveParts: LEAVE_PARTS,
-           updated: Utilities.formatDate(new Date(), TZ, 'HH:mm'), people: Array.from(map.values()) };
+           leaveTypes: LEAVE_TYPES, leaveParts: LEAVE_PARTS, onTime: hm_(settings_().STAFF_ON_TIME || '08:30'),
+           leaveTime: hm_(settings_().STAFF_LEAVE || '16:30'),
+           updated: Utilities.formatDate(new Date(), TZ, 'HH:mm'), people };
 }
 
 function month_(p) {
@@ -569,10 +751,7 @@ function month_(p) {
   const from = month + '-01';
   let to = addDays_(addDays_(from, 32).slice(0, 8) + '01', -1);    // วันสุดท้ายของเดือน
   if (to > todayStr) to = todayStr;
-
-  // วันเริ่มใช้ระบบ = วันแรกที่มีการแตะบัตรในชีต (ก่อนหน้านั้นไม่นับขาด)
-  const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
-  const firstDay = log.getLastRow() >= 2 ? dstr_(log.getRange(2, 2).getValue()) : todayStr;
+  const firstDay = firstDay_(todayStr);
 
   const hmap = readHolidays_(addDays_(from, -6), to);
   const holidays = {};
@@ -581,39 +760,27 @@ function month_(p) {
     if (isHoliday_(hmap[d]) && dow_(d) !== 0) holidays[d] = hmap[d];
     if (d >= firstDay && dayInfo_(d, hmap).work) workdays.push(d);
   }
-
-  const people = peopleRows_().rows.filter(r => r[P.NAME] && r[P.ACTIVE] !== false && isTeacher_(r[P.TYPE]) === wantTeacher);
-  const map = new Map();
-  people.forEach((r, i) => {
-    const key = normUid_(r[P.UID]) || ('_row' + i);
-    map.set(key, { key: personKey_(r), name: r[P.NAME], group: r[P.GROUP], days: {}, late: 0, afterNoon: 0, early: {} });
-  });
-  readLog_(from, to).forEach(r => {
-    const m = map.get(normUid_(r[3]));
-    const d = dstr_(r[1]);
-    if (!m) return;
-    if (r[7] === 'มา' && !m.days[d]) {
-      m.days[d] = true;
-      if (r[8] === 'สาย') m.late++;
-      if (r[8] === 'มาหลังเที่ยง') m.afterNoon++;
-    }
-    if (r[7] === 'กลับ') m.early[d] = r[8] === 'กลับก่อนเวลา';   // นับจากการแตะครั้งสุดท้ายของวัน
-  });
+  const rows = reportRows_(wantTeacher);
   const leave = wantTeacher ? readLeave_(from, to) : {};
+  const att = attendance_(from, to, rows, { workdays, leave });
 
-  const list = Array.from(map.values()).map(m => {
+  const list = rows.map(r => {
+    const key = personKey_(r), rec = att.rec[key];
     const lv = { 'ลาป่วย': 0, 'ลากิจ': 0, 'ลาคลอด': 0, 'ลาอื่นๆ': 0, 'ไปราชการ': 0 };
-    let absent = 0;
+    let present = 0, late = 0, afterNoon = 0, early = 0, absent = 0;
+    Object.keys(rec).forEach(d => {
+      const x = rec[d];
+      if (x.in) { present++; if (x.inNote === 'สาย') late++; if (x.inNote === 'มาหลังเที่ยง') afterNoon++; }
+      if (x.outNote === 'กลับก่อนเวลา') early++;
+    });
     workdays.forEach(d => {
-      const l = leave[d + '|' + m.key];
+      const l = leave[d + '|' + key];
       const part = l ? (l.part === 'เต็มวัน' ? 1 : 0.5) : 0;
       if (l && lv[l.type] !== undefined) lv[l.type] += part;
-      if (!m.days[d]) absent += Math.max(0, 1 - part);      // ไม่ได้แตะเข้า และไม่มีลา/ไปราชการครอบคลุม
+      if (!(rec[d] && rec[d].in)) absent += Math.max(0, 1 - part);
     });
-    return { name: m.name, group: m.group, present: Object.keys(m.days).length, late: m.late, afterNoon: m.afterNoon,
-             early: Object.keys(m.early).filter(d => m.early[d]).length,
-             sick: lv['ลาป่วย'], personal: lv['ลากิจ'], maternity: lv['ลาคลอด'], otherLeave: lv['ลาอื่นๆ'], duty: lv['ไปราชการ'],
-             absent };
+    return { name: r[P.NAME], group: r[P.GROUP], exempt: r[P.EXEMPT] === true, present, late, afterNoon, early,
+             sick: lv['ลาป่วย'], personal: lv['ลากิจ'], maternity: lv['ลาคลอด'], otherLeave: lv['ลาอื่นๆ'], duty: lv['ไปราชการ'], absent };
   });
   return { ok: true, type, month, open: isOpen_(), workdays: workdays.length, holidays: Object.keys(holidays).length,
            schoolDays: workdays.length, people: list };
@@ -727,8 +894,7 @@ function info_() {
 function grid_(from, to) {
   const todayStr = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   if (to > todayStr) to = todayStr;
-  const log = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG);
-  const firstDay = log.getLastRow() >= 2 ? dstr_(log.getRange(2, 2).getValue()) : todayStr;
+  const firstDay = firstDay_(todayStr);
   const hmap = readHolidays_(addDays_(from, -6), to);
   const holidays = {};
   const workdays = [];
@@ -736,30 +902,22 @@ function grid_(from, to) {
     if (isHoliday_(hmap[d]) && dow_(d) !== 0) holidays[d] = hmap[d];
     if (d >= firstDay && dayInfo_(d, hmap).work) workdays.push(d);
   }
-  const isWork = {}; workdays.forEach(d => isWork[d] = true);
-
-  const people = peopleRows_().rows.filter(r => r[P.NAME] && r[P.ACTIVE] !== false && isTeacher_(r[P.TYPE]));
-  const byUid = {};
-  const list = people.map(r => {
-    const o = { key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), s: {}, t: {} };
-    const u = normUid_(r[P.UID]); if (u) byUid[u] = o;
-    return o;
-  });
-  const arrivals = [];
-  readLog_(from, to).forEach(r => {
-    const o = byUid[normUid_(r[3])]; const d = dstr_(r[1]);
-    if (!o || !isWork[d] || r[7] !== 'มา' || o.s[d]) return;
-    o.s[d] = r[8] === 'ตรงเวลา' ? 'o' : r[8] === 'สาย' ? 'l' : 'a';
-    const hm = tstr_(r[2]).slice(0, 5); o.t[d] = hm; arrivals.push(toMin_(hm));
-  });
+  const rows = reportRows_(true);
   const leave = readLeave_(from, to);
+  const att = attendance_(from, to, rows, { workdays, leave });
+  const list = rows.map(r => ({ key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), s: {}, t: {} }));
+  const arrivals = [];
   const sum = { personDays: 0, arrivals: 0, onTime: 0, late: 0, afterNoon: 0, leave: 0, duty: 0, absent: 0 };
   list.forEach(o => workdays.forEach(d => {
     sum.personDays++;
+    const x = att.rec[o.key][d];
     const l = leave[d + '|' + o.key];
     const part = l ? (l.part === 'เต็มวัน' ? 1 : 0.5) : 0;
     if (l) { if (l.type === 'ไปราชการ') sum.duty += part; else sum.leave += part; }
-    if (o.s[d]) {
+    if (x && x.in) {
+      o.s[d] = x.inNote === 'ตรงเวลา' ? 'o' : x.inNote === 'สาย' ? 'l' : 'a';
+      o.t[d] = x.in;
+      if (!x.exempt) arrivals.push(toMin_(x.in));
       sum.arrivals++;
       if (o.s[d] === 'o') sum.onTime++; else if (o.s[d] === 'l') sum.late++; else sum.afterNoon++;
     } else if (l) {
@@ -784,6 +942,169 @@ function dashboard_(p) {
   return { ok: true, open: info.open, terms: info.terms, onTime: info.onTime, from, to: cur.to,
            workdays: cur.workdays, holidays: Object.keys(cur.holidays).length, people: cur.people,
            arrivals: cur.arrivals, sum: cur.sum, prev: { sum: prev.sum, workdays: prev.workdays.length } };
+}
+
+/* ========================= ฝ่ายบุคคล: แก้เวลา / ติ๊ก "มา" แทน ========================= */
+// 1 คน 1 รายการต่อวัน (บันทึกใหม่ทับของเดิม) · เวลาที่เว้นว่าง = ใช้เวลาจากการแตะจริง
+function setAdjust_(p) {
+  checkHr_(p);
+  const date = isoDate_(p.date);
+  const key = String(p.key || '').trim();
+  const tin = hm_(p.tin), tout = hm_(p.tout);
+  if (!date || !key) throw new Error('ข้อมูลไม่ครบ');
+  if (String(p.tin || '').trim() && !tin) throw new Error('เวลาเข้าต้องเป็น HH:MM');
+  if (String(p.tout || '').trim() && !tout) throw new Error('เวลาออกต้องเป็น HH:MM');
+  if (!tin && !tout) throw new Error('ใส่เวลาเข้าหรือเวลาออกอย่างน้อย 1 ช่อง');
+  if (tin && tout && tout <= tin) throw new Error('เวลาออกต้องหลังเวลาเข้า');
+  const person = peopleRows_().rows.find(r => personKey_(r) === key);
+  if (!person) throw new Error('ไม่พบรายชื่อ');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureSheet_(SH_ADJ, ADJ_HEADER, 'A:E');
+    deleteRows_(sh, r => dstr_(r[0]) === date && String(r[1]).trim() === key);
+    sh.appendRow([date, key, person[P.NAME], tin, tout, String(p.note || '').slice(0, 200), String(p.by || '').slice(0, 60), nowText_()]);
+  } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+
+function clearAdjust_(p) {
+  checkHr_(p);
+  const date = isoDate_(p.date);
+  const key = String(p.key || '').trim();
+  if (!date || !key) throw new Error('ข้อมูลไม่ครบ');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try { deleteRows_(ensureSheet_(SH_ADJ, ADJ_HEADER, 'A:E'), r => dstr_(r[0]) === date && String(r[1]).trim() === key); }
+  finally { lock.releaseLock(); }
+  return { ok: true };
+}
+
+/* ========================= บัตร: ผูกบัตร / ยืมบัตร / ยกเว้น ========================= */
+function rowOf_(key, rows) {
+  const i = rows.findIndex(r => personKey_(r) === String(key || '').trim());
+  if (i < 0) throw new Error('ไม่พบรายชื่อ');
+  return i;
+}
+
+// การยืมบัตรของวันนั้น
+function loansOf_(date, rows) {
+  const sh = ensureLoanSheet_();
+  const out = [];
+  if (sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 6).getValues().forEach((v, i) => {
+    if (dstr_(v[0]) !== date || !v[1]) return;
+    const uid = normUid_(v[1]);
+    const sp = rows.find(r => normUid_(r[P.UID]) === uid);
+    out.push({ row: i + 2, spareKey: sp ? personKey_(sp) : '', spareName: sp ? String(sp[P.NAME]) : 'บัตร ...' + uid.slice(-4),
+               teacherKey: String(v[2] || '').trim(), teacherName: String(v[3] || ''), returned: v[4] === true, note: String(v[5] || '') });
+  });
+  return out;
+}
+
+function cards_(p) {
+  const rows = peopleRows_().rows;
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const at = Number(PropertiesService.getScriptProperties().getProperty('PAIR_AT') || 0);
+  const pairLeft = at ? Math.max(0, Math.round((at + PAIR_MIN * 60000 - Date.now()) / 1000)) : 0;
+  const people = rows.filter(r => r[P.NAME] && String(r[P.TYPE]).trim() !== 'นักเรียน').map(r => {
+    const uid = normUid_(r[P.UID]);
+    return { key: personKey_(r), code: String(r[P.CODE] || ''), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''),
+             spare: isSpare_(r[P.TYPE]), active: r[P.ACTIVE] !== false, card: uid ? uid.slice(-4) : '',
+             pair: r[P.PAIR] === true && (!at || pairLeft > 0), exempt: r[P.EXEMPT] === true };
+  });
+  return { ok: true, open: isOpen_(), today, pairLeft, people, loans: loansOf_(today, rows) };
+}
+
+// ตั้ง "รอผูกบัตร" ให้คนเดียว (ยกเลิกคนอื่น) · หมดอายุใน 10 นาที
+function setPair_(p) {
+  checkHr_(p);
+  const { sh, rows } = peopleRows_();
+  const i = rowOf_(p.key, rows);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const vals = rows.map((r, j) => [j === i]);
+    if (vals.length) sh.getRange(2, P.PAIR + 1, vals.length, 1).setValues(vals);
+    PropertiesService.getScriptProperties().setProperty('PAIR_AT', String(Date.now()));
+  } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+
+function cancelPair_(p) {
+  checkHr_(p);
+  const { sh, rows } = peopleRows_();
+  if (rows.length) sh.getRange(2, P.PAIR + 1, rows.length, 1).setValues(rows.map(() => [false]));
+  PropertiesService.getScriptProperties().deleteProperty('PAIR_AT');
+  return { ok: true };
+}
+
+// ยกเลิกบัตร (บัตรหาย) → ลบ UID ออก ประวัติการแตะเดิมยังอยู่ (จับคู่ด้วยรหัส)
+function unbind_(p) {
+  checkHr_(p);
+  const { sh, rows } = peopleRows_();
+  const i = rowOf_(p.key, rows);
+  const old = normUid_(rows[i][P.UID]);
+  sh.getRange(i + 2, P.UID + 1).setValue('');
+  sh.getRange(i + 2, P.PAIR + 1).setValue(false);
+  logEvent_(new Date(), 'หน้าเว็บ', 'ยกเลิกบัตร', old, rows[i][P.NAME], String(p.by || ''), '');
+  return { ok: true };
+}
+
+function setExempt_(p) {
+  checkHr_(p);
+  const { sh, rows } = peopleRows_();
+  const i = rowOf_(p.key, rows);
+  sh.getRange(i + 2, P.EXEMPT + 1).setValue(String(p.value) === '1');
+  return { ok: true };
+}
+
+// ให้ยืมบัตรสำรอง (เฉพาะวันนี้)
+function setLoan_(p) {
+  checkHr_(p);
+  const rows = peopleRows_().rows;
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const sp = rows[rowOf_(p.spareKey, rows)];
+  const tc = rows[rowOf_(p.teacherKey, rows)];
+  if (!isSpare_(sp[P.TYPE])) throw new Error('ต้องเลือกบัตรสำรอง');
+  const uid = normUid_(sp[P.UID]);
+  if (!uid) throw new Error(sp[P.NAME] + ' ยังไม่ได้ผูกบัตร — ผูกบัตรสำรองก่อน');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const loans = loansOf_(today, rows).filter(l => !l.returned);
+    if (loans.some(l => l.spareKey === personKey_(sp))) throw new Error(sp[P.NAME] + ' ถูกยืมอยู่แล้ววันนี้');
+    if (loans.some(l => l.teacherKey === personKey_(tc))) throw new Error(tc[P.NAME] + ' ยืมบัตรสำรองอยู่แล้ววันนี้');
+    const sh = ensureLoanSheet_();
+    const n = Math.max(sh.getLastRow() - 1, 1);
+    const colA = sh.getRange(2, 1, n, 2).getValues();
+    let r = colA.findIndex(v => !v[0] && !v[1]);
+    r = r >= 0 ? r + 2 : sh.getLastRow() + 1;
+    sh.getRange(r, 1, 1, 6).setValues([[today, uid, personKey_(tc), tc[P.NAME], false, String(p.note || '').slice(0, 100)]]);
+  } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+
+function returnLoan_(p) {
+  checkHr_(p);
+  const rows = peopleRows_().rows;
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const sh = ensureLoanSheet_();
+  loansOf_(today, rows).filter(l => l.spareKey === String(p.spareKey || '').trim() && !l.returned)
+    .forEach(l => sh.getRange(l.row, 5).setValue(true));
+  return { ok: true };
+}
+
+// เพิ่มบัตรสำรองใบใหม่ในแท็บบุคคล (S001, S002, …)
+function addSpare_(p) {
+  checkHr_(p);
+  const { sh, rows } = peopleRows_();
+  const n = rows.filter(r => isSpare_(r[P.TYPE])).length + 1;
+  const code = 'S' + ('00' + n).slice(-3);
+  let r = rows.findIndex(v => !String(v[P.CODE]).trim() && !String(v[P.NAME]).trim() && !normUid_(v[P.UID]));
+  r = r >= 0 ? r + 2 : sh.getLastRow() + 1;
+  sh.getRange(r, 1, 1, 8).setValues([['', code, SPARE + ' ' + n, SPARE, SPARE, true, false, false]]);
+  return { ok: true, code };
 }
 
 /* ========================= ผู้ดูแลระบบ ========================= */
