@@ -12,7 +12,8 @@ const ROLES = { 'แอดมิน': 'admin', 'ฝ่ายบุคคล': 'h
 const ROLE_TH = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
 const STAFF_TYPES = ['ผู้บริหาร', 'ครู', 'บุคลากร'];
 const SESSION_DAYS = 30, PIN_TRIES = 5;
-const HR_ROLES = ['admin', 'hr'], WT_ROLES = ['admin', 'hr', 'exec', 'mega'];
+const HR_ROLES = ['admin', 'hr', 'exec'],   // ผู้บริหาร = ฝ่ายบุคคล (ทำแทนกันได้ทุกอย่าง)
+      WT_ROLES = ['admin', 'hr', 'exec', 'mega'];
 // คนที่ฝ่ายบุคคลกด "พ้นสภาพ" (ใช้งาน = ไม่ติ๊ก) ล็อกอินไม่ได้ · แอดมินที่ไม่ผูกชื่อยังเข้าได้
 function personActive_(key) {
   if (!key) return true;
@@ -236,7 +237,7 @@ function requestEdit_(p) {
     const id = 'R' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss');
     sh.appendRow([id, nowText_(), v.key, v.name, date, tin, tout, reason.slice(0, 200), 'รอพิจารณา', '', '', '']);
   } finally { lock.releaseLock(); }
-  if (botFlag_('MONDAY_PUSH_REQ')) botPushRoles_(['hr', 'admin'], '📝 คำขอแก้เวลาใหม่\n' + v.name + ' · ' + thDate_(date) +
+  if (botFlag_('MONDAY_PUSH_REQ')) botPushRoles_(['hr', 'exec', 'admin'], '📝 คำขอแก้เวลาใหม่\n' + v.name + ' · ' + thDate_(date) +
     (tin ? ' · เข้า ' + tin : '') + (tout ? ' · ออก ' + tout : '') + '\nเหตุผล: ' + reason + '\nพิจารณาได้ที่หน้าเว็บ (โหมดฝ่ายบุคคล)');
   return { ok: true };
 }

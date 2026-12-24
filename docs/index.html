@@ -203,7 +203,7 @@ const ALL_PAGES = [
 // ล็อกอิน LINE เป็นฝ่ายบุคคล/แอดมิน → เข้ามาอยู่โหมดฝ่ายบุคคลเลย (เว้นแต่กด "กลับเป็นมุมมองครู" ไว้)
 function isHr() {
   let v; try { v = localStorage.getItem('nfc_view'); } catch (e) { v = S._hr === undefined ? null : S._hr ? 'hr' : 'teacher'; }
-  if (v === null || v === '') v = AUTH.me && ['hr', 'admin'].includes(AUTH.me.role) && !viewAs() ? 'hr' : 'teacher';
+  if (v === null || v === '') v = AUTH.me && ['hr', 'exec', 'admin'].includes(AUTH.me.role) && !viewAs() ? 'hr' : 'teacher';
   return v === 'hr' && canHr();
 }
 function setHr(v) { try { localStorage.setItem('nfc_view', v ? 'hr' : 'teacher'); } catch (e) { S._hr = v; } }
@@ -238,7 +238,7 @@ function setSess(t) { try { t ? localStorage.setItem('nfc_sess', t) : localStora
 const viewAs = () => store('nfc_as');
 const lineOn = () => !!(AUTH.cfg && AUTH.cfg.line);
 function role() { return viewAs() || (AUTH.me && AUTH.me.role) || (hpw() ? 'hr' : ''); }
-function canHr() { return !lineOn() || ['hr', 'admin'].includes(role()) || (!!hpw() && !viewAs()); }
+function canHr() { return !lineOn() || ['hr', 'exec', 'admin'].includes(role()) || (!!hpw() && !viewAs()); }
 function canWT() { return isHr() || (['exec', 'mega'].includes(role()) && !viewAs()); }
 const ROLE_NAME = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
 /* ไอคอนบนหน้าจอโฮม (standalone): LINE ส่งกลับไป Safari ไม่กลับเข้าไอคอน → ส่งต่อการล็อกอินผ่านรหัส ho */
