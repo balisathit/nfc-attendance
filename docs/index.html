@@ -262,7 +262,9 @@ async function lineLogin(interactive) {
   } catch (e) { if (interactive) toast(e.message); }
 }
 function loginDone(r) {
+  const first = !AUTH.me;
   setSess(r.sess); AUTH.me = r.me;
+  if (first && /\bLine\//i.test(navigator.userAgent)) setTimeout(() => toast('เข้าสู่ระบบแล้ว ✓ กลับไปพิมพ์ "ช่วยเหลือ" ในแชท MONDAY ได้เลย'), 300);
   try { localStorage.setItem('nfc_line', '1'); } catch (e) {}
   MEM.clear(); headMe(); nav(); load({ fresh: true });
 }
@@ -282,7 +284,8 @@ async function authBoot() {
   }
   let was = false; try { was = localStorage.getItem('nfc_line') === '1'; } catch (e) {}
   const back = /[?&](code|liff\.state)=/.test(location.search);
-  if (!AUTH.me && (back || was)) await lineLogin(back);   // กลับจากหน้า LINE / sess หมดอายุ → ต่อให้เอง
+  const inLine = /\bLine\//i.test(navigator.userAgent);          // เปิดจากลิงก์ในแอป LINE (เช่น บอท MONDAY) → ล็อกอินให้เลย
+  if (!AUTH.me && (back || was || inLine)) await lineLogin(back || inLine);   // กลับจากหน้า LINE / sess หมดอายุ → ต่อให้เอง
 }
 function headMe() {
   const el = document.getElementById('mePill');

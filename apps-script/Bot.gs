@@ -46,7 +46,9 @@ function doPost(e) {
 }
 function botEvent_(ev) {
   if (!ev.source) return;
-  const site = 'https://balisathit.github.io/nfc-attendance/';
+  // ลิงก์ LIFF: กดในไลน์แล้วเปิดหน้าเว็บพร้อมล็อกอิน LINE ให้เลย (ไม่มี LIFF_ID → ใช้ลิงก์เว็บปกติ)
+  const liffId = String(settings_().LIFF_ID || '').trim();
+  const site = liffId ? 'https://liff.line.me/' + liffId : 'https://balisathit.github.io/nfc-attendance/';
   const inGroup = ev.source.type === 'group' || ev.source.type === 'room';
   if (inGroup) {
     if (ev.type === 'join') return botReply_(ev.replyToken, botFlag_('MONDAY_GROUP')
@@ -58,12 +60,12 @@ function botEvent_(ev) {
   const u = users_().list.find(x => x.uid === ev.source.userId);
   if (ev.type === 'follow') return botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
     ? 'สวัสดีครับ ' + u.name + ' ผม MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
-    : 'สวัสดีครับ ผม MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา\nเฉพาะบุคลากรโรงเรียน: เข้าสู่ระบบด้วย LINE ที่เว็บก่อน 1 ครั้ง แล้วกลับมาคุยกับผมได้เลย\n' + site);
+    : 'สวัสดีครับ ผม MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยครับ');
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const text = String(ev.message.text || '').trim();
   const hasQ = text[0] === '?' || text[0] === '？';
   if (inGroup && !hasQ) return;                                   // ในกลุ่มต้องขึ้นต้นด้วย ? · แชทส่วนตัวไม่ต้อง
-  if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านครับ — เข้าสู่ระบบด้วย LINE ที่เว็บก่อน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
+  if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านครับ — กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
   VIEWER_ = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
   try { users_().sh.getRange(u.row, 9).setValue(nowText_()); } catch (e) {}
   botReply_(ev.replyToken, botCommand_((hasQ ? text.slice(1) : text).trim(), u));
