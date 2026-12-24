@@ -355,7 +355,7 @@ function doGet(e) {
       case 'month': checkType_(p); return cached_(p, month_);
       case 'dashboard': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, dashboard_);
       case 'holidays': return cached_(p, holidays_);
-      case 'cards': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, cards_);
+      case 'cards': checkHr_(p); return cached_(p, cards_);   // ข้อมูลบัตร/ชื่อเล่น/คนที่ซ่อน → เฉพาะฝ่ายบุคคล+แอดมิน ทุกโหมด
       case 'suandok': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, suandok_);
       // เขียน (ฝ่ายบุคคล) → ล้างแคช
       case 'setLeave': return write_(setLeave_, p);
@@ -1332,7 +1332,7 @@ function pendingSpare_(from, to, rows) {
     if ((loaned[uid + '|' + d] || []).some(l => inLoan_(l, t0))) return;
     const sp = rows.find(r => hasUid_(r, uid));
     const id = uid + '|' + d;
-    const o = out[id] || (out[id] = { date: d, spareKey: sp ? personKey_(sp) : '', spareName: sp ? String(sp[P.NAME]) : uid, times: [] });
+    const o = out[id] || (out[id] = { date: d, spareKey: sp ? personKey_(sp) : '', spareName: sp ? String(sp[P.NAME]) : 'บัตร ...' + uid.slice(-4), times: [] });
     o.times.push(tstr_(v[2]).slice(0, 5));
   });
   return Object.keys(out).map(k => out[k]).sort((a, b) => b.date.localeCompare(a.date));
