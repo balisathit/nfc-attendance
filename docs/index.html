@@ -779,7 +779,7 @@ function renderCards(d) {
       <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="ptOn" value="${esc(p.on)}"></label><label class="small">เลิกงาน <input type="time" id="ptLeave" value="${esc(p.leave)}"></label>
       <button class="btn pri sm" id="ptSave" ${S.busy ? 'disabled' : ''}>บันทึก</button><button class="btn sm" id="ptCancel">ยกเลิก</button>${p.on || p.leave ? '<button class="linkbtn" id="ptClear">ล้าง</button>' : ''}</div></div>` : '';
   // แท็บย่อย: บัตร (ผูก/เปลี่ยน) · ข้อมูลบุคคล (ชื่อเล่น เวลาเฉพาะคน ยกเว้น) · บัตรสำรอง
-  const ct = ['bind', 'person', 'spare'].indexOf(S.cardTab) >= 0 ? S.cardTab : 'bind';
+  const ct = ['bind', 'person', 'spare'].indexOf(S.cardTab) >= 0 ? S.cardTab : 'spare';
   const who = p => `<div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span></div>`;
   const rowBind = p => `<div class="crow">${who(p)}<div class="acts">${slotUi(p, 1)} ${p.spare ? '' : slotUi(p, 2)}</div></div>`;
   const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span>
@@ -792,7 +792,7 @@ function renderCards(d) {
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
   const mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  const tabs = `<div class="seg" style="margin:0 0 14px;flex-wrap:wrap">${[['bind', '🪪 บัตร'], ['person', '👤 ข้อมูลบุคคล'], ['spare', '🔁 บัตรสำรอง' + ((d.pending || []).length ? ' (' + d.pending.length + ')' : '')]]
+  const tabs = `<div class="seg" style="margin:0 0 14px;flex-wrap:wrap">${[['spare', '🔁 บัตรสำรอง' + ((d.pending || []).length ? ' (' + d.pending.length + ')' : '')], ['bind', '🪪 บัตร'], ['person', '👤 ข้อมูลบุคคล']]
     .map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const wait = waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : '';
   if (ct === 'bind') return tabs + wait + `<div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิก" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
