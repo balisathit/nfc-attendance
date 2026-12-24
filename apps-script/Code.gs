@@ -381,8 +381,9 @@ function doGet(e) {
       case 'info': return json_(info_());
       // ล็อกอิน LINE
       case 'config': return json_(config_());
-      case 'login': return json_(login_(p));
-      case 'verify': return json_(verify_(p));
+      case 'login': return json_(handoff_(login_(p), p));
+      case 'verify': return json_(handoff_(verify_(p), p));
+      case 'claim': return json_(claim_(p));
       case 'whoami': return json_(whoami_(p));
       case 'logout': return json_(logout_(p));
       case 'requestEdit': return write_(requestEdit_, p);

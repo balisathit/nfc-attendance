@@ -236,6 +236,38 @@ function role() { return viewAs() || (AUTH.me && AUTH.me.role) || (hpw() ? 'hr' 
 function canHr() { return !lineOn() || ['hr', 'admin'].includes(role()) || (!!hpw() && !viewAs()); }
 function canWT() { return isHr() || (['exec', 'mega'].includes(role()) && !viewAs()); }
 const ROLE_NAME = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
+/* ไอคอนบนหน้าจอโฮม (standalone): LINE ส่งกลับไป Safari ไม่กลับเข้าไอคอน → ส่งต่อการล็อกอินผ่านรหัส ho */
+const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
+const HO_IN = (() => { try {                     // Safari ที่ LINE ส่งกลับมา: เก็บ ho ไว้ก่อน LIFF ล้างที่อยู่เว็บ
+  const v = new URLSearchParams(location.search).get('ho') || sessionStorage.getItem('nfc_ho_in') || '';
+  if (/^[a-f0-9]{32}$/.test(v)) { sessionStorage.setItem('nfc_ho_in', v); return v; } } catch (e) {} return ''; })();
+const hoMine = () => { try { const o = JSON.parse(localStorage.getItem('nfc_ho') || 'null'); return o && Date.now() - o.t < 600000 ? o.v : ''; } catch (e) { return ''; } };
+function newHo() {
+  const a = new Uint8Array(16); crypto.getRandomValues(a);
+  const v = Array.from(a, b => b.toString(16).padStart(2, '0')).join('');
+  try { localStorage.setItem('nfc_ho', JSON.stringify({ v, t: Date.now() })); } catch (e) {}
+  return v;
+}
+// ไอคอน: กลับมาจาก Safari → รับการล็อกอินที่ฝากไว้
+let CLAIMING = false;
+async function claimHo() {
+  const ho = hoMine();
+  if (!ho || AUTH.me || CLAIMING) return;
+  CLAIMING = true;
+  try {
+    const r = await api({ action: 'claim', ho });
+    if (r.sess) { try { localStorage.removeItem('nfc_ho'); } catch (e) {} loginDone(r); toast('เข้าสู่ระบบแล้ว ✓'); }
+  } catch (e) {} finally { CLAIMING = false; }
+}
+if (STANDALONE) {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) claimHo(); });
+  window.addEventListener('focus', claimHo);
+  setInterval(() => { if (!document.hidden && hoMine() && !AUTH.me) claimHo(); }, 3000);
+}
+function hoDoneModal() {
+  modal(`<div style="text-align:center"><div style="font-size:42px">✓</div><h2>ล็อกอินสำเร็จ</h2>
+    <p>กลับไปที่ <b>ไอคอนบนหน้าจอโฮม</b> ได้เลย<br><span class="muted small">ไอคอนจะเข้าสู่ระบบให้เองภายในไม่กี่วินาที · หน้านี้ใน Safari ปิดได้</span></p></div>`);
+}
 async function liffReady() {
   if (!window.liff) await new Promise((ok, no) => {
     const sc = document.createElement('script'); sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
@@ -247,7 +279,7 @@ async function liffReady() {
     if (/[?&](code|state|liffClientId|liff\.state)=/.test(location.search)) history.replaceState(null, '', location.pathname);
   }
 }
-const backUrl = () => location.origin + location.pathname;
+const backUrl = () => location.origin + location.pathname + (STANDALONE ? '?ho=' + newHo() : '');
 async function lineLogin(interactive) {
   try {
     await liffReady();
@@ -255,7 +287,7 @@ async function lineLogin(interactive) {
     const tok = liff.getIDToken();
     if (!tok) { if (interactive) { liff.logout(); liff.login({ redirectUri: backUrl() }); } return; }
     let r;
-    try { r = await api({ action: 'login', idToken: tok }); }
+    try { r = await api(Object.assign({ action: 'login', idToken: tok }, HO_IN ? { ho: HO_IN } : {})); }
     catch (e) {
       if (/หมดอายุ/.test(e.message)) { liff.logout(); if (interactive) liff.login({ redirectUri: backUrl() }); return; }
       throw e;
@@ -266,6 +298,7 @@ async function lineLogin(interactive) {
 }
 function loginDone(r) {
   const first = !AUTH.me;
+  if (r.handoff) { try { sessionStorage.removeItem('nfc_ho_in'); } catch (e) {} setTimeout(hoDoneModal, 400); }
   setSess(r.sess); AUTH.me = r.me;
   if (first && /\bLine\//i.test(navigator.userAgent)) setTimeout(() => toast('เข้าสู่ระบบแล้ว ✓ กลับไปพิมพ์ "ช่วยเหลือ" ในแชท MONDAY ได้เลย'), 300);
   try { localStorage.setItem('nfc_line', '1'); } catch (e) {}
@@ -288,6 +321,8 @@ async function authBoot() {
   if (cfg0) { AUTH.cfg = cfg0; cfgP.then(c => { const was = lineOn(); AUTH.cfg = c; if (lineOn() !== was) location.reload(); }).catch(() => {}); }
   else { try { AUTH.cfg = await cfgP; } catch (e) { AUTH.cfg = { line: false }; } }
   if (!lineOn()) return;
+  if (HO_IN && !STANDALONE) { await lineLogin(true); return; }     // Safari ที่ไอคอนส่งมาล็อกอิน → ล็อกอินแล้วฝากให้ไอคอน
+  if (STANDALONE && !sess() && hoMine()) { await claimHo(); if (AUTH.me) return; }
   if (sess()) {
     const me0 = readJ('nfc_me');
     if (me0 && me0.s === sess().slice(-12) && me0.me) {
@@ -343,7 +378,7 @@ function verifyModal(r, tok) {
     e.preventDefault();
     const b = m.querySelector('#vB'); b.disabled = true;
     try {
-      const x = await api({ action: 'verify', idToken: tok, key: m.querySelector('#vK').value, pin: m.querySelector('#vP') ? m.querySelector('#vP').value : '' });
+      const x = await api({ action: 'verify', ho: HO_IN || '', idToken: tok, key: m.querySelector('#vK').value, pin: m.querySelector('#vP') ? m.querySelector('#vP').value : '' });
       m.remove(); loginDone(x);
     } catch (er) { m.querySelector('#vE').innerHTML = `<div class="msg err">${esc(er.message)}</div>`; b.disabled = false; }
   };

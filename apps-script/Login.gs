@@ -117,6 +117,27 @@ function config_() {
   const s = settings_();
   return { ok: true, line: isLineOn_(), liffId: String(s.LIFF_ID || '').trim(), open: isOpen_() };
 }
+/* ส่งต่อการล็อกอินให้ไอคอนบนหน้าจอโฮม (iPhone/iPad แยกข้อมูลไอคอนกับ Safari, LINE ส่งกลับมาที่ Safari เสมอ)
+ * ไอคอนสร้างรหัสสุ่ม ho → ไปล็อกอิน LINE → จบที่ Safari → Safari ล็อกอินพร้อม ho → ฝาก sess ใหม่ไว้ 10 นาที
+ * → ไอคอนเรียก claim ด้วย ho เดิมรับ sess ไป (ใช้ได้ครั้งเดียว · ho อยู่แค่ในไอคอนเครื่องนั้น) */
+const HO_RE = /^[a-f0-9]{32}$/;
+function handoff_(r, p) {
+  if (!r || !r.sess || !HO_RE.test(String(p.ho || ''))) return r;
+  try {
+    const s = JSON.parse(PropertiesService.getScriptProperties().getProperty('ss:' + r.sess) || '{}');
+    if (s.u) CacheService.getScriptCache().put('ho:' + p.ho, JSON.stringify({ sess: newSession_(s.u), me: r.me }), 600);
+    r.handoff = true;
+  } catch (e) {}
+  return r;
+}
+function claim_(p) {
+  if (!HO_RE.test(String(p.ho || ''))) throw new Error('รหัสไม่ถูกต้อง');
+  const c = CacheService.getScriptCache(), k = 'ho:' + p.ho, v = c.get(k);
+  if (!v) return { ok: true, wait: true };
+  c.remove(k);
+  const o = JSON.parse(v);
+  return { ok: true, sess: o.sess, me: o.me };
+}
 function login_(p) {
   const L = lineVerify_(p.idToken);
   const { sh, list } = users_();
