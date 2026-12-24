@@ -50,7 +50,12 @@ header{background:linear-gradient(135deg,var(--p2),#C04A78);color:#fff;padding:1
 .tabs button{font:inherit;font-weight:600;border:var(--bw) solid var(--ink);background:#fff;color:var(--ink);border-radius:99px;padding:6px 18px;box-shadow:0 3px 0 var(--ink);cursor:pointer}
 .tabs button.on{background:var(--p);color:#fff;text-shadow:var(--wt)}
 .bnav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:#fff;border-top:var(--bw) solid var(--ink);display:none;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(8px + env(safe-area-inset-bottom))}
-.bnav button{border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--mute);display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:52px}
+.bnav button{border:0;background:none;font:inherit;font-size:12px;font-weight:600;color:var(--mute);display:grid;justify-items:center;gap:2px;cursor:pointer;min-height:52px;white-space:nowrap}
+/* เกิน 5 หน้า → เลื่อนซ้าย-ขวา (ปุ่มกว้างคงที่ ชื่อบรรทัดเดียว · ขอบจางบอกว่ายังมีต่อ) */
+.bnav.scroll{grid-template-columns:none!important;grid-auto-flow:column;grid-auto-columns:minmax(78px,max-content);overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;padding-left:6px;padding-right:6px}
+.bnav.scroll::-webkit-scrollbar{display:none}
+.bnav.scroll button{scroll-snap-align:start;padding:0 6px}
+.bnav.scroll{background:linear-gradient(90deg,#fff 40%,rgba(255,255,255,0)) left/36px 100% no-repeat local,linear-gradient(270deg,#fff 40%,rgba(255,255,255,0)) right/36px 100% no-repeat local,radial-gradient(farthest-side at 0 50%,rgba(0,0,0,.22),transparent) left/16px 100% no-repeat scroll,radial-gradient(farthest-side at 100% 50%,rgba(0,0,0,.22),transparent) right/16px 100% no-repeat scroll;background-color:#fff}
 .bnav svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 .bnav .on{color:var(--ink)}.bnav .on span{background:var(--pt);border-radius:99px;padding:0 8px;color:var(--pd)}
 main{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 110px}
@@ -458,10 +463,16 @@ function sh(page, k, label, cls, style) {
 /* ---------- เมนู ---------- */
 function nav() {
   if (!pages().some(p => p[0] === S.page)) S.page = 'day';
-  document.getElementById('bnav').style.gridTemplateColumns = `repeat(${pages().length},1fr)`;
+  const bn = document.getElementById('bnav'), many = pages().length > 5;
+  bn.classList.toggle('scroll', many);
+  bn.style.gridTemplateColumns = many ? '' : `repeat(${pages().length},1fr)`;
   document.getElementById('tabs').innerHTML = pages().map(([k, t]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}">${t}</button>`).join('');
   document.getElementById('bnav').innerHTML = pages().map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
+  if (many) {
+    const on = bn.querySelector('.on');
+    if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
+  }
 }
 const WEB_VER = '2569-12-24c';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
