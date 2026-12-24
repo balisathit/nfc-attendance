@@ -823,10 +823,10 @@ function renderCards(d) {
   const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span>
       ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>` : ''}
       ${p.spare ? '' : S.nkEdit === p.key ? `<span class="row" style="display:inline-flex;gap:4px;margin-top:4px"><input id="nkV" value="${esc(p.nick || '')}" placeholder="ชื่อเล่น คั่นด้วย , เช่น ครูแหม่ม, แหม่ม" style="width:220px"><button class="btn pri sm" id="nkSave">บันทึก</button><button class="btn sm" id="nkCancel">ยกเลิก</button></span>`
-        : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? '🏷 ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
+        : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? 'ชื่อเล่น: ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
     <div class="acts">
       ${p.spare ? '' : `<select data-grp="${esc(p.key)}" title="กลุ่ม: 1 ประจำ · 2 ทำงานที่นี่แต่ไม่อยู่ในบัญชี (ไม่ลงสรุปส่งต้นสังกัด) · 3 มีชื่อในบัญชีแต่ไม่ได้ปฏิบัติงานที่นี่ (ยกเว้น+ซ่อนอัตโนมัติ)">${[[1, 'กลุ่ม 1 ประจำ'], [2, 'กลุ่ม 2 ไม่อยู่ในบัญชี'], [3, 'กลุ่ม 3 ไม่ได้ปฏิบัติงานที่นี่']].map(([g, t]) => `<option value="${g}" ${(p.grp || 1) === g ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <button class="linkbtn" data-pt=""${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
+      <button class="linkbtn" data-pt=""${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''} ${p.grp === 3 ? 'disabled title="กลุ่ม 3 ยกเว้นอัตโนมัติ — เปลี่ยนกลุ่มถ้าต้องการให้แตะบัตร"' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
@@ -836,7 +836,16 @@ function renderCards(d) {
   const wait = waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : '';
   if (ct === 'bind') return tabs + wait + `<div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิก" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
     ${tch.map(rowBind).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
-  if (ct === 'person') return tabs + `<div class="card"><div class="eyebrow">กลุ่ม 3 = ยกเว้นลงเวลา + ซ่อนจากครู อัตโนมัติ · กลุ่ม 2 ไม่ลงสรุปส่งต้นสังกัด · ชื่อเล่น = บอท MONDAY ใช้หาตัวคน · เวลาเฉพาะคน = ตัดสินตรงเวลา/กลับก่อนตามเวลานี้ · ยกเว้น = ไม่ต้องแตะบัตร ขึ้นมาตรงเวลาทุกวันทำงาน</div><h2>ข้อมูลบุคคล</h2>
+  if (ct === 'person') return tabs + `<div class="card"><h2>ข้อมูลบุคคล</h2>
+    <details open style="margin:6px 0 12px"><summary class="small"><b>คำอธิบาย</b></summary>
+    <ol class="small" style="margin:6px 0 0;padding-left:20px;line-height:1.7">
+      <li><b>กลุ่ม 1 ประจำ</b> — มีชื่อในบัญชี จศป. ของโรงเรียน และทำงานที่โรงเรียน · แตะบัตรตามปกติ · ลงสรุปพิมพ์ส่งต้นสังกัด</li>
+      <li><b>กลุ่ม 2 ไม่อยู่ในบัญชี</b> — ทำงานที่โรงเรียนแต่ไม่มีชื่อในบัญชี จศป. เช่น ครูพิเศษ นักศึกษาฝึกสอน · แตะบัตรตามปกติ · <u>ไม่</u>ลงสรุปส่งต้นสังกัด</li>
+      <li><b>กลุ่ม 3 ไม่ได้ปฏิบัติงานที่นี่</b> — มีชื่อในบัญชี จศป. แต่ทำงานที่อื่น เช่น ผู้จัดการ · ไม่ต้องแตะบัตร ระบบลงว่ามาตรงเวลาให้ทุกวันทำงาน · ครูทั่วไปไม่เห็นชื่อ (เห็นเฉพาะฝ่ายบุคคลขึ้นไป) · ลงสรุปส่งต้นสังกัด</li>
+      <li><b>ชื่อเล่น</b> — ชื่อที่บอท MONDAY ใช้หาตัวคน ใส่แค่ชื่อ ไม่ต้องมีคำนำหน้า · หลายชื่อคั่นด้วย ,</li>
+      <li><b>เวลาเฉพาะคน</b> — คนที่ได้รับอนุญาตให้เข้า/เลิกงานต่างจากคนอื่นเป็นประจำ · ยังต้องแตะบัตร แต่ตัดสิน "ตรงเวลา/กลับก่อน" ตามเวลานี้</li>
+      <li><b>ยกเว้น</b> — ไม่ต้องแตะบัตร ระบบลงว่ามาตรงเวลาทุกวันทำงาน (ลา/ไปราชการยังบันทึกทับได้) · กลุ่ม 3 ติ๊กให้อัตโนมัติ</li>
+    </ol></details>
     ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
   return tabs + `${waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
   ${(d.pending || []).length ? `<div class="card"><div class="eyebrow">ครูหยิบบัตรสำรองไปแตะ แต่ยังไม่ได้แจ้งบอท · ดูชื่อจากสมุดแล้วเลือกครู (ย้อนหลัง 14 วัน)</div><h2>รอระบุผู้ยืม · ${d.pending.length} รายการ</h2>
