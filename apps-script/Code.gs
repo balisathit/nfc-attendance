@@ -55,8 +55,8 @@ const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุ�
                     'เวลาตอบกลับเฉลี่ย (ms)', 'อ่านบัตรพลาด (ช่วงล่าสุด)'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
-const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10, PHONE: 11 };
-const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เลขบัตร ปชช. 4 ตัวท้าย (ลบเองหลังล็อกอิน)'];
+const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10, PHONE: 11, HIDE: 12 };
+const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เลขบัตร ปชช. 4 ตัวท้าย (ลบเองหลังล็อกอิน)', 'เห็นเฉพาะฝ่ายบุคคล'];
 const SH_WT = 'เวลางาน';                  // เวลางานรายวัน (ทับเวลาปกติในแท็บตั้งค่า เฉพาะวันนั้น)
 const WT_HEADER = ['วันที่', 'ตรงเวลาถึง', 'เลิกงาน', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const FORGOT_LIMIT = 3;                   // ลืมบัตรเกินกี่ครั้งต่อเดือน → แจ้งในสรุปตอนเย็น
@@ -113,6 +113,7 @@ function setup() {
   p.getRange(2, P.ACTIVE + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.PAIR + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.EXEMPT + 1, n, 1).insertCheckboxes();
+  p.getRange(2, P.HIDE + 1, n, 1).insertCheckboxes();
   p.getRange(1, P.ON + 1, n + 1, 3).setNumberFormat('@');
 
   let l = ss.getSheetByName(SH_LOG) || ss.insertSheet(SH_LOG);
@@ -165,9 +166,14 @@ function cached_(p, fn) {
   const k = 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
   let s = p.fresh !== '1' ? c.get(k) : null;
   if (!s) { s = JSON.stringify(fn(p)); try { if (s.length < 95000) c.put(k, s, 60); } catch (e) {} }
-  if (p.action === 'day' || p.action === 'month') {
+  if (p.action === 'day' || p.action === 'month' || p.action === 'dashboard') {
     const v = viewer_(p);
-    if (!seesLeave_(v)) s = JSON.stringify(maskLeave_(JSON.parse(s), p));
+    if (!seesLeave_(v)) {
+      // ครู/คนที่ไม่ได้ล็อกอิน: ไม่เห็นคนที่ติ๊ก "เห็นเฉพาะฝ่ายบุคคล" (เช่น ผู้จัดการ นักวิชาการศาสนา) และเห็นการลาคนอื่นแค่ "ลา"
+      const o = JSON.parse(s);
+      if (o.people) o.people = o.people.filter(x => !x.hide);
+      s = JSON.stringify(maskLeave_(o, p));
+    }
   }
   return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.JSON);
 }
@@ -423,10 +429,10 @@ function doGet(e) {
       // อ่าน (ผ่านแคช — ตรวจรหัสก่อนเสมอ)
       case 'day': checkType_(p); return cached_(p, day_);
       case 'month': checkType_(p); return cached_(p, month_);
-      case 'dashboard': checkType_({ type: 'teacher', pw: p.pw }); return cached_(p, dashboard_);
+      case 'dashboard': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, dashboard_);
       case 'holidays': return cached_(p, holidays_);
-      case 'cards': checkType_({ type: 'teacher', pw: p.pw }); return cached_(p, cards_);
-      case 'suandok': checkType_({ type: 'teacher', pw: p.pw }); return cached_(p, suandok_);
+      case 'cards': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, cards_);
+      case 'suandok': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, suandok_);
       // เขียน (ฝ่ายบุคคล) → ล้างแคช
       case 'setLeave': return write_(setLeave_, p);
       case 'clearLeave': return write_(clearLeave_, p);
@@ -1144,7 +1150,7 @@ function day_(p) {
     const key = personKey_(r);
     const x = att.rec[key][date] || {};
     const t = timesFor_(r, date, wt);
-    return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], exempt: r[P.EXEMPT] === true,
+    return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], hide: r[P.HIDE] === true, exempt: r[P.EXEMPT] === true,
              onTime: t.on, leaveTime: t.leave, own: !!(hm_(r[P.ON]) || hm_(r[P.LEAVE])),
              in: x.in || '', inNote: x.inNote || '', out: x.out || '', outNote: x.outNote || '',
              manual: x.manual || null, leave: leave[date + '|' + key] || null };
@@ -1198,7 +1204,7 @@ function month_(p) {
       if (l && lv[l.type] !== undefined) lv[l.type] += part;
       if (!(rec[d] && rec[d].in)) absent += Math.max(0, 1 - part);
     });
-    return { key, name: r[P.NAME], group: r[P.GROUP], exempt: r[P.EXEMPT] === true, present, late, afterNoon, early, offDay,
+    return { key, name: r[P.NAME], group: r[P.GROUP], hide: r[P.HIDE] === true, exempt: r[P.EXEMPT] === true, present, late, afterNoon, early, offDay,
              sick: lv['ลาป่วย'], personal: lv['ลากิจ'], maternity: lv['ลาคลอด'], otherLeave: lv['ลาอื่นๆ'], duty: lv['ไปราชการ'], absent };
   });
   return { ok: true, type, month, open: isOpen_(), workdays: workdays.length, holidays: Object.keys(holidays).length,
@@ -1324,7 +1330,7 @@ function grid_(from, to) {
   const rows = reportRows_(true);
   const leave = readLeave_(from, to);
   const att = attendance_(from, to, rows, { workdays, leave });
-  const list = rows.map(r => ({ key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), s: {}, t: {} }));
+  const list = rows.map(r => ({ key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), hide: r[P.HIDE] === true, s: {}, t: {} }));
   const arrivals = [];
   const sum = { personDays: 0, arrivals: 0, onTime: 0, late: 0, afterNoon: 0, leave: 0, duty: 0, absent: 0 };
   list.forEach(o => workdays.forEach(d => {
@@ -1348,7 +1354,7 @@ function grid_(from, to) {
 }
 
 function dashboard_(p) {
-  checkType_({ type: 'teacher', pw: p.pw });
+  checkType_(Object.assign({}, p, { type: 'teacher' }));
   const todayStr = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const to = isoDate_(p.to) || todayStr;
   const from = isoDate_(p.from) || addDays_(to, -29);
