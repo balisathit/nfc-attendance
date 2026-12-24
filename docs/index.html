@@ -826,7 +826,7 @@ function renderCards(d) {
         : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? 'ชื่อเล่น: ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
     <div class="acts">
       ${p.spare ? '' : `<select data-grp="${esc(p.key)}" title="กลุ่ม: 1 ประจำ · 2 ทำงานที่นี่แต่ไม่อยู่ในบัญชี (ไม่ลงสรุปส่งต้นสังกัด) · 3 มีชื่อในบัญชีแต่ไม่ได้ปฏิบัติงานที่นี่ (ยกเว้น+ซ่อนอัตโนมัติ)">${[[1, 'กลุ่ม 1 ประจำ'], [2, 'กลุ่ม 2 ไม่อยู่ในบัญชี'], [3, 'กลุ่ม 3 ไม่ได้ปฏิบัติงานที่นี่']].map(([g, t]) => `<option value="${g}" ${(p.grp || 1) === g ? 'selected' : ''}>${t}</option>`).join('')}</select>
-      <button class="linkbtn" data-pt=""${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''} ${p.grp === 3 ? 'disabled title="กลุ่ม 3 ยกเว้นอัตโนมัติ — เปลี่ยนกลุ่มถ้าต้องการให้แตะบัตร"' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
+      <button class="linkbtn" data-pt="${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''} ${p.grp === 3 ? 'disabled title="กลุ่ม 3 ยกเว้นอัตโนมัติ — เปลี่ยนกลุ่มถ้าต้องการให้แตะบัตร"' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
