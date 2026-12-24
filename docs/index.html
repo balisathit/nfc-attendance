@@ -584,7 +584,7 @@ function renderDay(d) {
       cells = inC + outC;
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
-      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}</small></div>
+      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key); return l ? ' · 🪪 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
       ${cells}${hr ? `<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>`
         : AUTH.me && !viewAs() && p.key === AUTH.me.key && !future ? `<button class="more" data-req="${esc(p.key)}" title="ขอแก้เวลา" aria-label="ขอแก้เวลาของฉัน">✎</button>` : '<span></span>'}
       ${ed ? editor(p) : ''}</div>`;
@@ -592,7 +592,7 @@ function renderDay(d) {
   return `<div class="bar"><input type="date" id="pick" value="${S.date}">${S.date !== t ? '<button class="btn sm" id="toToday">วันนี้</button>' : ''}<button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta">${thDate(d.date)}${d.updated ? ' · อัปเดต ' + d.updated + ' น.' : ''}</span></div>
   ${hol}
-  ${wtBar(d)}${hr ? reqBar() : ''}
+  ${wtBar(d)}${hr ? reqBar() : ''}${spareBar(d, hr)}
   ${d.summaryOn === false ? '<div class="daybar hol"><span>⚠️ สรุปประจำวันยังไม่ทำงาน — ผู้ดูแลระบบเปิด Apps Script แล้วกด Run ฟังก์ชัน installTriggers 1 ครั้ง</span></div>' : ''}
   <div class="stats">
     <div class="st">มาแล้ว <b>${c.in}/${d.people.length}</b></div><div class="st">ตรงเวลา <b style="color:var(--green)">${c.on}</b></div>
@@ -602,7 +602,6 @@ function renderDay(d) {
   </div>
   <div class="list"><div class="lh">${sh('day', '#', 'ลำดับ', 'span', 'text-align:center')}${sh('day', 'name', 'ชื่อ', 'span')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
     ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
-  ${hr ? '' : calCard()}
   <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span>${hr ? '<span>⋯ ลา / แก้เวลา</span>' : ''}</div>`;
 }
 // แถบเวลางานของวันที่เลือก (ฝ่ายบุคคลตั้งรายวันได้ ย้อนหลังได้)
@@ -676,6 +675,16 @@ function reqListModal() {
   m.querySelectorAll('[data-no]').forEach(b => b.onclick = () => act(b.dataset.no, false));
 }
 
+// บัตรสำรองวันนี้ (ทุกคนเห็น) · ใบที่แตะแล้วยังไม่มีคนแจ้ง → ฝ่ายบุคคลเลือกครูได้ตรงนี้ (กรณีเขียนลงสมุด)
+function spareBar(d, hr) {
+  const sp = d.spares;
+  if (!sp || (!sp.loans.length && !sp.pending.length)) return '';
+  const opts = d.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
+  return `<div class="daybar" style="flex-wrap:wrap;gap:6px 14px;align-items:flex-start"><span>🪪 <b>บัตรสำรองวันนี้</b></span>
+    ${sp.loans.map(l => `<span class="small">${esc(l.spareName)} → <b>${esc(l.teacherName)}</b> <span class="muted">(${esc(/บอท/.test(l.note) ? 'แจ้งผ่านบอท' : 'ฝ่ายบุคคล')})</span></span>`).join('')}
+    ${sp.pending.map((x, i) => `<span class="small">${esc(x.spareName)} แตะ ${x.times.map(esc).join(', ')} · <span class="chip x">ยังไม่ระบุผู้ยืม</span>
+      ${hr ? `<select id="spd${i}" style="max-width:200px"><option value="">— ใครยืม (ดูจากสมุด) —</option>${opts}</select><button class="btn pri sm" data-spd="${i}">บันทึก</button>` : ''}</span>`).join('')}</div>`;
+}
 // ปฏิทินรายคนของเดือนนี้ (มุมมองครู ท้ายหน้ารายวัน) — โหลดแยกหลังหน้าแสดงแล้ว
 function calCard() {
   const m = S.date.slice(0, 7), c = S.cal && S.cal[m];
@@ -723,15 +732,44 @@ function renderMonth(d) {
   const MG = { name: p => p.name, present: p => p.present, late: p => p.late, afterNoon: p => p.afterNoon, early: p => p.early || 0,
     sick: p => p.sick || 0, personal: p => p.personal || 0, other: p => (p.maternity || 0) + (p.otherLeave || 0), duty: p => p.duty || 0,
     absent: p => p.absent || 0, offDay: p => p.offDay || 0 };
-  const rows = sortList(d.people, 'month', MG).map(p => `<tr><td>${p._o + 1}</td><td class="nmc"><b>${esc(p.name)}</b>${p.exempt ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
+  const GB = { 2: '<span class="chip l" title="ทำงานที่นี่แต่ไม่อยู่ในบัญชีโรงเรียน ไม่ลงสรุปส่งต้นสังกัด">กลุ่ม 2</span>', 3: '<span class="chip a" title="มีชื่อในบัญชีแต่ไม่ได้ปฏิบัติงานที่นี่">กลุ่ม 3</span>' };
+  const list = S.mOfficial ? d.people.filter(p => (p.grp || 1) !== 2) : d.people;
+  const rows = sortList(list, 'month', MG).map(p => `<tr><td>${p._o + 1}</td><td class="nmc"><b>${esc(p.name)}</b> ${GB[p.grp] || ''}${p.exempt && p.grp !== 3 ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
     <td class="num">${p.present}</td><td class="num">${p.late ? `<span class="chip l">${p.late}</span>` : 0}</td><td class="num">${p.afterNoon ? `<span class="chip a">${p.afterNoon}</span>` : 0}</td>
     <td class="num">${p.early || 0}</td>${p.masked ? `<td class="num muted" colspan="2" title="การลาของคนอื่นแสดงเป็นยอดรวม">ลารวม</td><td class="num">${n(p.otherLeave)}</td>` : `<td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>`}
     <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td><td class="num">${p.offDay || 0}</td></tr>`).join('');
   return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button>
+    <label class="small" style="display:inline-flex;gap:6px;align-items:center"><input type="checkbox" id="mOff" ${S.mOfficial ? 'checked' : ''}>เฉพาะบัญชีโรงเรียน (กลุ่ม 1+3)</label>
+    ${isHr() ? '<button class="btn pri sm" id="mPrint">🖨 พิมพ์ส่งต้นสังกัด</button>' : ''}
     <span class="meta"><b>รายงานประจำเดือน</b> ${thMonth(d.month)} · วันทำงาน ${d.workdays ?? d.schoolDays} วัน${d.holidays ? ' (หักวันหยุด ' + d.holidays + ')' : ''}</span></div>
   <div class="card"><div class="scroll"><table class="t"><thead><tr>${sh('month', '#', 'ลำดับ')}${sh('month', 'name', 'ชื่อ')}${sh('month', 'present', 'มา', 'num')}${sh('month', 'late', 'สาย', 'num')}${sh('month', 'afterNoon', 'หลังเที่ยง', 'num')}${sh('month', 'early', 'กลับก่อน', 'num')}
     ${sh('month', 'sick', 'ลาป่วย', 'num')}${sh('month', 'personal', 'ลากิจ', 'num')}${sh('month', 'other', 'ลาอื่น', 'num')}${sh('month', 'duty', 'ไปราชการ', 'num')}${sh('month', 'absent', 'ขาด', 'num')}${sh('month', 'offDay', 'มาวันหยุด', 'num')}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted small" style="margin:10px 0 0">นับเป็นวัน (ครึ่งวัน = 0.5) · "ขาด" = วันทำงานที่ไม่ได้แตะบัตรเข้า และไม่มีบันทึกลา/ไปราชการ · เริ่มนับตั้งแต่วันแรกที่ใช้ระบบ · นับเฉพาะวันทำงาน มาวันหยุดแยกไว้ช่องสุดท้าย</p></div>`;
+}
+
+// พิมพ์สรุปประจำเดือนส่งต้นสังกัด: กลุ่ม 1+3 เรียงตามลำดับในแท็บบุคคล · A4 แนวนอน
+function printMonth(d) {
+  const ppl = d.people.filter(p => (p.grp || 1) !== 2);
+  if (ppl.some(p => p.masked)) return toast('ต้องเข้าสู่ระบบด้วย LINE เป็นฝ่ายบุคคล/ผู้บริหาร/แอดมิน จึงจะเห็นประเภทการลาครบสำหรับพิมพ์');
+  const n = v => v ? fmt(v) : '-';
+  const rows = ppl.map((p, i) => `<tr><td>${i + 1}</td><td class="l">${esc(p.name)}</td><td class="l">${esc(p.group)}</td>
+    <td>${n(p.present)}</td><td>${n(p.late)}</td><td>${n(p.afterNoon)}</td><td>${n(p.early)}</td>
+    <td>${n(p.sick)}</td><td>${n(p.personal)}</td><td>${n((p.maternity || 0) + (p.otherLeave || 0))}</td><td>${n(p.duty)}</td><td>${n(p.absent)}</td></tr>`).join('');
+  const w = window.open('', '_blank');
+  if (!w) return toast('เบราว์เซอร์บล็อกหน้าต่างใหม่ — อนุญาต pop-up ก่อน');
+  w.document.write(`<!doctype html><html lang="th"><head><meta charset="utf-8"><title>สรุปการลงเวลา ${thMonth(d.month)}</title>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;700&display=swap" rel="stylesheet">
+  <style>@page{size:A4 landscape;margin:12mm}body{font-family:Sarabun,sans-serif;font-size:14px;color:#000}h1{font-size:18px;text-align:center;margin:0}
+  p.c{text-align:center;margin:2px 0 10px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:3px 5px;text-align:center}td.l{text-align:left}th{background:#eee}
+  .sig{display:flex;justify-content:space-around;margin-top:34px;text-align:center}.sig div{width:40%}.no-print{margin:10px 0}@media print{.no-print{display:none}}</style></head><body>
+  <div class="no-print"><button onclick="print()">พิมพ์</button></div>
+  <h1>สรุปการลงเวลาปฏิบัติงานของบุคลากร ประจำเดือน${thMonth(d.month)}</h1>
+  <p class="c">โรงเรียนบาลีสาธิตศึกษา มหาจุฬาลงกรณราชวิทยาลัย วิทยาเขตเชียงใหม่ · วันทำงาน ${d.workdays ?? d.schoolDays} วัน</p>
+  <table><thead><tr><th rowspan="2">ที่</th><th rowspan="2">ชื่อ - ฉายา/นามสกุล</th><th rowspan="2">ตำแหน่ง</th><th rowspan="2">มา<br>(วัน)</th><th colspan="3">เวลา (ครั้ง)</th><th colspan="4">ลา / ราชการ (วัน)</th><th rowspan="2">ขาด<br>(วัน)</th></tr>
+  <tr><th>สาย</th><th>หลังเที่ยง</th><th>กลับก่อน</th><th>ป่วย</th><th>กิจ</th><th>อื่น ๆ</th><th>ไปราชการ</th></tr></thead><tbody>${rows}</tbody></table>
+  <div class="sig"><div>ลงชื่อ ......................................................<br>(......................................................)<br>ฝ่ายบุคคล ผู้รายงาน</div>
+  <div>ลงชื่อ ......................................................<br>(......................................................)<br>ผู้อำนวยการโรงเรียน</div></div></body></html>`);
+  w.document.close();
 }
 
 /* ================= สอนสวนดอก ================= */
@@ -787,7 +825,8 @@ function renderCards(d) {
       ${p.spare ? '' : S.nkEdit === p.key ? `<span class="row" style="display:inline-flex;gap:4px;margin-top:4px"><input id="nkV" value="${esc(p.nick || '')}" placeholder="ชื่อเล่น คั่นด้วย , เช่น ครูแหม่ม, แหม่ม" style="width:220px"><button class="btn pri sm" id="nkSave">บันทึก</button><button class="btn sm" id="nkCancel">ยกเลิก</button></span>`
         : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? '🏷 ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
     <div class="acts">
-      ${p.spare ? '' : `<button class="linkbtn" data-pt=""${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
+      ${p.spare ? '' : `<select data-grp="${esc(p.key)}" title="กลุ่ม: 1 ประจำ · 2 ทำงานที่นี่แต่ไม่อยู่ในบัญชี (ไม่ลงสรุปส่งต้นสังกัด) · 3 มีชื่อในบัญชีแต่ไม่ได้ปฏิบัติงานที่นี่ (ยกเว้น+ซ่อนอัตโนมัติ)">${[[1, 'กลุ่ม 1 ประจำ'], [2, 'กลุ่ม 2 ไม่อยู่ในบัญชี'], [3, 'กลุ่ม 3 ไม่ได้ปฏิบัติงานที่นี่']].map(([g, t]) => `<option value="${g}" ${(p.grp || 1) === g ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <button class="linkbtn" data-pt=""${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
@@ -797,21 +836,16 @@ function renderCards(d) {
   const wait = waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : '';
   if (ct === 'bind') return tabs + wait + `<div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิก" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
     ${tch.map(rowBind).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
-  if (ct === 'person') return tabs + `<div class="card"><div class="eyebrow">ชื่อเล่น = บอท MONDAY ใช้หาตัวคน · เวลาเฉพาะคน = ตัดสินตรงเวลา/กลับก่อนตามเวลานี้ · ยกเว้น = ไม่ต้องแตะบัตร ขึ้นมาตรงเวลาทุกวันทำงาน</div><h2>ข้อมูลบุคคล</h2>
+  if (ct === 'person') return tabs + `<div class="card"><div class="eyebrow">กลุ่ม 3 = ยกเว้นลงเวลา + ซ่อนจากครู อัตโนมัติ · กลุ่ม 2 ไม่ลงสรุปส่งต้นสังกัด · ชื่อเล่น = บอท MONDAY ใช้หาตัวคน · เวลาเฉพาะคน = ตัดสินตรงเวลา/กลับก่อนตามเวลานี้ · ยกเว้น = ไม่ต้องแตะบัตร ขึ้นมาตรงเวลาทุกวันทำงาน</div><h2>ข้อมูลบุคคล</h2>
     ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
   return tabs + `${waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
-  ${(d.pending || []).length ? `<div class="card"><div class="eyebrow">ครูหยิบบัตรสำรองจากกล่องไปแตะเอง · ดูชื่อจากใบยืม แล้วเลือกครู</div><h2>รอระบุผู้ยืม · ${d.pending.length} รายการ</h2>
+  ${(d.pending || []).length ? `<div class="card"><div class="eyebrow">ครูหยิบบัตรสำรองไปแตะ แต่ยังไม่ได้แจ้งบอท · ดูชื่อจากสมุดแล้วเลือกครู (ย้อนหลัง 14 วัน)</div><h2>รอระบุผู้ยืม · ${d.pending.length} รายการ</h2>
     ${d.pending.map((x, i) => `<div class="crow"><div><b>${esc(x.spareName)}</b> · ${thShort(x.date)} <span class="muted small">แตะ ${x.times.map(esc).join(', ')}</span></div>
       <div class="acts"><select id="pd${i}"><option value="">— ครูที่ยืม —</option>${tch.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
       <button class="btn pri sm" data-pend="${i}" ${S.busy ? 'disabled' : ''}>บันทึก</button></div></div>`).join('')}</div>` : ''}
-  <div class="card"><div class="eyebrow">บัตรสำรองใช้ได้เฉพาะวันนี้ · คืนแล้วกด "คืนแล้ว"</div><h2>ยืมบัตรวันนี้</h2>
-    ${freeSp.length ? `<div class="bar" style="margin:10px 0 6px"><select id="lnSp">${freeSp.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
-      <select id="lnT" style="flex:1 1 200px"><option value="">— เลือกครูที่ยืม —</option>${freeT.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
-      <input id="lnNote" placeholder="หมายเหตุ เช่น ลืมบัตร" style="flex:1 1 160px"><button class="btn pri" id="lnAdd" ${S.busy ? 'disabled' : ''}>ให้ยืม</button></div>`
-      : `<p class="muted small">${sp.length ? 'ไม่มีบัตรสำรองว่าง (ผูกบัตรสำรองด้านล่างก่อน หรือรอคืน)' : 'ยังไม่มีบัตรสำรอง — กด "+ เพิ่มบัตรสำรอง" ด้านล่าง'}</p>`}
-    ${d.loans.length ? d.loans.map(l => `<div class="crow"><div><b>${esc(l.spareName)}</b> → ${esc(l.teacherName)}${l.note ? ` <span class="muted small">· ${esc(l.note)}</span>` : ''}</div>
-      <div class="acts">${l.returned ? '<span class="chip o">คืนแล้ว</span>' : `<span class="chip l">ยืมอยู่</span><button class="btn sm" data-ret="${esc(l.spareKey)}">คืนแล้ว</button>`}</div></div>`).join('') : '<div class="empty">วันนี้ยังไม่มีการยืม</div>'}</div>
-  <div class="card"><div class="eyebrow">บัตรเปล่าไว้ให้ยืมตอนครูลืมบัตร</div><h2>บัตรสำรอง</h2>
+  ${d.loans.length ? `<div class="card"><div class="eyebrow">ครูแจ้งผ่านบอท MONDAY (?ยืมบัตร สำรอง1) หรือฝ่ายบุคคลระบุจากสมุด</div><h2>ยืมวันนี้</h2>
+    ${d.loans.map(l => `<div class="crow"><div><b>${esc(l.spareName)}</b> → ${esc(l.teacherName)}${l.note ? ` <span class="muted small">· ${esc(l.note)}</span>` : ''}</div></div>`).join('')}</div>` : ''}
+  <div class="card"><div class="eyebrow">วางไว้ในกล่อง ครูลืมบัตรหยิบไปแตะได้เลย แล้วแจ้งบอท ?ยืมบัตร สำรอง1 หรือเขียนลงสมุด</div><h2>บัตรสำรอง</h2>
     ${sp.map(rowBind).join('') || '<div class="empty">ยังไม่มี</div>'}<div style="margin-top:10px"><button class="btn sm" id="spAdd">+ เพิ่มบัตรสำรอง</button></div></div>`;
 }
 
@@ -823,6 +857,8 @@ function bindPage() {
   if ($('pickM')) $('pickM').onchange = e => { if (e.target.value) { S.month = e.target.value; load(); } };
   if ($('toToday')) $('toToday').onclick = () => { S.date = today(); S.edit = null; load(); };
   if ($('reload')) $('reload').onclick = () => load({ fresh: true });
+  if ($('mOff')) $('mOff').onchange = e => { S.mOfficial = e.target.checked; render(); };
+  if ($('mPrint')) $('mPrint').onclick = () => printMonth(S.data);
   document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { S.cardTab = b.dataset.ct; S.nkEdit = null; S.ptEdit = null; render(); window.scrollTo(0, 0); });
   document.querySelectorAll('[data-sort]').forEach(h => h.onclick = () => {
     const [pg, k] = h.dataset.sort.split('|'), cur = S.sort[pg];
@@ -857,6 +893,11 @@ function bindPage() {
   document.querySelectorAll('[data-uncount]').forEach(b => b.onclick = () => { const k = b.dataset.uncount === 'tIn' ? 'tin' : 'tout'; const p = S.data.people.find(x => x.key === S.edit); S.draft[k] = (k === 'tin' ? p.in : p.out) || ''; render(); });
   // เวลางานรายวัน
   if ($('wtEdit')) $('wtEdit').onclick = () => { S.wtEdit = true; render(); };
+  document.querySelectorAll('[data-spd]').forEach(b => b.onclick = () => {
+    const x = S.data.spares.pending[+b.dataset.spd], t = $('spd' + b.dataset.spd).value;
+    if (!t) return toast('เลือกครูที่ยืมก่อน');
+    write({ action: 'setLoan', spareKey: x.spareKey, teacherKey: t, date: x.date, note: 'ฝ่ายบุคคล (ดูจากสมุด)', by: who() });
+  });
   document.querySelectorAll('[data-req]').forEach(b => b.onclick = () => reqModal(S.data.people.find(x => x.key === b.dataset.req)));
   if ($('reqOpen')) $('reqOpen').onclick = reqListModal;
   if ($('wtCancel')) $('wtCancel').onclick = () => { S.wtEdit = false; render(); };
@@ -864,6 +905,7 @@ function bindPage() {
   if ($('wtClear')) $('wtClear').onclick = () => { S.wtEdit = false; write({ action: 'clearWorkTime', date: S.date }); };
   // เวลาเฉพาะคน
   document.querySelectorAll('[data-nk]').forEach(b => b.onclick = () => { S.nkEdit = b.dataset.nk; render(); const i = $('nkV'); if (i) i.focus(); });
+  document.querySelectorAll('[data-grp]').forEach(x => x.onchange = () => write({ action: 'setGroup', key: x.dataset.grp, value: x.value }));
   if ($('nkCancel')) $('nkCancel').onclick = () => { S.nkEdit = null; render(); };
   if ($('nkSave')) $('nkSave').onclick = () => { const k = S.nkEdit; S.nkEdit = null; write({ action: 'setNick', key: k, value: $('nkV').value }); };
   document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { S.ptEdit = S.ptEdit === b.dataset.pt ? null : b.dataset.pt; render(); });

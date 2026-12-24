@@ -55,8 +55,8 @@ const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุ�
                     'เวลาตอบกลับเฉลี่ย (ms)', 'อ่านบัตรพลาด (ช่วงล่าสุด)'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
-const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10, PHONE: 11, HIDE: 12, NICK: 13 };
-const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เลขบัตร ปชช. 4 ตัวท้าย (ลบเองหลังล็อกอิน)', 'เห็นเฉพาะฝ่ายบุคคล', 'ชื่อเล่น (คั่นด้วย ,)'];
+const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10, PHONE: 11, HIDE: 12, NICK: 13, GRP: 14 };
+const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เลขบัตร ปชช. 4 ตัวท้าย (ลบเองหลังล็อกอิน)', 'เห็นเฉพาะฝ่ายบุคคล', 'ชื่อเล่น (คั่นด้วย ,)', 'กลุ่ม (1 ประจำ · 2 ไม่อยู่ในบัญชี · 3 มีชื่อแต่ไม่ได้ปฏิบัติงานที่นี่)'];
 const SH_WT = 'เวลางาน';                  // เวลางานรายวัน (ทับเวลาปกติในแท็บตั้งค่า เฉพาะวันนั้น)
 const WT_HEADER = ['วันที่', 'ตรงเวลาถึง', 'เลิกงาน', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const FORGOT_LIMIT = 3;                   // ลืมบัตรเกินกี่ครั้งต่อเดือน → แจ้งในสรุปตอนเย็น
@@ -189,6 +189,11 @@ function cellText_(v) {
 function toMin_(hhmm) { const [h, m] = String(hhmm).split(':').map(Number); return h * 60 + (m || 0); }
 function text_(s) { return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.TEXT); }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+// กลุ่มบุคลากร: 1 ประจำ (มีชื่อในบัญชีโรงเรียน) · 2 ทำงานที่นี่แต่ไม่อยู่ในบัญชี (ครูพิเศษ นศ.) · 3 มีชื่อในบัญชีแต่ไม่ได้ปฏิบัติงานที่นี่
+// กลุ่ม 3 = ยกเว้นลงเวลา + เห็นเฉพาะฝ่ายบุคคล อัตโนมัติ · สรุปพิมพ์ส่งต้นสังกัด = กลุ่ม 1 + 3
+function grp_(r) { const g = Number(String(r[P.GRP] || '').replace(/\D/g, '')); return g === 2 || g === 3 ? g : 1; }
+function isExempt_(r) { return r[P.EXEMPT] === true || grp_(r) === 3; }
+function isHide_(r) { return r[P.HIDE] === true || grp_(r) === 3; }
 function isSpare_(type) { return String(type).trim() === SPARE; }
 function isTeacher_(type) { const t = String(type).trim(); return t !== 'นักเรียน' && t !== SPARE; }
 function hm_(v) { const s = v instanceof Date ? Utilities.formatDate(v, TZ, 'HH:mm') : String(v || '').trim(); const m = /^(\d{1,2}):(\d{2})/.exec(s); return m ? ('0' + m[1]).slice(-2) + ':' + m[2] : ''; }
@@ -453,6 +458,7 @@ function doGet(e) {
       case 'addSpare': return write_(addSpare_, p);
       case 'setPersonTimes': return write_(setPersonTimes_, p);
       case 'setNick': return write_(setNick_, p);
+      case 'setGroup': return write_(setGroup_, p);
       case 'setWorkTime': return write_(setWorkTime_, p);
       case 'clearWorkTime': return write_(clearWorkTime_, p);
       case 'info': return json_(info_());
@@ -1101,7 +1107,7 @@ function attendance_(from, to, rows, opts) {
     const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
     const nowHm = Utilities.formatDate(new Date(), TZ, 'HH:mm');
     const leave = opts.leave || {};
-    rows.filter(r => r[P.EXEMPT] === true).forEach(r => {
+    rows.filter(isExempt_).forEach(r => {
       const k = personKey_(r);
       opts.workdays.forEach(d => {
         if (d > today) return;
@@ -1164,7 +1170,7 @@ function day_(p) {
     const key = personKey_(r);
     const x = att.rec[key][date] || {};
     const t = timesFor_(r, date, wt);
-    return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], hide: r[P.HIDE] === true, exempt: r[P.EXEMPT] === true,
+    return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], hide: isHide_(r), exempt: isExempt_(r), grp: grp_(r),
              onTime: t.on, leaveTime: t.leave, own: !!(hm_(r[P.ON]) || hm_(r[P.LEAVE])),
              in: x.in || '', inNote: x.inNote || '', out: x.out || '', outNote: x.outNote || '',
              manual: x.manual || null, leave: leave[date + '|' + key] || null };
@@ -1176,6 +1182,7 @@ function day_(p) {
            dayTimes: Object.assign({ custom: !!wt[date] }, wt[date] || {}, { on: t0.on, leave: t0.leave }),
            normal: { on: hm_(settings_().STAFF_ON_TIME || '08:30'), leave: hm_(settings_().STAFF_LEAVE || '16:30') },
            summaryOn: summaryTrigger_(),
+           spares: sparesOf_(date),
            updated: Utilities.formatDate(new Date(), TZ, 'HH:mm'), people };
 }
 
@@ -1218,7 +1225,7 @@ function month_(p) {
       if (l && lv[l.type] !== undefined) lv[l.type] += part;
       if (!(rec[d] && rec[d].in)) absent += Math.max(0, 1 - part);
     });
-    return { key, name: r[P.NAME], group: r[P.GROUP], hide: r[P.HIDE] === true, exempt: r[P.EXEMPT] === true, present, late, afterNoon, early, offDay,
+    return { key, name: r[P.NAME], group: r[P.GROUP], hide: isHide_(r), exempt: isExempt_(r), grp: grp_(r), present, late, afterNoon, early, offDay,
              sick: lv['ลาป่วย'], personal: lv['ลากิจ'], maternity: lv['ลาคลอด'], otherLeave: lv['ลาอื่นๆ'], duty: lv['ไปราชการ'], absent };
   });
   return { ok: true, type, month, open: isOpen_(), workdays: workdays.length, holidays: Object.keys(holidays).length,
@@ -1344,7 +1351,7 @@ function grid_(from, to) {
   const rows = reportRows_(true);
   const leave = readLeave_(from, to);
   const att = attendance_(from, to, rows, { workdays, leave });
-  const list = rows.map(r => ({ key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), hide: r[P.HIDE] === true, s: {}, t: {} }));
+  const list = rows.map(r => ({ key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), hide: isHide_(r), grp: grp_(r), s: {}, t: {} }));
   const arrivals = [];
   const sum = { personDays: 0, arrivals: 0, onTime: 0, late: 0, afterNoon: 0, leave: 0, duty: 0, absent: 0 };
   list.forEach(o => workdays.forEach(d => {
@@ -1530,6 +1537,13 @@ function loansOf_(date, rows) {
   return out;
 }
 
+// บัตรสำรองของวันนั้น (แสดงในหน้ารายวัน ทุกคนเห็น): ใครยืมใบไหน + ใบที่แตะแล้วแต่ยังไม่มีคนแจ้ง
+function sparesOf_(date) {
+  const all = peopleRows_().rows;
+  return { loans: loansOf_(date, all).map(l => ({ spareKey: l.spareKey, spareName: l.spareName, teacherKey: l.teacherKey, teacherName: l.teacherName, note: l.note })),
+           pending: pendingSpare_(date, date, all) };
+}
+
 function cards_(p) {
   const rows = peopleRows_().rows;
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
@@ -1539,7 +1553,7 @@ function cards_(p) {
     const uid = normUid_(r[P.UID]), uid2 = normUid_(r[P.UID2]);
     return { key: personKey_(r), code: String(r[P.CODE] || ''), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''),
              spare: isSpare_(r[P.TYPE]), active: r[P.ACTIVE] !== false, card: uid ? uid.slice(-4) : '', card2: uid2 ? uid2.slice(-4) : '', nick: String(r[P.NICK] || ''),
-             pair: r[P.PAIR] === true && (!at || pairLeft > 0), exempt: r[P.EXEMPT] === true, on: hm_(r[P.ON]), leave: hm_(r[P.LEAVE]) };
+             pair: r[P.PAIR] === true && (!at || pairLeft > 0), exempt: isExempt_(r), grp: grp_(r), on: hm_(r[P.ON]), leave: hm_(r[P.LEAVE]) };
   });
   const slot = PropertiesService.getScriptProperties().getProperty('PAIR_SLOT') === '2' ? 2 : 1;
   return { ok: true, open: isOpen_(), today, pairLeft, pairSlot: slot, people, loans: loansOf_(today, rows), pending: pendingSpare_(addDays_(today, -13), today, rows) };
@@ -1594,6 +1608,14 @@ function setPersonTimes_(p) {
   return { ok: true };
 }
 
+function setGroup_(p) {
+  checkHr_(p);
+  const g = Number(p.value);
+  if ([1, 2, 3].indexOf(g) < 0) throw new Error('กลุ่มต้องเป็น 1, 2 หรือ 3');
+  const { sh, rows } = peopleRows_();
+  sh.getRange(rowOf_(p.key, rows) + 2, P.GRP + 1).setValue(g);
+  return { ok: true };
+}
 // ชื่อเล่น (บอท MONDAY ใช้หาตัวคน) · หลายชื่อคั่นด้วย ,
 function setNick_(p) {
   checkHr_(p);
@@ -1901,10 +1923,10 @@ function botCommand_(cmd, u) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 
   if (!head || ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง'].indexOf(head) >= 0) {
-    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้'];
+    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน'];
     if (BOT_SEE.indexOf(u.role) >= 0) L.push('?ใครยังไม่สแกนวันนี้', '?ใครมาสาย [วันที่]');
     if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
-    if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ยืมบัตร สำรอง1 ชื่อ [วันที่]', '?คืนบัตร สำรอง1');
+    if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
     L.push('', 'วันที่: วันนี้ / เมื่อวาน / 25/12 · ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส · บทบาทท่าน: ' + ROLE_TH[u.role]);
     return L.join('\n');
   }
@@ -1989,7 +2011,7 @@ function botCommand_(cmd, u) {
   }
 
   if (head === 'ยืมบัตร' || head === 'คืนบัตร') {
-    botNeed_(u, HR_ROLES);
+    if (head === 'คืนบัตร') botNeed_(u, HR_ROLES);
     const rows = peopleRows_().rows;
     const spares = rows.filter(r => isSpare_(r[P.TYPE]));
     const sw = rest[0] || '';
@@ -2002,10 +2024,14 @@ function botCommand_(cmd, u) {
     }
     let date = '';
     const nameW = rest.slice(1).filter(w => { if (!date && (botDate_(w) || /^(วันนี้|เมื่อวาน)$/.test(w))) { date = botDate_(w); return false; } return true; });
-    if (!nameW.length) throw new Error('รูปแบบ: ?ยืมบัตร สำรอง1 ชื่อ [วันที่]');
-    const t = botOne_(nameW.join(' '));
+    // ไม่ใส่ชื่อ = ยืมในชื่อตัวเอง (ทุกคน) · ใส่ชื่อคนอื่น = ฝ่ายบุคคล/แอดมินเท่านั้น
+    const t = nameW.length ? botOne_(nameW.join(' ')) : rows.find(r => personKey_(r) === u.key);
+    if (!t) throw new Error('ไม่พบชื่อของท่านในแท็บบุคคล');
+    if (personKey_(t) !== u.key) botNeed_(u, HR_ROLES);
     date = date || today;
-    setLoan_({ __internal: true, spareKey: personKey_(sp), teacherKey: personKey_(t), date, note: 'ผ่านบอท โดย ' + u.name });
+    const taken = loansOf_(date, rows).find(l => l.spareKey === personKey_(sp) && !l.returned);
+    if (taken) throw new Error(sp[P.NAME] + ' ' + (taken.teacherKey === personKey_(t) ? 'บันทึกเป็นของท่านไว้แล้ว' : 'ถูกยืมไปแล้วโดย ' + taken.teacherName) + ' (' + thDate_(date) + ')');
+    setLoan_({ __internal: true, spareKey: personKey_(sp), teacherKey: personKey_(t), date, note: 'แจ้งผ่านบอท' + (personKey_(t) === u.key ? '' : ' โดย ' + u.name) });
     return '🪪 ' + t[P.NAME] + ' ยืม' + sp[P.NAME] + ' · ' + thDate_(date) + '\nการแตะบัตรสำรองวันนั้นจะนับเป็นของ ' + t[P.NAME] + '\nสั่งโดย ' + u.name;
   }
 
