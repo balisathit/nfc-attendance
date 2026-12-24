@@ -55,8 +55,8 @@ const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุ�
                     'เวลาตอบกลับเฉลี่ย (ms)', 'อ่านบัตรพลาด (ช่วงล่าสุด)'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
-const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10 };
-const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน'];
+const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10, PHONE: 11 };
+const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เบอร์โทร 4 ตัวท้าย'];
 const SH_WT = 'เวลางาน';                  // เวลางานรายวัน (ทับเวลาปกติในแท็บตั้งค่า เฉพาะวันนั้น)
 const WT_HEADER = ['วันที่', 'ตรงเวลาถึง', 'เลิกงาน', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const FORGOT_LIMIT = 3;                   // ลืมบัตรเกินกี่ครั้งต่อเดือน → แจ้งในสรุปตอนเย็น
@@ -92,6 +92,9 @@ const DEFAULT_SETTINGS = [
   ['SUANDOK_SHEET_ID', '1G5WzCqBNI-D4l1aJl0-3jmPv3LMYqokQ80_hN66QPW8', 'หน้า "สอนสวนดอก": ID ของชีตห้องเรียนออนไลน์ (แท็บ วันเรียน / ตารางเรียน / สลับสอน)'],
   ['SUANDOK_IN', '09:00', 'สอนสวนดอก: แตะเข้าไม่เกินเวลานี้ = ตรงเวลา (ใช้ทุกคนทุกวัน)'],
   ['SUANDOK_OUT', '15:30', 'สอนสวนดอก: แตะออกก่อนเวลานี้ = กลับก่อนเวลา'],
+  ['LINE_CHANNEL_ID', '', 'ล็อกอิน LINE: Channel ID ของช่อง LINE Login (ไม่ใช่รหัสลับ)'],
+  ['LIFF_ID', '', 'ล็อกอิน LINE: LIFF ID ของแอปที่ชี้มาหน้าเว็บรายงาน · ว่าง = ยังไม่เปิดล็อกอิน LINE'],
+  ['ADMIN_LINE_IDS', '', 'LINE userId ของแอดมินคนแรก (คั่นด้วย ,) · ล็อกอินครั้งแรกได้บทบาทแอดมินทันที ไม่ต้องใส่เบอร์'],
   ['ADMIN_PASSWORD', '', 'รหัสผู้ดูแลระบบ ใช้ปุ่ม "ผู้ดูแลระบบ" บนหน้าเว็บ (สลับโหมดทดสอบ/ใช้งานจริง และตั้งรหัส) · ตั้งในชีตนี้เท่านั้น'],
 ];
 
@@ -110,7 +113,7 @@ function setup() {
   p.getRange(2, P.ACTIVE + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.PAIR + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.EXEMPT + 1, n, 1).insertCheckboxes();
-  p.getRange(1, P.ON + 1, n + 1, 2).setNumberFormat('@');
+  p.getRange(1, P.ON + 1, n + 1, 3).setNumberFormat('@');
 
   let l = ss.getSheetByName(SH_LOG) || ss.insertSheet(SH_LOG);
   if (l.getLastRow() === 0) l.appendRow(LOG_HEADER);
@@ -160,12 +163,12 @@ function bump_() { try { CacheService.getScriptCache().put('ver', Date.now() + '
 function cached_(p, fn) {
   const c = CacheService.getScriptCache();
   const k = 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
-  if (p.fresh !== '1') {
-    const hit = c.get(k);
-    if (hit) return ContentService.createTextOutput(hit).setMimeType(ContentService.MimeType.JSON);
+  let s = p.fresh !== '1' ? c.get(k) : null;
+  if (!s) { s = JSON.stringify(fn(p)); try { if (s.length < 95000) c.put(k, s, 60); } catch (e) {} }
+  if (p.action === 'day' || p.action === 'month') {
+    const v = viewer_(p);
+    if (!seesLeave_(v)) s = JSON.stringify(maskLeave_(JSON.parse(s), p));
   }
-  const s = JSON.stringify(fn(p));
-  try { if (s.length < 95000) c.put(k, s, 60); } catch (e) {}
   return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.JSON);
 }
 // ค่าเวลาในชีตอาจถูกแปลงเป็น Date — แปลงกลับเป็นข้อความ HH:mm
@@ -239,10 +242,109 @@ function ensureSheet_(name, header, textCols) {
   return sh;
 }
 function isOpen_() { return String(settings_().OPEN_MODE || '').trim().toUpperCase() === 'TRUE'; }
-function checkHr_(p) {
-  if (isOpen_()) return;
+
+/* ========================= ล็อกอิน LINE + บทบาท =========================
+ * เว็บ → LIFF → ID token → Apps Script ตรวจกับ LINE (ใช้แค่ Channel ID ไม่มีรหัสลับ) → ออก sess 30 วัน
+ * ครั้งแรก: เลือกชื่อตัวเอง + เบอร์โทร 4 ตัวท้าย (คอลัมน์ L แท็บบุคคล เก็บแบบเข้ารหัสทางเดียว) · ผิด 5 ครั้ง = ล็อก
+ * เฉพาะบุคลากรโรงเรียน (ประเภท ผู้บริหาร/ครู/บุคลากร) · นักศึกษาฝึกสอนและบัตรสำรองล็อกอินไม่ได้
+ * รหัส ADMIN_PASSWORD / HR_PASSWORD / TEACHER_PASSWORD ยังใช้ได้เป็นทางสำรองฉุกเฉิน */
+const SH_USER = 'ผู้ใช้';
+const USER_HEADER = ['LINE userId', 'ชื่อ LINE', 'รหัส', 'ชื่อในระบบ', 'บทบาท', 'สถานะ', 'ใส่เบอร์ผิด', 'ยืนยันเมื่อ', 'ใช้ล่าสุด', 'แก้โดย'];
+const ROLES = { 'แอดมิน': 'admin', 'ฝ่ายบุคคล': 'hr', 'ผู้บริหาร': 'exec', 'โทรโข่ง': 'mega', 'ครู': 'teacher' };
+const ROLE_TH = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
+const STAFF_TYPES = ['ผู้บริหาร', 'ครู', 'บุคลากร'];
+const SESSION_DAYS = 30, PIN_TRIES = 5;
+const HR_ROLES = ['admin', 'hr'], WT_ROLES = ['admin', 'hr', 'exec', 'mega'];
+function isStaff_(r) { return r && STAFF_TYPES.indexOf(String(r[P.TYPE]).trim()) >= 0 && r[P.ACTIVE] !== false; }
+function isLineOn_() { const s = settings_(); return !!(String(s.LINE_CHANNEL_ID || '').trim() && String(s.LIFF_ID || '').trim()); }
+function hex_(bytes) { return bytes.map(b => ('0' + (b & 255).toString(16)).slice(-2)).join(''); }
+function pinSalt_() {
+  const pr = PropertiesService.getScriptProperties();
+  let s = pr.getProperty('PIN_SALT');
+  if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); pr.setProperty('PIN_SALT', s); }
+  return s;
+}
+function pinHash_(key, pin) { return '#' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pinSalt_() + '|' + key + '|' + pin, Utilities.Charset.UTF_8)).slice(0, 32); }
+// แปลงเบอร์ 4 ตัวท้ายที่แอดมินพิมพ์ในคอลัมน์ L เป็นค่าเข้ารหัส (ตัวเลขจริงไม่ค้างในชีต)
+function hashPhones_() {
+  const { sh, rows } = peopleRows_();
+  rows.forEach((r, i) => {
+    const raw = String(r[P.PHONE] == null ? '' : r[P.PHONE]).trim();
+    if (!raw || raw[0] === '#') return;
+    const d = raw.replace(/\D/g, '');
+    const pin = d.length >= 4 ? d.slice(-4) : ('0000' + d).slice(-4);
+    sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? pinHash_(personKey_(r), pin) : '');
+  });
+}
+function hashPhones() { hashPhones_(); Logger.log('เข้ารหัสเบอร์แล้ว'); }
+function usersSheet_() { return ensureSheet_(SH_USER, USER_HEADER, 'A:C'); }
+function users_() {
+  const sh = usersSheet_();
+  const vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, USER_HEADER.length).getValues() : [];
+  return { sh, list: vals.map((r, i) => ({ row: i + 2, uid: String(r[0]).trim(), lineName: String(r[1]), key: String(r[2]).trim(), name: String(r[3]),
+    role: ROLES[String(r[4]).trim()] || 'teacher', status: String(r[5]).trim() || 'ใช้งาน', wrong: Number(r[6]) || 0,
+    at: r[7] instanceof Date ? Utilities.formatDate(r[7], TZ, 'yyyy-MM-dd HH:mm') : String(r[7] || ''),
+    last: r[8] instanceof Date ? Utilities.formatDate(r[8], TZ, 'yyyy-MM-dd HH:mm') : String(r[8] || ''), by: String(r[9] || '') })).filter(u => u.uid) };
+}
+// ตรวจ ID token กับ LINE → { sub, name }
+function lineVerify_(idToken) {
+  const id = String(settings_().LINE_CHANNEL_ID || '').trim();
+  if (!id) throw new Error('ยังไม่ได้ตั้ง LINE_CHANNEL_ID');
+  if (!idToken) throw new Error('ไม่มีข้อมูลล็อกอิน LINE');
+  const r = UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', { method: 'post', muteHttpExceptions: true, payload: { id_token: String(idToken), client_id: id } });
+  const j = JSON.parse(r.getContentText() || '{}');
+  if (r.getResponseCode() !== 200 || !j.sub) throw new Error('ล็อกอิน LINE หมดอายุ ลองใหม่อีกครั้ง');
+  return { sub: j.sub, name: String(j.name || '') };
+}
+function newSession_(uid) {
+  const tok = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  const pr = PropertiesService.getScriptProperties();
+  pr.setProperty('ss:' + tok, JSON.stringify({ u: uid, e: Date.now() + SESSION_DAYS * 864e5 }));
+  // ล้าง sess ที่หมดอายุ (ไม่ให้ properties เต็ม)
+  const all = pr.getProperties(), now = Date.now();
+  Object.keys(all).forEach(k => { if (k.indexOf('ss:') === 0) { try { if (JSON.parse(all[k]).e < now) pr.deleteProperty(k); } catch (e) { pr.deleteProperty(k); } } });
+  return tok;
+}
+function sessUser_(tok) {
+  if (!tok) return null;
+  const c = CacheService.getScriptCache(), ck = 'su:' + tok;
+  let hit = c.get(ck);
+  if (hit === 'x') return null;
+  if (hit) return JSON.parse(hit);
+  const raw = PropertiesService.getScriptProperties().getProperty('ss:' + tok);
+  let u = null;
+  if (raw) {
+    const s0 = JSON.parse(raw);
+    if (s0.e > Date.now()) u = users_().list.find(x => x.uid === s0.u && x.status === 'ใช้งาน') || null;
+  }
+  c.put(ck, u ? JSON.stringify(u) : 'x', 120);
+  return u;
+}
+// ผู้ใช้ของคำขอนี้: { role, key, name, via: line|pw, viewAs }
+let VIEWER_ = undefined;
+function viewer_(p) {
+  if (VIEWER_ !== undefined) return VIEWER_;
   const set = settings_();
-  if (!set.HR_PASSWORD || String(p.hpw || '') !== set.HR_PASSWORD) throw new Error('รหัสผ่านฝ่ายบุคคลไม่ถูกต้อง');
+  let v = null;
+  const u = sessUser_(String(p.sess || ''));
+  if (u) v = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
+  else if (set.ADMIN_PASSWORD && String(p.apw || '') === set.ADMIN_PASSWORD) v = { role: 'admin', key: '', name: 'แอดมิน (รหัส)', via: 'pw' };
+  else if (set.HR_PASSWORD && String(p.hpw || '') === set.HR_PASSWORD) v = { role: 'hr', key: '', name: 'ฝ่ายบุคคล (รหัส)', via: 'pw' };
+  else if (set.TEACHER_PASSWORD && String(p.pw || '') === set.TEACHER_PASSWORD) v = { role: 'teacher', key: '', name: '', via: 'pw' };
+  // แอดมิน "ดูในมุมมองของ…" (ดูอย่างเดียว)
+  if (v && v.role === 'admin' && ROLE_TH[p.as] && p.as !== 'admin') v = Object.assign({}, v, { role: p.as, viewAs: true });
+  VIEWER_ = v;
+  return v;
+}
+// สิทธิ์เขียน: โหมดทดสอบที่ยังไม่เปิด LINE = ใครก็แก้ได้ (เหมือนเดิม) · นอกนั้นต้องมีบทบาทตรง
+function checkHr_(p, roles) {
+  roles = roles || HR_ROLES;
+  if (p.__internal) return;
+  const v = viewer_(p);
+  if (v && v.viewAs) throw new Error('กำลังดูในมุมมองของคนอื่น แก้ไขไม่ได้');
+  if (isOpen_() && !isLineOn_()) return;
+  if (!v || roles.indexOf(v.role) < 0) throw new Error(v ? 'บทบาท "' + ROLE_TH[v.role] + '" ไม่มีสิทธิ์ทำรายการนี้' : (isLineOn_() ? 'กรุณาเข้าสู่ระบบด้วย LINE' : 'รหัสผ่านฝ่ายบุคคลไม่ถูกต้อง'));
+  if (v.via === 'line') p.by = v.name;            // ผู้บันทึก = คนที่ล็อกอินจริง
 }
 function isoDate_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : ''; }
 function nowText_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
@@ -310,6 +412,7 @@ function deleteRows_(sh, match) {
 /* ========================= Router ========================= */
 function doGet(e) {
   const p = (e && e.parameter) || {};
+  VIEWER_ = undefined;
   try {
     switch (p.action) {
       case 'ping': return text_('PONG\t' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'));
@@ -342,6 +445,15 @@ function doGet(e) {
       case 'setWorkTime': return write_(setWorkTime_, p);
       case 'clearWorkTime': return write_(clearWorkTime_, p);
       case 'info': return json_(info_());
+      // ล็อกอิน LINE
+      case 'config': return json_(config_());
+      case 'login': return json_(login_(p));
+      case 'verify': return json_(verify_(p));
+      case 'whoami': return json_(whoami_(p));
+      case 'logout': return json_(logout_(p));
+      case 'requestEdit': return write_(requestEdit_, p);
+      case 'requests': return json_(requests_(p));
+      case 'decideRequest': return write_(decideRequest_, p);
       case 'admin': { const r = admin_(p); bump_(); return json_(r); }
       default: return json_({ ok: false, error: 'unknown action' });
     }
@@ -351,6 +463,134 @@ function doGet(e) {
 }
 
 function write_(fn, p) { const r = fn(p); bump_(); return json_(r); }
+
+/* ========================= ล็อกอิน: actions ========================= */
+function me_(u) { return { uid: u.uid, key: u.key, name: u.name, role: u.role, roleTh: ROLE_TH[u.role], lineName: u.lineName }; }
+function config_() {
+  const s = settings_();
+  return { ok: true, line: isLineOn_(), liffId: String(s.LIFF_ID || '').trim(), open: isOpen_() };
+}
+function login_(p) {
+  const L = lineVerify_(p.idToken);
+  const { sh, list } = users_();
+  const u = list.find(x => x.uid === L.sub);
+  if (u && u.status === 'ใช้งาน') {
+    sh.getRange(u.row, 2).setValue(L.name); sh.getRange(u.row, 9).setValue(nowText_());
+    return { ok: true, sess: newSession_(u.uid), me: me_(u) };
+  }
+  if (u && u.status === 'ระงับ') throw new Error('บัญชีนี้ถูกระงับ ติดต่อแอดมิน');
+  if (u && u.status === 'ล็อก') throw new Error('ใส่เบอร์ผิดเกิน ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก');
+  const taken = {};
+  list.filter(x => x.status === 'ใช้งาน').forEach(x => taken[x.key] = 1);
+  const admins = String(settings_().ADMIN_LINE_IDS || '').split(/[,\s]+/).filter(x => x);
+  return { ok: true, need: 'verify', lineName: L.name, firstAdmin: admins.indexOf(L.sub) >= 0,
+           people: peopleRows_().rows.filter(r => isStaff_(r) && !taken[personKey_(r)]).map(r => ({ key: personKey_(r), name: String(r[P.NAME]) })) };
+}
+function verify_(p) {
+  const L = lineVerify_(p.idToken);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    hashPhones_();
+    const { sh, list } = users_();
+    let u = list.find(x => x.uid === L.sub);
+    if (u && u.status === 'ใช้งาน') return { ok: true, sess: newSession_(u.uid), me: me_(u) };
+    if (u && u.status !== 'รอยืนยัน') throw new Error(u.status === 'ระงับ' ? 'บัญชีนี้ถูกระงับ ติดต่อแอดมิน' : 'ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก');
+    const rows = peopleRows_().rows;
+    const r = rows.find(x => personKey_(x) === String(p.key || '').trim());
+    if (!r || !isStaff_(r)) throw new Error('เลือกชื่อของตัวเองจากรายการ (เฉพาะบุคลากรโรงเรียน)');
+    const key = personKey_(r);
+    if (list.some(x => x.key === key && x.status === 'ใช้งาน' && x.uid !== L.sub)) throw new Error('ชื่อนี้ผูกกับ LINE อื่นแล้ว ติดต่อแอดมิน');
+    const admins = String(settings_().ADMIN_LINE_IDS || '').split(/[,\s]+/).filter(x => x);
+    const isAdmin = admins.indexOf(L.sub) >= 0;
+    if (!isAdmin) {
+      const h = String(r[P.PHONE] || '').trim();
+      if (!h) throw new Error('ยังไม่ได้ลงเบอร์โทรของท่านในระบบ ติดต่อฝ่ายบุคคล/แอดมิน');
+      const pin = String(p.pin || '').replace(/\D/g, '');
+      if (pin.length !== 4 || pinHash_(key, pin) !== h) {
+        const wrong = (u ? u.wrong : 0) + 1;
+        const st = wrong >= PIN_TRIES ? 'ล็อก' : 'รอยืนยัน';
+        if (u) sh.getRange(u.row, 2, 1, 6).setValues([[L.name, key, r[P.NAME], 'ครู', st, wrong]]);
+        else sh.appendRow([L.sub, L.name, key, r[P.NAME], 'ครู', st, wrong, '', nowText_(), '']);
+        throw new Error(st === 'ล็อก' ? 'ใส่ผิดครบ ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก' : 'เบอร์โทร 4 ตัวท้ายไม่ตรง (เหลืออีก ' + (PIN_TRIES - wrong) + ' ครั้ง)');
+      }
+    }
+    // บทบาทเริ่มต้น: แอดมินคนแรก / ประเภท "ผู้บริหาร" / นอกนั้นครู — แอดมินปรับภายหลัง
+    const role = isAdmin ? 'แอดมิน' : String(r[P.TYPE]).trim() === 'ผู้บริหาร' ? 'ผู้บริหาร' : 'ครู';
+    const vals = [L.sub, L.name, key, r[P.NAME], role, 'ใช้งาน', 0, nowText_(), nowText_(), isAdmin ? 'ADMIN_LINE_IDS' : 'ยืนยันด้วยเบอร์โทร'];
+    if (u) sh.getRange(u.row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
+    sh.getRange('A:C').setNumberFormat('@');
+  } finally { lock.releaseLock(); }
+  const nu = users_().list.find(x => x.uid === L.sub);
+  return { ok: true, sess: newSession_(nu.uid), me: me_(nu) };
+}
+function whoami_(p) {
+  const u = sessUser_(String(p.sess || ''));
+  const v = viewer_(p);
+  return { ok: true, me: u ? me_(u) : null, role: v ? v.role : '', viewAs: !!(v && v.viewAs), line: isLineOn_(), open: isOpen_() };
+}
+function logout_(p) {
+  const t = String(p.sess || '');
+  if (t) { PropertiesService.getScriptProperties().deleteProperty('ss:' + t); CacheService.getScriptCache().remove('su:' + t); }
+  return { ok: true };
+}
+
+/* ========================= คำขอแก้เวลา (ครูขอ → ฝ่ายบุคคลอนุมัติ) ========================= */
+const SH_REQ = 'คำขอแก้เวลา';
+const REQ_HEADER = ['เลขที่', 'ส่งเมื่อ', 'รหัส', 'ชื่อ', 'วันที่', 'เวลาเข้า', 'เวลาออก', 'เหตุผล', 'สถานะ', 'พิจารณาโดย', 'พิจารณาเมื่อ', 'หมายเหตุผู้พิจารณา'];
+function readReq_() {
+  const sh = ensureSheet_(SH_REQ, REQ_HEADER, 'A:G');
+  const vals = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, REQ_HEADER.length).getValues() : [];
+  return { sh, list: vals.map((r, i) => ({ row: i + 2, id: String(r[0]), at: String(r[1]), key: String(r[2]), name: String(r[3]), date: dstr_(r[4]),
+    tin: hm_(r[5]) || (String(r[5]) === '-' ? '-' : ''), tout: hm_(r[6]) || (String(r[6]) === '-' ? '-' : ''), reason: String(r[7]), status: String(r[8]),
+    by: String(r[9]), byAt: String(r[10]), note: String(r[11]) })).filter(x => x.id) };
+}
+function requestEdit_(p) {
+  const v = viewer_(p);
+  if (!v || v.via !== 'line' || !v.key || v.viewAs) throw new Error('กรุณาเข้าสู่ระบบด้วย LINE ก่อนส่งคำขอ');
+  const date = isoDate_(p.date), today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (!date || date > today) throw new Error('วันที่ไม่ถูกต้อง');
+  const val = x => String(x || '').trim() === '-' ? '-' : hm_(x);
+  const tin = val(p.tin), tout = val(p.tout);
+  if (!tin && !tout) throw new Error('ใส่เวลาเข้าหรือเวลาออกอย่างน้อย 1 ช่อง');
+  if (tin && tout && tin !== '-' && tout !== '-' && tout <= tin) throw new Error('เวลาออกต้องหลังเวลาเข้า');
+  const reason = String(p.reason || '').trim();
+  if (reason.length < 3) throw new Error('กรุณาใส่เหตุผล');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const { sh, list } = readReq_();
+    if (list.some(x => x.key === v.key && x.date === date && x.status === 'รอพิจารณา')) throw new Error('มีคำขอของวันนี้รอพิจารณาอยู่แล้ว');
+    const id = 'R' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss');
+    sh.appendRow([id, nowText_(), v.key, v.name, date, tin, tout, reason.slice(0, 200), 'รอพิจารณา', '', '', '']);
+  } finally { lock.releaseLock(); }
+  return { ok: true };
+}
+function requests_(p) {
+  const v = viewer_(p);
+  if (!v) throw new Error(isLineOn_() ? 'กรุณาเข้าสู่ระบบด้วย LINE' : 'ไม่มีสิทธิ์');
+  const all = HR_ROLES.indexOf(v.role) >= 0;
+  const since = addDays_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), -45);
+  const list = readReq_().list.filter(x => (all || x.key === v.key) && (x.status === 'รอพิจารณา' || x.date >= since))
+    .map(x => { delete x.row; return x; }).reverse();
+  return { ok: true, all, list };
+}
+function decideRequest_(p) {
+  checkHr_(p);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let x;
+  try {
+    const r = readReq_();
+    x = r.list.find(q => q.id === String(p.id || ''));
+    if (!x) throw new Error('ไม่พบคำขอ');
+    if (x.status !== 'รอพิจารณา') throw new Error('คำขอนี้พิจารณาไปแล้ว');
+    const ok = p.ok === '1';
+    r.sh.getRange(x.row, 9, 1, 4).setValues([[ok ? 'อนุมัติ' : 'ไม่อนุมัติ', String(p.by || ''), nowText_(), String(p.note || '').slice(0, 200)]]);
+  } finally { lock.releaseLock(); }
+  if (p.ok === '1') setAdjust_({ __internal: true, date: x.date, key: x.key, tin: x.tin, tout: x.tout, note: 'คำขอ ' + x.id + ': ' + x.reason, by: String(p.by || '') });
+  return { ok: true };
+}
 
 /* ========================= ESP32: รายชื่อ ========================= */
 // ส่งเวลาเข้า-ออกของวันนี้ไปด้วย เครื่องจะได้ตัดสิน "เข้างาน/ออกงาน" บนจอได้ถูก แม้เพิ่งเปิดเครื่อง หรือฝ่ายบุคคลเพิ่งแก้เวลา
@@ -615,7 +855,15 @@ function pairWaiting_(rows, sh) {
 /* ========================= สรุปประจำวัน (ตอนเย็น) ========================= */
 // กด Run ฟังก์ชันนี้ 1 ครั้ง → ระบบจะเรียก dailySummary ทุกวันราว 17:00 เอง
 // กด Run 1 ครั้งหลังอัปเดต 2.4 เพื่ออนุญาตให้อ่านชีตห้องเรียนออนไลน์ (หน้า สอนสวนดอก)
+// ปิด sess ของผู้ใช้คนนี้ (เปลี่ยนบทบาท/ระงับ → มีผลทันที)
+function dropSessions_(uid) {
+  const pr = PropertiesService.getScriptProperties(), all = pr.getProperties(), c = CacheService.getScriptCache();
+  Object.keys(all).forEach(k => { if (k.indexOf('ss:') === 0) { try { if (JSON.parse(all[k]).u === uid) { pr.deleteProperty(k); c.remove('su:' + k.slice(3)); } } catch (e) {} } });
+}
+// กด Run 1 ครั้งหลังอัปเดต: อนุญาตอ่านชีตห้องเรียนออนไลน์ + เรียก LINE (ตรวจล็อกอิน)
 function authorize() {
+  try { UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', { muteHttpExceptions: true }); } catch (e) {}
+  hashPhones_();
   SpreadsheetApp.openById(String(settings_().SUANDOK_SHEET_ID || '1G5WzCqBNI-D4l1aJl0-3jmPv3LMYqokQ80_hN66QPW8').trim()).getName();
   Logger.log('อนุญาตแล้ว');
 }
@@ -850,8 +1098,24 @@ function attendance_(from, to, rows, opts) {
 
 function checkType_(p) {
   const type = p.type === 'student' ? 'student' : 'teacher';
-  if (type === 'teacher' && !isOpen_() && String(p.pw || '') !== settings_().TEACHER_PASSWORD) throw new Error('รหัสผ่านไม่ถูกต้อง');
+  if (type === 'teacher' && !isOpen_() && !viewer_(p)) throw new Error(isLineOn_() ? 'กรุณาเข้าสู่ระบบด้วย LINE' : 'รหัสผ่านไม่ถูกต้อง');
   return type;
+}
+// ปิดรายละเอียดการลาของคนอื่น: ครู (และคนที่ไม่ได้ล็อกอิน) เห็นแค่ "ลา" · ไปราชการไม่ใช่การลา แสดงตามจริง
+function seesLeave_(v) { return !!v && ['admin', 'hr', 'exec'].indexOf(v.role) >= 0; }
+function maskLeave_(o, p) {
+  const v = viewer_(p);
+  if (seesLeave_(v)) return o;
+  const me = v ? v.key : '';
+  if (p.action === 'day') (o.people || []).forEach(x => {
+    if (x.leave && x.key !== me && x.leave.type !== 'ไปราชการ') x.leave = { type: 'ลา', part: x.leave.part, note: '', by: '' };
+  });
+  if (p.action === 'month') (o.people || []).forEach(x => {
+    if (x.key === me) return;
+    x.otherLeave = (x.sick || 0) + (x.personal || 0) + (x.maternity || 0) + (x.otherLeave || 0);
+    x.sick = x.personal = x.maternity = null; x.masked = true;
+  });
+  return o;
 }
 function reportRows_(wantTeacher) {
   return peopleRows_().rows.filter(r => r[P.NAME] && r[P.ACTIVE] !== false && !isSpare_(r[P.TYPE]) && isTeacher_(r[P.TYPE]) === wantTeacher);
@@ -931,7 +1195,7 @@ function month_(p) {
       if (l && lv[l.type] !== undefined) lv[l.type] += part;
       if (!(rec[d] && rec[d].in)) absent += Math.max(0, 1 - part);
     });
-    return { name: r[P.NAME], group: r[P.GROUP], exempt: r[P.EXEMPT] === true, present, late, afterNoon, early, offDay,
+    return { key, name: r[P.NAME], group: r[P.GROUP], exempt: r[P.EXEMPT] === true, present, late, afterNoon, early, offDay,
              sick: lv['ลาป่วย'], personal: lv['ลากิจ'], maternity: lv['ลาคลอด'], otherLeave: lv['ลาอื่นๆ'], duty: lv['ไปราชการ'], absent };
   });
   return { ok: true, type, month, open: isOpen_(), workdays: workdays.length, holidays: Object.keys(holidays).length,
@@ -1309,7 +1573,7 @@ function setPersonTimes_(p) {
 
 // เวลางานรายวัน (ใช้กับทุกคนในวันนั้น · ตั้งย้อนหลังได้ ผลตรงเวลา/กลับก่อนจะคำนวณใหม่)
 function setWorkTime_(p) {
-  checkHr_(p);
+  checkHr_(p, WT_ROLES);
   const date = isoDate_(p.date);
   const on = hm_(p.on), leave = hm_(p.leave);
   if (!date) throw new Error('ไม่มีวันที่');
@@ -1324,7 +1588,7 @@ function setWorkTime_(p) {
   return { ok: true };
 }
 function clearWorkTime_(p) {
-  checkHr_(p);
+  checkHr_(p, WT_ROLES);
   const date = isoDate_(p.date);
   if (!date) throw new Error('ไม่มีวันที่');
   deleteRows_(ensureSheet_(SH_WT, WT_HEADER, 'A:C'), r => dstr_(r[0]) === date);
@@ -1395,6 +1659,7 @@ function addSpare_(p) {
 
 /* ========================= ผู้ดูแลระบบ ========================= */
 function setSetting_(key, value) {
+  SET_ = null;
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_SET);
   const keys = sh.getRange(1, 1, sh.getLastRow(), 1).getValues().map(r => String(r[0]).trim());
   const i = keys.indexOf(key);
@@ -1404,6 +1669,8 @@ function setSetting_(key, value) {
 // ตรวจสิทธิ์แอดมินจุดเดียว — ตอนนี้ใช้ ADMIN_PASSWORD · รอบ 4 จะเพิ่มล็อกอิน LINE (รหัสนี้ยังเป็นทางสำรองฉุกเฉิน)
 function checkAdmin_(p) {
   const set = settings_();
+  const u = sessUser_(String(p.sess || ''));
+  if (u && u.role === 'admin') return set;
   if (!set.ADMIN_PASSWORD) throw new Error('ยังไม่ได้ตั้ง ADMIN_PASSWORD ในชีต "ตั้งค่า"');
   if (String(p.apw || '') !== set.ADMIN_PASSWORD) throw new Error('รหัสผู้ดูแลระบบไม่ถูกต้อง');
   return set;
@@ -1426,7 +1693,10 @@ function admin_(p) {
   try {
     if (op === 'mode') {
       const live = p.value === 'live';
-      if (live && (!set.TEACHER_PASSWORD || !set.HR_PASSWORD)) throw new Error('ตั้งรหัสดูรายงานและรหัสฝ่ายบุคคลให้ครบก่อนเปิดใช้งานจริง');
+      if (live && isLineOn_()) {
+        const us = users_().list.filter(u => u.status === 'ใช้งาน');
+        if (!us.some(u => u.role === 'admin') || !us.some(u => u.role === 'hr')) throw new Error('ต้องมีแอดมินและฝ่ายบุคคลที่ล็อกอิน LINE แล้วอย่างน้อยอย่างละ 1 คน ก่อนเปิดใช้งานจริง');
+      } else if (live && (!set.TEACHER_PASSWORD || !set.HR_PASSWORD)) throw new Error('ตั้งรหัสดูรายงานและรหัสฝ่ายบุคคลให้ครบก่อนเปิดใช้งานจริง');
       setSetting_('OPEN_MODE', live ? 'FALSE' : 'TRUE');
       if (live) setSetting_('TEST_TIME', '');                 // เปิดใช้จริง → ปิดนาฬิกาทดสอบ
     } else if (op === 'testtime') {
@@ -1436,6 +1706,24 @@ function admin_(p) {
       setSetting_('TEST_TIME', v ? testTime_({ TEST_TIME: v }) : '');
     } else if (op === 'cleartest') {
       deleteRows_(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG), r => String(r[9]).indexOf('(ทดสอบ)') >= 0);
+    } else if (op === 'setuser') {
+      const { sh, list } = users_();
+      const u = list.find(x => x.uid === String(p.uid || ''));
+      if (!u) throw new Error('ไม่พบผู้ใช้');
+      if (p.del === '1') sh.deleteRow(u.row);
+      else {
+        if (p.role) { if (!ROLE_TH[p.role]) throw new Error('บทบาทไม่ถูกต้อง'); sh.getRange(u.row, 5).setValue(ROLE_TH[p.role]); }
+        if (p.status) { if (['ใช้งาน', 'ระงับ'].indexOf(p.status) < 0) throw new Error('สถานะไม่ถูกต้อง'); sh.getRange(u.row, 6).setValue(p.status); sh.getRange(u.row, 7).setValue(0); }
+        const me = viewer_(p);
+        sh.getRange(u.row, 10).setValue((me ? me.name : 'แอดมิน') + ' ' + nowText_());
+      }
+      dropSessions_(u.uid);
+    } else if (op === 'setphone') {
+      const { sh, rows } = peopleRows_();
+      const i = rowOf_(p.key, rows);
+      const d = String(p.value || '').replace(/\D/g, '');
+      if (d && d.length < 4) throw new Error('ใส่เบอร์โทรอย่างน้อย 4 ตัวท้าย');
+      sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? pinHash_(personKey_(rows[i]), d.slice(-4)) : '');
     } else if (op === 'setpw') {
       const v = String(p.value || '').trim();
       if (v.length < 4) throw new Error('รหัสต้องยาวอย่างน้อย 4 ตัวอักษร');
@@ -1446,5 +1734,7 @@ function admin_(p) {
   } finally { lock.releaseLock(); }
   const s2 = settings_();
   return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD,
-           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now() };
+           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(),
+           line: isLineOn_(), users: isLineOn_() ? users_().list.map(u => ({ uid: u.uid, lineName: u.lineName, key: u.key, name: u.name, role: u.role, status: u.status, wrong: u.wrong, at: u.at, last: u.last })) : [],
+           phones: peopleRows_().rows.filter(isStaff_).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), set: !!String(r[P.PHONE] || '').trim() })) };
 }

@@ -40,6 +40,9 @@ header{background:linear-gradient(135deg,var(--p2),#C04A78);color:#fff;padding:1
 .hd img{width:58px;height:58px;border-radius:50%;background:#fff;border:3px solid var(--gold);flex:none}
 .hd h1{font-size:22px}.hd p{margin:0;font-size:13.5px;font-weight:600}
 .pillrow{max-width:1100px;margin:10px auto 0}
+.pill.me{background:#fff;cursor:pointer;font:inherit;font-size:13px;font-weight:600}.pill.ln{background:#06C755;color:#fff;cursor:pointer;font:inherit;font-size:13px;font-weight:700}
+.asbar{background:var(--ink);color:#fff;border-radius:12px;padding:8px 12px;margin:0 0 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-size:14px}
+.asbar button{background:#fff;border:0;border-radius:99px;padding:3px 12px;font:inherit;font-weight:700;cursor:pointer}
 .pill{display:inline-block;font-size:13px;font-weight:600;border:2px solid var(--ink);border-radius:99px;padding:1px 12px;color:var(--ink);background:var(--gold);box-shadow:0 2px 0 var(--ink)}
 .pill.live{background:var(--greent)}
 /* เมนู */
@@ -171,7 +174,7 @@ footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(-
 <body>
 <header>
   <div class="hd"><img src="logo.png" alt="ตราโรงเรียน"><div><h1 class="wt">ระบบลงเวลาด้วยบัตร</h1><p class="wt">โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่</p></div></div>
-  <div class="pillrow"><span class="pill" id="modePill">กำลังตรวจสอบ…</span></div>
+  <div class="pillrow"><span class="pill" id="modePill">กำลังตรวจสอบ…</span> <span id="mePill"></span></div>
 </header>
 <nav class="tabs" id="tabs"></nav>
 <main id="app"></main>
@@ -193,7 +196,7 @@ const ALL_PAGES = [
   ['cards', 'บัตร', '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>', 1],
 ];
 // มุมมอง: ครู (ดูอย่างเดียว · ค่าเริ่มต้น) / ฝ่ายบุคคล (แก้ไขได้) · จำไว้ในเครื่องนี้
-function isHr() { try { return localStorage.getItem('nfc_view') === 'hr'; } catch (e) { return !!S._hr; } }
+function isHr() { let v; try { v = localStorage.getItem('nfc_view') === 'hr'; } catch (e) { v = !!S._hr; } return v && canHr(); }
 function setHr(v) { try { v ? localStorage.setItem('nfc_view', 'hr') : localStorage.removeItem('nfc_view'); } catch (e) { S._hr = v; } }
 const pages = () => ALL_PAGES.filter(p => !p[3] || isHr());
 const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา']];
@@ -216,7 +219,115 @@ const pw = () => store('nfc_pw'), hpw = () => store('nfc_hpw');
 function who() { try { return localStorage.getItem('nfc_by') || ''; } catch (e) { return ''; } }
 function setWho(v) { try { localStorage.setItem('nfc_by', v); } catch (e) {} }
 
+/* ---------- ล็อกอิน LINE ----------
+ * config → (มี LIFF) โหลด SDK → liff.login → ID token → Apps Script ตรวจ → sess 30 วัน เก็บในเครื่อง
+ * ครั้งแรกเลือกชื่อ + เบอร์โทร 4 ตัวท้าย · รหัส ADMIN/HR ยังใช้ได้เป็นทางสำรอง */
+const AUTH = { cfg: null, me: null, liff: false };
+function sess() { try { return localStorage.getItem('nfc_sess') || ''; } catch (e) { return S._sess || ''; } }
+function setSess(t) { try { t ? localStorage.setItem('nfc_sess', t) : localStorage.removeItem('nfc_sess'); } catch (e) { S._sess = t; } }
+const viewAs = () => store('nfc_as');
+const lineOn = () => !!(AUTH.cfg && AUTH.cfg.line);
+function role() { return viewAs() || (AUTH.me && AUTH.me.role) || (hpw() ? 'hr' : ''); }
+function canHr() { return !lineOn() || ['hr', 'admin'].includes(role()) || (!!hpw() && !viewAs()); }
+function canWT() { return isHr() || (['exec', 'mega'].includes(role()) && !viewAs()); }
+const ROLE_NAME = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
+async function liffReady() {
+  if (!window.liff) await new Promise((ok, no) => {
+    const sc = document.createElement('script'); sc.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
+    sc.onload = ok; sc.onerror = () => no(new Error('โหลด LINE ไม่สำเร็จ ตรวจอินเทอร์เน็ต')); document.head.appendChild(sc);
+  });
+  if (!AUTH.liff) {
+    await liff.init({ liffId: AUTH.cfg.liffId });
+    AUTH.liff = true;
+    if (/[?&](code|state|liffClientId|liff\.state)=/.test(location.search)) history.replaceState(null, '', location.pathname);
+  }
+}
+const backUrl = () => location.origin + location.pathname;
+async function lineLogin(interactive) {
+  try {
+    await liffReady();
+    if (!liff.isLoggedIn()) { if (interactive) liff.login({ redirectUri: backUrl() }); return; }
+    const tok = liff.getIDToken();
+    if (!tok) { if (interactive) { liff.logout(); liff.login({ redirectUri: backUrl() }); } return; }
+    let r;
+    try { r = await api({ action: 'login', idToken: tok }); }
+    catch (e) {
+      if (/หมดอายุ/.test(e.message)) { liff.logout(); if (interactive) liff.login({ redirectUri: backUrl() }); return; }
+      throw e;
+    }
+    if (r.sess) return loginDone(r);
+    verifyModal(r, tok);
+  } catch (e) { if (interactive) toast(e.message); }
+}
+function loginDone(r) {
+  setSess(r.sess); AUTH.me = r.me;
+  try { localStorage.setItem('nfc_line', '1'); } catch (e) {}
+  MEM.clear(); headMe(); nav(); load({ fresh: true });
+}
+async function logout() {
+  try { await api({ action: 'logout' }); } catch (e) {}
+  setSess(''); AUTH.me = null; store('nfc_as', ''); store('nfc_hpw', ''); store('nfc_pw', '');
+  try { localStorage.removeItem('nfc_line'); localStorage.removeItem('nfc_view'); } catch (e) {}
+  try { if (AUTH.liff && liff.isLoggedIn()) liff.logout(); } catch (e) {}
+  MEM.clear(); headMe(); nav(); load({ fresh: true });
+}
+async function authBoot() {
+  try { AUTH.cfg = await api({ action: 'config' }); } catch (e) { AUTH.cfg = { line: false }; }
+  if (!lineOn()) return;
+  if (sess()) {
+    try { const w = await api({ action: 'whoami' }); AUTH.me = w.me; } catch (e) {}
+    if (!AUTH.me) setSess('');
+  }
+  let was = false; try { was = localStorage.getItem('nfc_line') === '1'; } catch (e) {}
+  const back = /[?&](code|liff\.state)=/.test(location.search);
+  if (!AUTH.me && (back || was)) await lineLogin(back);   // กลับจากหน้า LINE / sess หมดอายุ → ต่อให้เอง
+}
+function headMe() {
+  const el = document.getElementById('mePill');
+  if (!lineOn()) { el.innerHTML = ''; return; }
+  el.innerHTML = AUTH.me ? `<button class="pill me" id="meBtn">👤 ${esc(AUTH.me.name)} · ${esc(ROLE_NAME[AUTH.me.role] || '')}</button>`
+    : `<button class="pill ln" id="lnBtn">เข้าสู่ระบบด้วย LINE</button>`;
+  if (AUTH.me) document.getElementById('meBtn').onclick = meModal; else document.getElementById('lnBtn').onclick = () => lineLogin(true);
+}
+function modal(html) {
+  const m = document.createElement('div'); m.className = 'modal';
+  m.innerHTML = `<div class="sheet">${html}<hr><button class="btn sm" data-x>ปิด</button></div>`;
+  document.body.appendChild(m);
+  m.onclick = e => { if (e.target === m || e.target.hasAttribute('data-x')) m.remove(); };
+  return m;
+}
+function meModal() {
+  const me = AUTH.me, isAd = me.role === 'admin';
+  const m = modal(`<div class="eyebrow">เข้าสู่ระบบด้วย LINE${me.lineName ? ' · ' + esc(me.lineName) : ''}</div><h2>${esc(me.name)}</h2>
+    <p class="muted">บทบาท: <b>${esc(ROLE_NAME[me.role])}</b> · อยู่ในระบบ 30 วัน แล้วต่อให้เอง</p>
+    ${isAd ? `<div class="eyebrow" style="margin-top:12px">ดูในมุมมองของ… (ดูอย่างเดียว)</div><div class="row" style="flex-wrap:wrap;gap:6px">
+      ${['teacher', 'mega', 'exec', 'hr'].map(r => `<button class="btn sm ${viewAs() === r ? 'pri' : ''}" data-as="${r}">${ROLE_NAME[r]}</button>`).join('')}
+      ${viewAs() ? '<button class="btn sm" data-as="">ออกจากมุมมอง</button>' : ''}</div>` : ''}
+    <div class="row" style="margin-top:12px"><button class="btn" id="loBtn">ออกจากระบบ</button></div>`);
+  m.querySelector('#loBtn').onclick = () => { m.remove(); logout(); };
+  m.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { store('nfc_as', b.dataset.as); m.remove(); MEM.clear(); S.edit = null; nav(); load({ fresh: true }); });
+}
+function verifyModal(r, tok) {
+  const m = modal(`<div class="eyebrow">ล็อกอินครั้งแรก · LINE: ${esc(r.lineName)}</div><h2>ยืนยันตัวตน</h2>
+    <p class="muted small">เลือกชื่อของท่าน${r.firstAdmin ? '' : ' แล้วใส่เบอร์โทร 4 ตัวท้ายที่ให้ไว้กับโรงเรียน'} · ทำครั้งเดียว ครั้งต่อไปเข้าได้เลย · เฉพาะบุคลากรโรงเรียน</p>
+    <form id="vF"><select id="vK" required style="width:100%;margin:6px 0"><option value="">— เลือกชื่อ —</option>${r.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
+    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เบอร์</p>' : '<input id="vP" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เบอร์โทร 4 ตัวท้าย" required style="width:100%;margin:6px 0;font-size:20px;letter-spacing:6px;text-align:center">'}
+    <div id="vE"></div><button class="btn pri" id="vB">ยืนยัน</button></form>`);
+  m.querySelector('#vF').onsubmit = async e => {
+    e.preventDefault();
+    const b = m.querySelector('#vB'); b.disabled = true;
+    try {
+      const x = await api({ action: 'verify', idToken: tok, key: m.querySelector('#vK').value, pin: m.querySelector('#vP') ? m.querySelector('#vP').value : '' });
+      m.remove(); loginDone(x);
+    } catch (er) { m.querySelector('#vE').innerHTML = `<div class="msg err">${esc(er.message)}</div>`; b.disabled = false; }
+  };
+}
+
 async function api(params) {
+  const base = {};
+  if (sess()) base.sess = sess();
+  if (viewAs()) base.as = viewAs();
+  params = Object.assign(base, params);
   const r = await fetch(`${SCRIPT_URL}?${new URLSearchParams(params)}`);
   const j = await r.json();
   if (!j.ok) throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
@@ -238,7 +349,7 @@ function nav() {
   document.getElementById('bnav').innerHTML = pages().map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
 }
-const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <button id="viewBtn">${isHr() ? '👁 กลับเป็นมุมมองครู' : '✎ โหมดฝ่ายบุคคล'}</button> · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button></footer>`;
+const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👁 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''} · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button></footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
 function periodRange(k) {
@@ -296,6 +407,7 @@ async function load(opt) {
   } catch (e) {
     if (my !== REQ) return;
     if (/รหัสผ่านไม่ถูกต้อง/.test(e.message)) { store('nfc_pw', ''); MEM.clear(); return login(e.message); }
+    if (/เข้าสู่ระบบด้วย LINE/.test(e.message)) { MEM.clear(); return lineGate(); }
     app.innerHTML = `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="load({fresh:true})">ลองใหม่</button>` + footer();
     bindFooter();
   }
@@ -307,6 +419,16 @@ function schedule() {
   if (S.page === 'cards' && S.data && S.data.pairLeft > 0) S.timer = setTimeout(() => load({ quiet: true, fresh: true }), 4000);
 }
 
+function lineGate() {
+  app.innerHTML = `<div class="card" style="max-width:420px;margin:30px auto;text-align:center">
+    <div class="eyebrow">ใช้งานจริง · เฉพาะบุคลากรโรงเรียน</div><h2>เข้าสู่ระบบก่อนดูรายงาน</h2>
+    <p class="muted small">บนมือถือเปิด LINE ให้ทันที · บนคอมสแกน QR code ด้วย LINE ในมือถือ</p>
+    <button class="btn pri" id="gLn" style="background:#06C755;border-color:#06C755">เข้าสู่ระบบด้วย LINE</button>
+    <p class="small" style="margin-top:14px"><button class="linkbtn" id="gPw">ใช้รหัสดูรายงาน (สำรอง)</button></p></div>` + footer();
+  document.getElementById('gLn').onclick = () => lineLogin(true);
+  document.getElementById('gPw').onclick = () => login();
+  bindFooter();
+}
 function login(err) {
   app.innerHTML = `<div class="card" style="max-width:420px;margin:30px auto">
     <div class="eyebrow">ใช้งานจริง</div><h2>ใส่รหัสดูรายงาน</h2>
@@ -327,7 +449,9 @@ function render() {
   else if (S.page === 'cards') h = renderCards(d);
   else if (S.page === 'suandok') h = renderSuandok(d);
   else h = renderHol(d);
+  if (viewAs()) h = `<div class="asbar"><span>👁 กำลังดูในมุมมองของ <b>${esc(ROLE_NAME[viewAs()])}</b> · ดูอย่างเดียว</span><button id="asOff">ออก</button></div>` + h;
   app.innerHTML = h + footer();
+  if (document.getElementById('asOff')) document.getElementById('asOff').onclick = () => { store('nfc_as', ''); MEM.clear(); nav(); load({ fresh: true }); };
   bindPage();
   bindFooter();
 }
@@ -429,13 +553,14 @@ function renderDay(d) {
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
       <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}</small></div>
-      ${cells}${hr ? `<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>` : '<span></span>'}
+      ${cells}${hr ? `<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>`
+        : AUTH.me && !viewAs() && p.key === AUTH.me.key && !future ? `<button class="more" data-req="${esc(p.key)}" title="ขอแก้เวลา" aria-label="ขอแก้เวลาของฉัน">✎</button>` : '<span></span>'}
       ${ed ? editor(p) : ''}</div>`;
   }).join('');
   return `<div class="bar"><input type="date" id="pick" value="${S.date}">${S.date !== t ? '<button class="btn sm" id="toToday">วันนี้</button>' : ''}<button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta">${thDate(d.date)}${d.updated ? ' · อัปเดต ' + d.updated + ' น.' : ''}</span></div>
   ${hol}
-  ${wtBar(d)}
+  ${wtBar(d)}${hr ? reqBar() : ''}
   ${d.summaryOn === false ? '<div class="daybar hol"><span>⚠️ สรุปประจำวันยังไม่ทำงาน — ผู้ดูแลระบบเปิด Apps Script แล้วกด Run ฟังก์ชัน installTriggers 1 ครั้ง</span></div>' : ''}
   <div class="stats">
     <div class="st">มาแล้ว <b>${c.in}/${d.people.length}</b></div><div class="st">ตรงเวลา <b style="color:var(--green)">${c.on}</b></div>
@@ -451,7 +576,7 @@ function renderDay(d) {
 // แถบเวลางานของวันที่เลือก (ฝ่ายบุคคลตั้งรายวันได้ ย้อนหลังได้)
 function wtBar(d) {
   if (!d.dayTimes) return '';
-  if (!isHr()) return d.dayTimes.custom ? `<div class="daybar"><span>⏰ เวลางานวันนี้: ตรงเวลาถึง <b>${esc(d.dayTimes.on)}</b> · เลิกงาน <b>${esc(d.dayTimes.leave)}</b>${d.dayTimes.note ? ' · ' + esc(d.dayTimes.note) : ''}</span></div>` : '';                       // Code.gs รุ่นเก่ายังไม่มีเวลางานรายวัน
+  if (!canWT()) return d.dayTimes.custom ? `<div class="daybar"><span>⏰ เวลางานวันนี้: ตรงเวลาถึง <b>${esc(d.dayTimes.on)}</b> · เลิกงาน <b>${esc(d.dayTimes.leave)}</b>${d.dayTimes.note ? ' · ' + esc(d.dayTimes.note) : ''}</span></div>` : '';                       // Code.gs รุ่นเก่ายังไม่มีเวลางานรายวัน
   const t = d.dayTimes, n = d.normal || {};
   if (S.wtEdit) return `<div class="editor" style="margin:0 0 12px"><div class="small"><b>เวลางาน ${thDate(S.date)}</b> · ใช้กับทุกคนเฉพาะวันนี้ · เวลาปกติ ${esc(n.on)}–${esc(n.leave)}</div>
     <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="wtOn" value="${esc(t.on || n.on)}"></label><label class="small">เลิกงาน <input type="time" id="wtLeave" value="${esc(t.leave || n.leave)}"></label>
@@ -464,6 +589,61 @@ function tField(lb, id, v) {
   if (v === '-') return `<span class="small">${lb} <span class="chip x">ไม่นับ</span> <button class="linkbtn" data-uncount="${id}">เอาคืน</button></span>`;
   return `<label class="small">${lb} <input type="time" id="${id}" value="${esc(v)}"></label><button class="linkbtn" data-count0="${id}" title="ไม่นับเวลานี้ เช่น แตะผิด">ไม่นับ</button>`;
 }
+/* ---------- คำขอแก้เวลา: ครูขอ → ฝ่ายบุคคลอนุมัติ (เก็บประวัติในแท็บ "คำขอแก้เวลา") ---------- */
+function reqBar() {
+  const q = S.reqs;
+  if (!q || Date.now() - q.t > 60000) loadReqs();
+  const n = q ? q.list.filter(x => x.status === 'รอพิจารณา').length : 0;
+  return n ? `<div class="daybar"><span>📝 คำขอแก้เวลารอพิจารณา <b>${n}</b> รายการ</span><button class="addlv" id="reqOpen">ดูคำขอ</button></div>` : '';
+}
+let reqBusy = false;
+async function loadReqs(force) {
+  if (reqBusy) return;
+  reqBusy = true;
+  try { const r = await api({ action: 'requests', hpw: hpw() }); const had = S.reqs; S.reqs = { t: Date.now(), list: r.list, all: r.all }; if (!had || force || S.page === 'day') { if (S.page === 'day' && !S.edit) render(); } }
+  catch (e) { S.reqs = { t: Date.now(), list: [], all: false }; }
+  reqBusy = false;
+}
+const reqLine = x => `<b>${thShort(x.date)}</b> ${x.tin ? 'เข้า ' + esc(x.tin === '-' ? 'ไม่นับ' : x.tin) : ''} ${x.tout ? 'ออก ' + esc(x.tout === '-' ? 'ไม่นับ' : x.tout) : ''}`;
+const reqChip = st => `<span class="chip ${st === 'อนุมัติ' ? 'o' : st === 'ไม่อนุมัติ' ? 'x' : 'l'}">${esc(st)}</span>`;
+async function reqModal(p) {
+  if (!p) return;
+  const m = modal(`<div class="eyebrow">ส่งให้ฝ่ายบุคคลพิจารณา · เวลาจะเปลี่ยนเมื่ออนุมัติ</div><h2>ขอแก้เวลา ${thDate(S.date)}</h2>
+    <p class="muted small">ตอนนี้: เข้า ${esc(p.in || '-')} · ออก ${esc(p.out || '-')} · ใส่เฉพาะช่องที่ต้องการแก้</p>
+    <form id="rF"><div class="row"><label class="small">เข้า <input type="time" id="rIn"></label><label class="small">ออก <input type="time" id="rOut"></label></div>
+    <input id="rWhy" placeholder="เหตุผล เช่น ลืมบัตร ลงชื่อในสมุดแล้ว" required style="width:100%;margin:6px 0">
+    <div id="rE"></div><button class="btn pri" id="rB">ส่งคำขอ</button></form>
+    <div class="eyebrow" style="margin-top:14px">คำขอของฉัน</div><div id="rMine" class="small muted">กำลังโหลด…</div>`);
+  m.querySelector('#rF').onsubmit = async e => {
+    e.preventDefault();
+    const b = m.querySelector('#rB'); b.disabled = true;
+    try {
+      await api({ action: 'requestEdit', date: S.date, tin: m.querySelector('#rIn').value, tout: m.querySelector('#rOut').value, reason: m.querySelector('#rWhy').value.trim() });
+      m.remove(); toast('ส่งคำขอแล้ว รอฝ่ายบุคคลพิจารณา');
+    } catch (er) { m.querySelector('#rE').innerHTML = `<div class="msg err">${esc(er.message)}</div>`; b.disabled = false; }
+  };
+  try {
+    const r = await api({ action: 'requests' });
+    m.querySelector('#rMine').innerHTML = r.list.filter(x => x.key === p.key).slice(0, 8).map(x => `<div style="padding:4px 0">${reqLine(x)} ${reqChip(x.status)} <span class="muted">${esc(x.reason)}${x.note ? ' · ' + esc(x.note) : ''}</span></div>`).join('') || 'ยังไม่มี';
+  } catch (e) { m.querySelector('#rMine').textContent = ''; }
+}
+function reqListModal() {
+  const list = (S.reqs && S.reqs.list) || [];
+  const pend = list.filter(x => x.status === 'รอพิจารณา'), done = list.filter(x => x.status !== 'รอพิจารณา').slice(0, 15);
+  const m = modal(`<div class="eyebrow">อนุมัติแล้วเวลาจะเข้าแท็บปรับปรุงเวลาให้เอง · เก็บประวัติทุกครั้ง</div><h2>คำขอแก้เวลา</h2>
+    ${pend.map(x => `<div class="crow" style="align-items:flex-start"><div><b>${esc(x.name)}</b> · ${reqLine(x)}<div class="muted small">${esc(x.reason)} · ส่ง ${esc(String(x.at).slice(5, 16))}</div></div>
+      <div class="acts"><button class="btn pri sm" data-ok="${esc(x.id)}">อนุมัติ</button><button class="btn sm" data-no="${esc(x.id)}">ไม่อนุมัติ</button></div></div>`).join('') || '<div class="empty">ไม่มีคำขอรอพิจารณา</div>'}
+    ${done.length ? `<div class="eyebrow" style="margin-top:12px">พิจารณาแล้ว</div>` + done.map(x => `<div class="small" style="padding:3px 0">${esc(x.name)} · ${reqLine(x)} ${reqChip(x.status)} <span class="muted">${esc(x.by)}</span></div>`).join('') : ''}`);
+  const act = async (id, ok) => {
+    let note = '';
+    if (!ok) { note = prompt('เหตุผลที่ไม่อนุมัติ (ครูจะเห็น)'); if (note === null) return; }
+    try { await api({ action: 'decideRequest', id, ok: ok ? '1' : '0', note, hpw: hpw(), by: who() }); m.remove(); S.reqs = null; MEM.clear(); load({ fresh: true }); }
+    catch (e) { toast(e.message); }
+  };
+  m.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => act(b.dataset.ok, true));
+  m.querySelectorAll('[data-no]').forEach(b => b.onclick = () => act(b.dataset.no, false));
+}
+
 // ปฏิทินรายคนของเดือนนี้ (มุมมองครู ท้ายหน้ารายวัน) — โหลดแยกหลังหน้าแสดงแล้ว
 function calCard() {
   const m = S.date.slice(0, 7), c = S.cal && S.cal[m];
@@ -510,7 +690,7 @@ function renderMonth(d) {
   const n = v => v ? fmt(v) : '0';
   const rows = d.people.map((p, i) => `<tr><td>${i + 1}</td><td class="nmc"><b>${esc(p.name)}</b>${p.exempt ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
     <td class="num">${p.present}</td><td class="num">${p.late ? `<span class="chip l">${p.late}</span>` : 0}</td><td class="num">${p.afterNoon ? `<span class="chip a">${p.afterNoon}</span>` : 0}</td>
-    <td class="num">${p.early || 0}</td><td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>
+    <td class="num">${p.early || 0}</td>${p.masked ? `<td class="num muted" colspan="2" title="การลาของคนอื่นแสดงเป็นยอดรวม">ลารวม</td><td class="num">${n(p.otherLeave)}</td>` : `<td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>`}
     <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td><td class="num">${p.offDay || 0}</td></tr>`).join('');
   return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta"><b>รายงานประจำเดือน</b> ${thMonth(d.month)} · วันทำงาน ${d.workdays ?? d.schoolDays} วัน${d.holidays ? ' (หักวันหยุด ' + d.holidays + ')' : ''}</span></div>
@@ -623,6 +803,8 @@ function bindPage() {
   document.querySelectorAll('[data-uncount]').forEach(b => b.onclick = () => { const k = b.dataset.uncount === 'tIn' ? 'tin' : 'tout'; const p = S.data.people.find(x => x.key === S.edit); S.draft[k] = (k === 'tin' ? p.in : p.out) || ''; render(); });
   // เวลางานรายวัน
   if ($('wtEdit')) $('wtEdit').onclick = () => { S.wtEdit = true; render(); };
+  document.querySelectorAll('[data-req]').forEach(b => b.onclick = () => reqModal(S.data.people.find(x => x.key === b.dataset.req)));
+  if ($('reqOpen')) $('reqOpen').onclick = reqListModal;
   if ($('wtCancel')) $('wtCancel').onclick = () => { S.wtEdit = false; render(); };
   if ($('wtSave')) $('wtSave').onclick = () => { S.wtEdit = false; write({ action: 'setWorkTime', date: S.date, on: $('wtOn').value, leave: $('wtLeave').value, note: $('wtNote').value.trim(), by: who() }); };
   if ($('wtClear')) $('wtClear').onclick = () => { S.wtEdit = false; write({ action: 'clearWorkTime', date: S.date }); };
@@ -697,6 +879,7 @@ async function write(params) {
     S.busy = false; S.edit = null; MEM.clear(); load({ fresh: true });
   } catch (e) {
     S.busy = false;
+    if (/เข้าสู่ระบบด้วย LINE/.test(e.message)) { render(); return lineLogin(true); }
     if (/รหัสผ่านฝ่ายบุคคล/.test(e.message)) {
       const v = prompt('ใส่รหัสฝ่ายบุคคล / ผู้บริหาร เพื่อบันทึก');
       store('nfc_hpw', (v || '').trim());
@@ -712,7 +895,7 @@ function bindFooter() {
   const b = document.getElementById('adminBtn'); if (b) b.onclick = adminOpen;
   const v = document.getElementById('viewBtn');
   if (v) v.onclick = () => {
-    if (!isHr() && S.data && S.data.open === false && !hpw()) {
+    if (!isHr() && ((S.data && S.data.open === false) || lineOn()) && !canHr()) {
       const x = prompt('ใส่รหัสฝ่ายบุคคล / ผู้บริหาร'); if (!x) return; store('nfc_hpw', x.trim());
     }
     setHr(!isHr()); S.edit = null; S.wtEdit = false; nav(); render(); window.scrollTo(0, 0);
@@ -761,7 +944,7 @@ function adminOpen() {
         <p class="muted small" style="margin:2px 0 6px">${r.testTime ? 'เปิดอยู่: การแตะบัตรจะถูกบันทึกเป็นเวลา <b>' + r.testTime + ' น.</b> ของวันนั้น' : 'ปิดอยู่: บันทึกตามเวลาจริง'} · จอเครื่องสแกนยังแสดงเวลาจริง</p>
         <div class="row"><input type="time" id="tT" value="${r.testTime || '08:25'}"><button class="btn sm" id="sT">ตั้งเวลา</button>${r.testTime ? '<button class="btn sm" id="cT">ปิดนาฬิกาทดสอบ</button>' : ''}</div>
         <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
-        ${devBox(r)}
+        ${devBox(r)}${usersBox(r)}
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
         <p class="muted small">รหัสดูรายงาน = ผู้บริหารและครูที่ได้รับอนุญาต · รหัสฝ่ายบุคคล = ใช้ติ๊กลา/ไปราชการ/วันหยุด</p>`;
       const g = id => body.querySelector('#' + id);
@@ -770,16 +953,39 @@ function adminOpen() {
       if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { MEM.clear(); load({ fresh: true }); });
       if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { MEM.clear(); load({ fresh: true }); });
       if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.clear(); load({ fresh: true }); });
-      if (g('goLive')) g('goLive').onclick = () => confirm('เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
+      if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
+      bindUsers(body, call);
       if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { MEM.clear(); load({ fresh: true }); });
     } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
   m.querySelector('#aF').onsubmit = e => { e.preventDefault(); apw = m.querySelector('#aP').value.trim(); call({ op: 'info' }); };
-  m.querySelector('#aP').focus();
+  if (AUTH.me && AUTH.me.role === 'admin') { m.querySelector('#aF').style.display = 'none'; m.querySelector('#aF').previousElementSibling.textContent = 'เข้าด้วย LINE: ' + AUTH.me.name; call({ op: 'info' }); }
+  else m.querySelector('#aP').focus();
+}
+// แผงแอดมิน: ผู้ใช้ LINE + เบอร์โทรยืนยันตัวตน
+function usersBox(r) {
+  if (!r.line) return `<hr><p class="muted small">ล็อกอิน LINE ยังไม่เปิด · ใส่ LINE_CHANNEL_ID และ LIFF_ID ในแท็บตั้งค่า</p>`;
+  const st = u => u.status === 'ใช้งาน' ? '' : `<span class="chip ${u.status === 'ล็อก' ? 'x' : 'l'}">${esc(u.status)}${u.wrong ? ' · ผิด ' + u.wrong : ''}</span>`;
+  const users = r.users.map(u => `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
+    <div><b>${esc(u.name || '-')}</b> <span class="muted small">LINE: ${esc(u.lineName)} · ใช้ล่าสุด ${esc(String(u.last).slice(5))}</span> ${st(u)}</div>
+    <div class="row" style="margin-top:4px;flex-wrap:wrap;gap:6px"><select data-role="${esc(u.uid)}">${Object.keys(ROLE_NAME).map(k => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${ROLE_NAME[k]}</option>`).join('')}</select>
+      ${u.status === 'ใช้งาน' ? `<button class="btn sm" data-st="${esc(u.uid)}|ระงับ">ระงับ</button>` : `<button class="btn sm pri" data-st="${esc(u.uid)}|ใช้งาน">${u.status === 'ล็อก' ? 'ปลดล็อก' : 'เปิดใช้งาน'}</button>`}
+      <button class="linkbtn" data-del="${esc(u.uid)}">ลบ</button></div></div>`).join('') || '<p class="muted small">ยังไม่มีใครล็อกอิน</p>';
+  const ph = r.phones.map(x => `<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1">${x.set ? '✅' : '⬜'} ${esc(x.name)}</span>
+    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'เบอร์โทร'}" style="width:140px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
+  return `<hr><div class="eyebrow">ผู้ใช้ LINE (${r.users.length})</div>${users}
+    <details style="margin-top:10px"><summary class="small"><b>เบอร์โทรสำหรับยืนยันตัวตนครั้งแรก</b> · ตั้งแล้ว ${r.phones.filter(x => x.set).length}/${r.phones.length}</summary>
+    <p class="muted small">ระบบเก็บแบบเข้ารหัส ใช้แค่ 4 ตัวท้าย · พิมพ์เบอร์ลงคอลัมน์ L ในแท็บบุคคลแล้วรัน hashPhones ก็ได้</p>${ph}</details>`;
+}
+function bindUsers(body, call) {
+  body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));
+  body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [uid, status] = b.dataset.st.split('|'); call({ op: 'setuser', uid, status }); });
+  body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirm('ลบผู้ใช้นี้? เขาต้องยืนยันตัวตนใหม่') && call({ op: 'setuser', uid: b.dataset.del, del: '1' }));
+  body.querySelectorAll('[data-phs]').forEach(b => b.onclick = () => { const v = body.querySelector(`[data-ph="${b.dataset.phs}"]`).value.trim(); if (v) call({ op: 'setphone', key: b.dataset.phs, value: v }); });
 }
 
 nav();
-load();
+authBoot().then(() => { headMe(); nav(); load(); });
 </script>
 </body>
 </html>
