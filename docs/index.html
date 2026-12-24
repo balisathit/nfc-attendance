@@ -718,6 +718,24 @@ function bindFooter() {
     setHr(!isHr()); S.edit = null; S.wtEdit = false; nav(); render(); window.scrollTo(0, 0);
   };
 }
+// เครื่องสแกน + ลิงก์อัปเดตเฟิร์มแวร์ (เฉพาะแอดมิน) · ใช้ได้เมื่อต่อ WiFi โรงเรียนเท่านั้น
+function devBox(r) {
+  const ds = r.devices || [];
+  if (!ds.length) return '';
+  const ipOk = ip => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
+  return `<hr><div class="eyebrow">เครื่องสแกน · ต้องต่อ WiFi โรงเรียน</div>` + ds.map(d => {
+    const old = !d.at || (r.now || Date.now()) - d.at > 15 * 60000;
+    const base = ipOk(d.ip) ? 'http://' + d.ip : 'http://' + d.host + '.local';
+    return `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
+      <div><b>${esc(d.name)}</b> <span class="muted small">FW ${esc(d.fw)} · ${esc(d.level || d.rssi)} · IP ${esc(d.ip || '-')} · ส่งล่าสุด ${esc(d.atText)}</span></div>
+      ${old ? '<div class="muted small" style="color:var(--red)">ไม่ได้ส่งสถานะเกิน 15 นาที — IP อาจเปลี่ยนแล้ว ลองลิงก์ .local</div>' : ''}
+      <div class="row" style="margin-top:6px;flex-wrap:wrap;gap:6px">
+        <a class="btn pri sm" style="text-decoration:none" href="${base}/update" target="_blank" rel="noopener">อัปเดตเฟิร์มแวร์</a>
+        <a class="btn sm" style="text-decoration:none" href="${base}/" target="_blank" rel="noopener">หน้าเครื่อง</a>
+        <a class="btn sm" style="text-decoration:none" href="http://${esc(d.host)}.local/update" target="_blank" rel="noopener">สำรอง: ${esc(d.host)}.local</a>
+      </div></div>`;
+  }).join('') + `<p class="muted small" style="margin:6px 0 0">หน้าอัปเดตต้องใส่รหัส OTA ของเครื่อง</p>`;
+}
 function adminOpen() {
   const m = document.createElement('div');
   m.className = 'modal';
@@ -743,6 +761,7 @@ function adminOpen() {
         <p class="muted small" style="margin:2px 0 6px">${r.testTime ? 'เปิดอยู่: การแตะบัตรจะถูกบันทึกเป็นเวลา <b>' + r.testTime + ' น.</b> ของวันนั้น' : 'ปิดอยู่: บันทึกตามเวลาจริง'} · จอเครื่องสแกนยังแสดงเวลาจริง</p>
         <div class="row"><input type="time" id="tT" value="${r.testTime || '08:25'}"><button class="btn sm" id="sT">ตั้งเวลา</button>${r.testTime ? '<button class="btn sm" id="cT">ปิดนาฬิกาทดสอบ</button>' : ''}</div>
         <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
+        ${devBox(r)}
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
         <p class="muted small">รหัสดูรายงาน = ผู้บริหารและครูที่ได้รับอนุญาต · รหัสฝ่ายบุคคล = ใช้ติ๊กลา/ไปราชการ/วันหยุด</p>`;
       const g = id => body.querySelector('#' + id);

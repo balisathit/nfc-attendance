@@ -1401,10 +1401,25 @@ function setSetting_(key, value) {
   if (i >= 0) sh.getRange(i + 1, 2).setNumberFormat('@').setValue(value);
   else sh.appendRow([key, value, '']);
 }
-function admin_(p) {
+// ตรวจสิทธิ์แอดมินจุดเดียว — ตอนนี้ใช้ ADMIN_PASSWORD · รอบ 4 จะเพิ่มล็อกอิน LINE (รหัสนี้ยังเป็นทางสำรองฉุกเฉิน)
+function checkAdmin_(p) {
   const set = settings_();
   if (!set.ADMIN_PASSWORD) throw new Error('ยังไม่ได้ตั้ง ADMIN_PASSWORD ในชีต "ตั้งค่า"');
   if (String(p.apw || '') !== set.ADMIN_PASSWORD) throw new Error('รหัสผู้ดูแลระบบไม่ถูกต้อง');
+  return set;
+}
+// เครื่องสแกน: IP ล่าสุดจากแท็บสถานะเครื่อง (เครื่องส่งมาเองทุกรอบ แม้ IP เปลี่ยนหลังรีสตาร์ท)
+function devices_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_DEV);
+  if (!sh || sh.getLastRow() < 2) return [];
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues().filter(r => r[0]).map(r => ({
+    name: String(r[0]), at: r[1] instanceof Date ? r[1].getTime() : 0,
+    atText: r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'd/M HH:mm') : String(r[1] || ''),
+    fw: String(r[2] || ''), rssi: String(r[3] || ''), level: String(r[4] || ''), ip: String(r[6] || '').trim(),
+    host: 'nfc-' + String(r[0]).toLowerCase().replace(/[^a-z0-9-]+/g, '-') }));
+}
+function admin_(p) {
+  const set = checkAdmin_(p);
   const op = String(p.op || 'info');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
@@ -1431,5 +1446,5 @@ function admin_(p) {
   } finally { lock.releaseLock(); }
   const s2 = settings_();
   return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD,
-           testTime: testTime_(s2), testCount: countTest_() };
+           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now() };
 }
