@@ -242,7 +242,7 @@ function botCommand_(cmd, u) {
     const taken = loansOf_(date, rows).find(l => l.spareKey === personKey_(sp) && !l.returned);
     if (taken) throw new Error(sp[P.NAME] + ' ' + (taken.teacherKey === personKey_(t) ? 'บันทึกเป็นของท่านไว้แล้ว' : 'ถูกยืมไปแล้วโดย ' + taken.teacherName) + ' (' + thDate_(date) + ')');
     setLoan_({ __internal: true, spareKey: personKey_(sp), teacherKey: personKey_(t), date, note: 'แจ้งผ่านบอท' + (personKey_(t) === u.key ? '' : ' โดย ' + u.name) });
-    return '🪪 ' + t[P.NAME] + ' ยืม' + sp[P.NAME] + ' · ' + thDate_(date) + '\nการแตะบัตรสำรองวันนั้นจะนับเป็นของ ' + t[P.NAME] + '\nสั่งโดย ' + u.name;
+    return '🎫 ' + t[P.NAME] + ' ยืม' + sp[P.NAME] + ' · ' + thDate_(date) + '\nการแตะบัตรสำรองวันนั้นจะนับเป็นของ ' + t[P.NAME] + '\nสั่งโดย ' + u.name;
   }
 
   return 'ยังไม่เข้าใจ "' + cmd.slice(0, 40) + '" ครับ — พิมพ์ ช่วยเหลือ เพื่อดูคำสั่งที่ใช้ได้';

@@ -373,7 +373,7 @@ function nav() {
   document.getElementById('bnav').innerHTML = pages().map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
 }
-const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👁 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
+const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
 function periodRange(k) {
@@ -475,7 +475,7 @@ function render() {
   else if (S.page === 'suandok') h = renderSuandok(d);
   else if (S.page === 'admin') h = `<div class="card"><div class="eyebrow">ผู้ดูแลระบบ · เข้าด้วย LINE: ${esc(AUTH.me ? AUTH.me.name : '')}</div><h2>ตั้งค่าการใช้งาน</h2><div id="admBody"></div></div>`;
   else h = renderHol(d);
-  if (viewAs()) h = `<div class="asbar"><span>👁 กำลังดูในมุมมองของ <b>${esc(ROLE_NAME[viewAs()])}</b> · ดูอย่างเดียว</span><button id="asOff">ออก</button></div>` + h;
+  if (viewAs()) h = `<div class="asbar"><span>👀 กำลังดูในมุมมองของ <b>${esc(ROLE_NAME[viewAs()])}</b> · ดูอย่างเดียว</span><button id="asOff">ออก</button></div>` + h;
   app.innerHTML = h + footer();
   if (document.getElementById('asOff')) document.getElementById('asOff').onclick = () => { store('nfc_as', ''); MEM.clear(); nav(); load({ fresh: true }); };
   bindPage();
@@ -584,7 +584,7 @@ function renderDay(d) {
       cells = inC + outC;
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
-      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key); return l ? ' · 🪪 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
+      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key); return l ? ' · 🎫 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
       ${cells}${hr ? `<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>`
         : AUTH.me && !viewAs() && p.key === AUTH.me.key && !future ? `<button class="more" data-req="${esc(p.key)}" title="ขอแก้เวลา" aria-label="ขอแก้เวลาของฉัน">✎</button>` : '<span></span>'}
       ${ed ? editor(p) : ''}</div>`;
@@ -680,7 +680,7 @@ function spareBar(d, hr) {
   const sp = d.spares;
   if (!sp || (!sp.loans.length && !sp.pending.length)) return '';
   const opts = d.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
-  return `<div class="daybar" style="flex-wrap:wrap;gap:6px 14px;align-items:flex-start"><span>🪪 <b>บัตรสำรองวันนี้</b></span>
+  return `<div class="daybar" style="flex-wrap:wrap;gap:6px 14px;align-items:flex-start"><span>🎫 <b>บัตรสำรองวันนี้</b></span>
     ${sp.loans.map(l => `<span class="small">${esc(l.spareName)} → <b>${esc(l.teacherName)}</b> <span class="muted">(${esc(/บอท/.test(l.note) ? 'แจ้งผ่านบอท' : 'ฝ่ายบุคคล')})</span></span>`).join('')}
     ${sp.pending.map((x, i) => `<span class="small">${esc(x.spareName)} แตะ ${x.times.map(esc).join(', ')} · <span class="chip x">ยังไม่ระบุผู้ยืม</span>
       ${hr ? `<select id="spd${i}" style="max-width:200px"><option value="">— ใครยืม (ดูจากสมุด) —</option>${opts}</select><button class="btn pri sm" data-spd="${i}">บันทึก</button>` : ''}</span>`).join('')}</div>`;
@@ -831,7 +831,7 @@ function renderCards(d) {
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
   const mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  const tabs = `<div class="seg" style="margin:0 0 14px;flex-wrap:wrap">${[['spare', '🔁 บัตรสำรอง' + ((d.pending || []).length ? ' (' + d.pending.length + ')' : '')], ['bind', '🪪 บัตร'], ['person', '👤 ข้อมูลบุคคล']]
+  const tabs = `<div class="seg" style="margin:0 0 14px;flex-wrap:wrap">${[['spare', '🔁 บัตรสำรอง' + ((d.pending || []).length ? ' (' + d.pending.length + ')' : '')], ['bind', '🎫 บัตร'], ['person', '👤 ข้อมูลบุคคล']]
     .map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
   const wait = waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : '';
   if (ct === 'bind') return tabs + wait + `<div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิก" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
