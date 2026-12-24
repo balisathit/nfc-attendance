@@ -170,6 +170,8 @@ footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(-
 .sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.sheet .row input{flex:1 1 180px}
 .sheet hr{border:0;border-top:2px dashed var(--line);margin:14px 0}
 .pin4::placeholder{font-size:15px;letter-spacing:0}
+#updPill{position:fixed;top:10px;right:10px;z-index:50;display:none;align-items:center;gap:6px;background:#fff;border:1.5px solid #222;border-radius:999px;padding:4px 10px;font-size:12px;box-shadow:0 2px 0 #222}
+#updPill.on{display:flex}#updPill .spin{width:12px;height:12px}
 </style>
 </head>
 <body>
@@ -276,10 +278,27 @@ async function logout() {
   try { if (AUTH.liff && liff.isLoggedIn()) liff.logout(); } catch (e) {}
   MEM.clear(); headMe(); nav(); load({ fresh: true });
 }
+const readJ = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const writeJ = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+/* เปิดเว็บเร็ว: ใช้ค่าตั้งค่า + ข้อมูลผู้ใช้ที่จำไว้ในเครื่องก่อน แล้วค่อยตรวจกับเซิร์ฟเวอร์เบื้องหลัง
+ * (เดิมต้องรอ config → whoami → info → ข้อมูลหน้า ต่อกัน 4 รอบ ~9 วินาที) */
 async function authBoot() {
-  try { AUTH.cfg = await api({ action: 'config' }); } catch (e) { AUTH.cfg = { line: false }; }
+  const cfg0 = readJ('nfc_cfg');
+  const cfgP = api({ action: 'config' }).then(c => { writeJ('nfc_cfg', c); return c; });
+  if (cfg0) { AUTH.cfg = cfg0; cfgP.then(c => { const was = lineOn(); AUTH.cfg = c; if (lineOn() !== was) location.reload(); }).catch(() => {}); }
+  else { try { AUTH.cfg = await cfgP; } catch (e) { AUTH.cfg = { line: false }; } }
   if (!lineOn()) return;
   if (sess()) {
+    const me0 = readJ('nfc_me');
+    if (me0 && me0.s === sess().slice(-12) && me0.me) {
+      AUTH.me = me0.me;                                   // ใช้ของที่จำไว้ก่อน แล้วตรวจเบื้องหลัง
+      api({ action: 'whoami' }).then(w => {
+        if (!w.me) { setSess(''); AUTH.me = null; MEM.clear(); headMe(); nav(); load({ fresh: true }); return; }
+        const changed = w.me.role !== AUTH.me.role || w.me.name !== AUTH.me.name;
+        AUTH.me = w.me; headMe(); if (changed) { MEM.clear(); nav(); load({ fresh: true }); }
+      }).catch(() => {});
+      return;
+    }
     try { const w = await api({ action: 'whoami' }); AUTH.me = w.me; } catch (e) {}
     if (!AUTH.me) setSess('');
   }
@@ -289,6 +308,7 @@ async function authBoot() {
   if (!AUTH.me && (back || was || inLine)) await lineLogin(back || inLine);   // กลับจากหน้า LINE / sess หมดอายุ → ต่อให้เอง
 }
 function headMe() {
+  writeJ('nfc_me', AUTH.me && sess() ? { s: sess().slice(-12), me: AUTH.me } : null);
   const el = document.getElementById('mePill');
   if (!lineOn()) { el.innerHTML = ''; return; }
   el.innerHTML = AUTH.me ? `<button class="pill me" id="meBtn">👤 ${esc(AUTH.me.name)} · ${esc(ROLE_NAME[AUTH.me.role] || '')}</button>`
@@ -395,51 +415,103 @@ function periodRange(k) {
 }
 
 // พารามิเตอร์ของหน้าที่เปิดอยู่
-function pageParams() {
-  if (S.page === 'dash') { const r = periodRange(S.period) || periodRange('30'); return { action: 'dashboard', from: r[0], to: r[1] }; }
-  if (S.page === 'day') return { action: 'day', type: 'teacher', date: S.date };
-  if (S.page === 'month') return { action: 'month', type: 'teacher', month: S.month };
-  if (S.page === 'cards') return { action: 'cards' };
-  if (S.page === 'suandok') return { action: 'suandok' };
-  if (S.page === 'admin') return { action: 'whoami' };
+function pageParams(pg) {
+  pg = pg || S.page;
+  if (pg === 'dash') { const r = periodRange(S.period) || periodRange('30'); return { action: 'dashboard', from: r[0], to: r[1] }; }
+  if (pg === 'day') return { action: 'day', type: 'teacher', date: S.date };
+  if (pg === 'month') return { action: 'month', type: 'teacher', month: S.month };
+  if (pg === 'cards') return { action: 'cards' };
+  if (pg === 'suandok') return { action: 'suandok' };
+  if (pg === 'admin') return { action: 'whoami' };
   return { action: 'holidays' };
 }
 /* โหลดข้อมูล
  *  - จำผลล่าสุดของแต่ละหน้าไว้ (MEM) สลับหน้ากลับมาเห็นทันที แล้วค่อยอัปเดตเบื้องหลัง
  *  - REQ: ถ้ากดเปลี่ยนหน้าระหว่างโหลด คำตอบของหน้าเก่าจะถูกทิ้ง (แก้บั๊กหน้าวันหยุดขึ้น error)
  *  - fresh: กดรีเฟรช / หลังบันทึก → ข้ามแคชของเซิร์ฟเวอร์ (เห็นที่แก้ในชีตทันที) */
-const MEM = new Map();
+/* MEM: จำข้อมูลแต่ละหน้า ทั้งในหน่วยความจำและในเครื่อง (localStorage) แยกตามผู้ใช้
+ *  - เปิดเว็บใหม่/สลับหน้า → แสดงของที่จำไว้ทันที แล้วโหลดของใหม่มาแทนเบื้องหลัง (มีป้าย "กำลังอัปเดต")
+ *  - stale(): หลังบันทึก → ของเดิมยังแสดงได้ แต่ต้องโหลดใหม่ · clear(): เปลี่ยนผู้ใช้/สิทธิ์/ออกจากระบบ → ลบทิ้งหมด */
+const MEM = {
+  m: new Map(), P: 'nfc_mem:',
+  id() { return (sess() || '-').slice(-12) + '|' + viewAs() + '|' + (hpw() ? 'h' : '') + (pw() ? 'p' : ''); },
+  get(key) {
+    let h = this.m.get(key);
+    if (!h) { const j = readJ(this.P + this.id() + '|' + key); if (j && j.data) { h = { t: 0, data: j.data }; this.m.set(key, h); } }
+    return h;
+  },
+  set(key, v) {
+    this.m.set(key, v);
+    const k = this.P + this.id() + '|' + key;
+    try {
+      localStorage.setItem(k, JSON.stringify({ data: v.data }));
+      const idx = (readJ('nfc_mem_idx') || []).filter(x => x !== k); idx.push(k);
+      while (idx.length > 16) localStorage.removeItem(idx.shift());       // เก็บไม่เกิน 16 หน้า
+      writeJ('nfc_mem_idx', idx);
+    } catch (e) { this.wipe(); }
+  },
+  stale() { this.m.forEach(v => { v.t = 0; }); },
+  clear() { this.m.clear(); this.wipe(); },
+  wipe() { try { Object.keys(localStorage).filter(k => k.indexOf(this.P) === 0).forEach(k => localStorage.removeItem(k)); localStorage.removeItem('nfc_mem_idx'); } catch (e) {} }
+};
+function updPill(on) {
+  let el = document.getElementById('updPill');
+  if (!el) { el = document.createElement('div'); el.id = 'updPill'; el.innerHTML = '<span class="spin"></span>กำลังอัปเดต'; document.body.appendChild(el); }
+  el.classList.toggle('on', !!on);
+}
 let REQ = 0;
 async function load(opt) {
   opt = opt || {};
   clearTimeout(S.timer);
   const my = ++REQ;
   try {
-    if (!S.info) S.info = await api({ action: 'info' });
+    // info ใช้แค่หน้าแดชบอร์ด (ช่วงภาคเรียน) → โหลดคู่กับข้อมูลหน้า ไม่ต้องรอกัน
+    const infoP = S.info ? null : api({ action: 'info' }).then(i => { S.info = i; });
+    if (infoP && S.page === 'dash') await infoP;
     if (my !== REQ) return;
     const prm = pageParams();
     const key = JSON.stringify(prm);
     const hit = MEM.get(key);
-    if (hit && !opt.fresh) {
+    if (hit) {
       S.data = hit.data;
-      if (!opt.quiet) render();
-      if (Date.now() - hit.t < 20000) return schedule();
+      if (!opt.quiet || opt.fresh) render();
+      if (!opt.fresh && Date.now() - hit.t < 20000) { if (infoP) infoP.catch(() => {}); return schedule(); }
     } else if (!opt.quiet) {
       app.innerHTML = `<div class="loading"><span class="spin"></span>กำลังโหลด…</div>`;
     }
+    if (hit && !opt.quiet) updPill(true);
     const data = await api(Object.assign({}, prm, { pw: pw() }, opt.fresh ? { fresh: '1' } : {}));
+    if (infoP) await infoP.catch(() => {});
     if (my !== REQ) return;                       // ผู้ใช้เปลี่ยนหน้าไปแล้ว
+    updPill(false);
     MEM.set(key, { t: Date.now(), data });
     S.data = data;
-    if (!(S.edit && opt.quiet)) render();          // กำลังพิมพ์ในช่องแก้ไข → ไม่วาดทับ
+    if (!(S.edit && (opt.quiet || hit))) render();  // กำลังพิมพ์ในช่องแก้ไข → ไม่วาดทับ
     schedule();
+    if (!opt.quiet) prefetch();
   } catch (e) {
     if (my !== REQ) return;
+    updPill(false);
     if (/รหัสผ่านไม่ถูกต้อง/.test(e.message)) { store('nfc_pw', ''); MEM.clear(); return login(e.message); }
     if (/เข้าสู่ระบบด้วย LINE/.test(e.message)) { MEM.clear(); return lineGate(); }
     app.innerHTML = `<div class="msg err">${esc(e.message)}</div><button class="btn" onclick="load({fresh:true})">ลองใหม่</button>` + footer();
     bindFooter();
   }
+}
+// โหลดหน้าอื่นรอไว้ตอนว่าง → กดเปลี่ยนหน้าแล้วข้อมูลขึ้นทันที (ทำไม่เกินทุก 90 วินาที)
+let PRE = 0;
+function prefetch() {
+  if (Date.now() - PRE < 90000) return;
+  PRE = Date.now();
+  setTimeout(async () => {
+    for (const [pg] of pages()) {
+      if (pg === S.page || pg === 'admin' || document.hidden) continue;
+      if (pg === 'dash' && !S.info) continue;
+      const prm = pageParams(pg), key = JSON.stringify(prm), h = MEM.m.get(key);
+      if (h && Date.now() - h.t < 60000) continue;
+      try { const data = await api(Object.assign({}, prm, { pw: pw() })); MEM.set(key, { t: Date.now(), data }); } catch (e) { return; }
+    }
+  }, 1200);
 }
 // หน้ารายวันของวันนี้ อัปเดตเองทุก 60 วินาที · หน้าบัตรตอนรอผูกบัตร ทุก 4 วินาที
 function schedule() {
@@ -678,7 +750,7 @@ function reqListModal() {
   const act = async (id, ok) => {
     let note = '';
     if (!ok) { note = prompt('เหตุผลที่ไม่อนุมัติ (ครูจะเห็น)'); if (note === null) return; }
-    try { await api({ action: 'decideRequest', id, ok: ok ? '1' : '0', note, hpw: hpw(), by: who() }); m.remove(); S.reqs = null; MEM.clear(); load({ fresh: true }); }
+    try { await api({ action: 'decideRequest', id, ok: ok ? '1' : '0', note, hpw: hpw(), by: who() }); m.remove(); S.reqs = null; MEM.stale(); load({ fresh: true }); }
     catch (e) { toast(e.message); }
   };
   m.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => act(b.dataset.ok, true));
@@ -1022,7 +1094,7 @@ async function write(params) {
   S.busy = true; render();
   try {
     await api(Object.assign({ pw: pw(), hpw: hpw() }, params));
-    S.busy = false; S.edit = null; MEM.clear(); load({ fresh: true });
+    S.busy = false; S.edit = null; MEM.stale(); load({ fresh: true });
   } catch (e) {
     S.busy = false;
     if (/เข้าสู่ระบบด้วย LINE/.test(e.message)) { render(); return lineLogin(true); }
@@ -1113,9 +1185,9 @@ function adminPanel(body, getApw) {
       const g = id => body.querySelector('#' + id);
       g('sView').onclick = () => g('pView').value.trim() && call({ op: 'setpw', which: 'view', value: g('pView').value.trim() });
       g('sHr').onclick = () => g('pHr').value.trim() && call({ op: 'setpw', which: 'hr', value: g('pHr').value.trim() });
-      if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { MEM.clear(); load({ fresh: true }); });
-      if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { MEM.clear(); load({ fresh: true }); });
-      if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.clear(); load({ fresh: true }); });
+      if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { MEM.stale(); load({ fresh: true }); });
+      if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { MEM.stale(); load({ fresh: true }); });
+      if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.stale(); load({ fresh: true }); });
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
       if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { MEM.clear(); load({ fresh: true }); });

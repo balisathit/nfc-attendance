@@ -163,13 +163,16 @@ function settings_() {
  * ผลของ day / month / dashboard / holidays / cards เก็บไว้ 60 วินาที
  * ทุกครั้งที่มีการเขียน (แตะบัตร ลา แก้เวลา วันหยุด บัตร) จะเปลี่ยนเลขเวอร์ชัน → แคชเก่าใช้ไม่ได้ทันที
  * แก้ในชีตด้วยมือ: หน้าเว็บเห็นภายใน 1 นาที หรือกด "รีเฟรช" (ส่ง fresh=1 ข้ามแคช) */
+// แคชผลลัพธ์ 5 นาที — ทุกการแตะบัตร/บันทึกจากเว็บ/บอท ล้างแคชทันที (bump_) · แก้ในชีตโดยตรง → กดรีเฟรชบนเว็บ
+const CACHE_SEC = 300;
+const cacheKey_ = p => 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
 function cacheVer_() { return CacheService.getScriptCache().get('ver') || '0'; }
 function bump_() { try { CacheService.getScriptCache().put('ver', Date.now() + '-' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
 function cached_(p, fn) {
   const c = CacheService.getScriptCache();
-  const k = 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
+  const k = cacheKey_(p);
   let s = p.fresh !== '1' ? c.get(k) : null;
-  if (!s) { s = JSON.stringify(fn(p)); try { if (s.length < 95000) c.put(k, s, 60); } catch (e) {} }
+  if (!s) { s = JSON.stringify(fn(p)); try { if (s.length < 95000) c.put(k, s, CACHE_SEC); } catch (e) {} }
   if (p.action === 'day' || p.action === 'month' || p.action === 'dashboard') {
     const v = viewer_(p);
     if (!seesLeave_(v)) {
@@ -674,9 +677,22 @@ function authorize() {
 }
 
 function installTriggers() {
-  ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'dailySummary').forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t => ['dailySummary', 'keepWarm'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailySummary').timeBased().everyDays(1).atHour(17).nearMinute(0).inTimezone(TZ).create();
-  Logger.log('ตั้งสรุปประจำวัน 17:00 แล้ว');
+  ScriptApp.newTrigger('keepWarm').timeBased().everyMinutes(5).create();
+  Logger.log('ตั้งสรุปประจำวัน 17:00 + อุ่นเครื่องทุก 5 นาทีแล้ว');
+}
+
+// อุ่นเครื่องทุก 5 นาที (06:30–18:30): คำนวณหน้ารายวัน/รายเดือน/บัตรของวันนี้เตรียมไว้ในแคช
+// → คนเปิดเว็บได้คำตอบจากแคช ไม่ต้องรอคำนวณ และ Apps Script ไม่หลับ
+function keepWarm() {
+  const now = new Date(), hm = Utilities.formatDate(now, TZ, 'HH:mm');
+  if (hm < '06:30' || hm > '18:30') return;
+  VIEWER_ = { role: 'admin', key: '', name: 'ระบบ', via: 'sys' };
+  const date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), c = CacheService.getScriptCache();
+  [[{ action: 'day', type: 'teacher', date }, day_], [{ action: 'month', type: 'teacher', month: date.slice(0, 7) }, month_], [{ action: 'cards' }, cards_]].forEach(([p, fn]) => {
+    try { const k = cacheKey_(p); if (!c.get(k)) { const s = JSON.stringify(fn(Object.assign({ pw: settings_().TEACHER_PASSWORD, __internal: true }, p))); if (s.length < 95000) c.put(k, s, CACHE_SEC); } } catch (e) {}
+  });
 }
 
 // สรุปของวัน (ค่าเริ่มต้น = วันนี้) → เขียน/แทนที่ 1 แถวในแท็บ "สรุปประจำวัน"
