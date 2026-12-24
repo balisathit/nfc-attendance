@@ -1195,7 +1195,9 @@ function suandok_(p) {
     (plan[k] = plan[k] || []).indexOf(t) < 0 && plan[k].push(t);
   });
   const swaps = {};                                    // วันที่ → [{from, to, type}]
-  tab('สลับสอน').forEach(r => { const d = dstr_(r[0]); (swaps[d] = swaps[d] || []).push({ type: String(r[1] || ''), from: String(r[2] || '').trim(), to: String(r[3] || '').trim() }); });
+  const swapRows = [];
+  tab('สลับสอน').forEach(r => { const d = dstr_(r[0]); const sw = { date: d, type: String(r[1] || '').trim(), from: String(r[2] || '').trim(), to: String(r[3] || '').trim() };
+    swapRows.push(sw); (swaps[d] = swaps[d] || []).push(sw); });
 
   const rows = reportRows_(true);
   const byFirst = {};
@@ -1226,6 +1228,32 @@ function suandok_(p) {
       return o;
     });
     return { date: d.date, set: d.set, note: d.note, teachers: list };
+  });
+  // สอนแทน / ค้างสอน (จากแท็บสลับสอน): "แทน" = ครูที่มาสอน สอนแทนครูตามตาราง → ครูตามตารางค้างสอนคืน 1 วัน
+  //                                        "ค้างสอนคืน N วัน" = ครูที่มาสอน สอนคืนให้ครูตามตาราง → ลดค้าง N วัน
+  const owe = {};                                      // ผู้ค้าง → { เจ้าของวัน(short): วัน }
+  const sub = {};                                      // ผู้สอนแทน → [{date, for}]
+  const ensure = r => { const k = personKey_(r); return sum[k] || (sum[k] = { key: k, name: String(r[P.NAME]), days: 0, came: 0, late: 0, early: 0, missing: 0 }); };
+  swapRows.filter(sw => sw.date >= from && sw.date <= to && sw.date <= todayStr && sw.from && sw.to).sort((a, b) => a.date.localeCompare(b.date)).forEach(sw => {
+    const rf = match(sw.from), rt = match(sw.to);
+    if (/คืน/.test(sw.type)) {                       // to สอนคืนให้ from
+      if (!rt) return;
+      const n = Number((/(\d+)/.exec(sw.type) || [])[1]) || 1;
+      const k = personKey_(rt), o = owe[k] || (owe[k] = {});
+      o[sw.from] = (o[sw.from] || 0) - n; ensure(rt);
+    } else if (/แทน/.test(sw.type)) {               // to สอนแทน from
+      if (rt) { (sub[personKey_(rt)] = sub[personKey_(rt)] || []).push({ date: sw.date, who: sw.from }); ensure(rt); }
+      if (rf) { const k = personKey_(rf), o = owe[k] || (owe[k] = {}); o[sw.to] = (o[sw.to] || 0) + 1; ensure(rf); }
+    }
+  });
+  Object.keys(sum).forEach(k => {
+    const s = sum[k], subs = sub[k] || [], o = owe[k] || {};
+    s.sub = subs.length;
+    s.subFor = subs.map(x => x.who).filter((w, i, a) => a.indexOf(w) === i);
+    s.subNote = subs.map(x => thDate_(x.date) + ' แทน ' + x.who).join('\n');
+    const owed = Object.keys(o).filter(w => o[w] > 0);
+    s.owe = owed.reduce((a, w) => a + o[w], 0);
+    s.oweTo = owed.map(w => w + (o[w] > 1 ? ' ' + o[w] + ' วัน' : ''));
   });
   return { ok: true, open: isOpen_(), from, to, tin, tout, days: out.reverse(),
            summary: Object.keys(sum).map(k => sum[k]).sort((a, b) => a.name.localeCompare(b.name, 'th')), unmatched: Object.keys(unmatched) };

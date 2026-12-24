@@ -786,8 +786,10 @@ function printMonth(d) {
 /* ================= สอนสวนดอก ================= */
 function renderSuandok(d) {
   const chip = (t, n) => t ? `<span class="tc ${n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a'}" style="display:inline-block;min-width:58px">${esc(t)}</span>` : '<span class="tc x" style="display:inline-block;min-width:58px">ไม่แตะ</span>';
-  const sum = sortList(d.summary, 'sd', { name: x => x.name, days: x => x.days, came: x => x.came, late: x => x.late, early: x => x.early, missing: x => x.missing }).map(x => `<tr><td class="nmc"><b>${esc(x.name)}</b></td><td class="num">${x.days}</td><td class="num">${x.came}</td>
-    <td class="num">${x.late ? `<span class="chip l">${x.late}</span>` : 0}</td><td class="num">${x.early}</td><td class="num">${x.missing ? `<span class="chip x">${x.missing}</span>` : 0}</td></tr>`).join('');
+  const sum = sortList(d.summary, 'sd', { name: x => x.name, days: x => x.days, came: x => x.came, late: x => x.late, early: x => x.early, missing: x => x.missing, sub: x => x.sub || 0, owe: x => x.owe || 0 }).map(x => `<tr><td class="nmc"><b>${esc(x.name)}</b></td><td class="num">${x.days}</td><td class="num">${x.came}</td>
+    <td class="num">${x.late ? `<span class="chip l">${x.late}</span>` : 0}</td><td class="num">${x.early}</td><td class="num">${x.missing ? `<span class="chip x">${x.missing}</span>` : 0}</td>
+    <td class="num" title="${esc(x.subNote || '')}">${x.sub ? `${x.sub} <span class="muted small">(${esc(x.subFor.join(', '))})</span>` : '–'}</td>
+    <td class="num">${x.owe ? `<span class="chip l">${x.owe}</span> <span class="muted small">(คืนให้ ${esc(x.oweTo.join(', '))})</span>` : '–'}</td></tr>`).join('');
   const days = d.days.map(day => `<div class="card"><div class="eyebrow">ชุดตาราง ${esc(day.set)}${day.note ? ' · ' + esc(day.note) : ''}</div><h2>${thDate(day.date)}</h2>
     ${day.date > today() ? '<p class="muted small">ยังไม่ถึงวัน</p>' : ''}
     ${day.teachers.map(t => `<div class="crow"><div><b>${esc(t.name)}</b>${t.swap ? ' <span class="chip l">มาสอนแทน</span>' : ''}${!t.key ? ' <span class="chip x">ไม่พบในรายชื่อ</span>' : ''}</div>
@@ -795,7 +797,7 @@ function renderSuandok(d) {
   return `<div class="bar"><span class="meta"><b>สอนสวนดอก</b> · งานวันหยุด แยกจากงานปกติ · ตรงเวลาถึง ${esc(d.tin)} · เลิก ${esc(d.tout)}</span><button class="btn sm" id="reload">รีเฟรช</button></div>
   ${d.unmatched.length ? `<div class="daybar hol"><span>ชื่อในตารางสอนที่จับคู่กับรายชื่อครูไม่ได้: ${d.unmatched.map(esc).join(', ')}</span></div>` : ''}
   <div class="card"><div class="eyebrow">ตั้งแต่ ${thShort(d.from)} · นับเฉพาะวันที่ผ่านมาแล้ว</div><h2>สรุปรายคน</h2>
-    <div class="scroll"><table class="t"><thead><tr>${sh('sd', 'name', 'ชื่อ')}${sh('sd', 'days', 'วันที่ต้องสอน', 'num')}${sh('sd', 'came', 'มา', 'num')}${sh('sd', 'late', 'สาย', 'num')}${sh('sd', 'early', 'กลับก่อน', 'num')}${sh('sd', 'missing', 'ไม่แตะ', 'num')}</tr></thead><tbody>${sum || '<tr><td colspan="6" class="empty">ยังไม่มีวันเรียน</td></tr>'}</tbody></table></div>
+    <div class="scroll"><table class="t"><thead><tr>${sh('sd', 'name', 'ชื่อ')}${sh('sd', 'days', 'วันที่ต้องสอน', 'num')}${sh('sd', 'came', 'มา', 'num')}${sh('sd', 'late', 'สาย', 'num')}${sh('sd', 'early', 'กลับก่อน', 'num')}${sh('sd', 'missing', 'ไม่แตะ', 'num')}${sh('sd', 'sub', 'สอนแทน (ให้ใคร)', 'num')}${sh('sd', 'owe', 'ค้างสอน (ต้องคืนให้ใคร)', 'num')}</tr></thead><tbody>${sum || '<tr><td colspan="8" class="empty">ยังไม่มีวันเรียน</td></tr>'}</tbody></table></div>
     <p class="muted small" style="margin:10px 0 0">วันเรียน ตารางสอน และการสลับสอน ดึงจากชีตห้องเรียนออนไลน์ · ตั้งเวลาเข้า-ออกที่แท็บตั้งค่า (SUANDOK_IN / SUANDOK_OUT)</p></div>
   ${days}`;
 }
