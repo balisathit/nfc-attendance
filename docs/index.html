@@ -221,7 +221,7 @@ function setWho(v) { try { localStorage.setItem('nfc_by', v); } catch (e) {} }
 
 /* ---------- ล็อกอิน LINE ----------
  * config → (มี LIFF) โหลด SDK → liff.login → ID token → Apps Script ตรวจ → sess 30 วัน เก็บในเครื่อง
- * ครั้งแรกเลือกชื่อ + เบอร์โทร 4 ตัวท้าย · รหัส ADMIN/HR ยังใช้ได้เป็นทางสำรอง */
+ * ครั้งแรกเลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย · รหัส ADMIN/HR ยังใช้ได้เป็นทางสำรอง */
 const AUTH = { cfg: null, me: null, liff: false };
 function sess() { try { return localStorage.getItem('nfc_sess') || ''; } catch (e) { return S._sess || ''; } }
 function setSess(t) { try { t ? localStorage.setItem('nfc_sess', t) : localStorage.removeItem('nfc_sess'); } catch (e) { S._sess = t; } }
@@ -309,9 +309,9 @@ function meModal() {
 }
 function verifyModal(r, tok) {
   const m = modal(`<div class="eyebrow">ล็อกอินครั้งแรก · LINE: ${esc(r.lineName)}</div><h2>ยืนยันตัวตน</h2>
-    <p class="muted small">เลือกชื่อของท่าน${r.firstAdmin ? '' : ' แล้วใส่เบอร์โทร 4 ตัวท้ายที่ให้ไว้กับโรงเรียน'} · ทำครั้งเดียว ครั้งต่อไปเข้าได้เลย · เฉพาะบุคลากรโรงเรียน</p>
+    <p class="muted small">เลือกชื่อของท่าน${r.firstAdmin ? '' : ' แล้วใส่เลขบัตรประชาชน 4 ตัวท้ายของท่าน'} · ทำครั้งเดียว ครั้งต่อไปเข้าได้เลย · เฉพาะบุคลากรโรงเรียน</p>
     <form id="vF"><select id="vK" required style="width:100%;margin:6px 0"><option value="">— เลือกชื่อ —</option>${r.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
-    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เบอร์</p>' : '<input id="vP" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เบอร์โทร 4 ตัวท้าย" required style="width:100%;margin:6px 0;font-size:20px;letter-spacing:6px;text-align:center">'}
+    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เลข</p>' : '<input id="vP" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เลขบัตร ปชช. 4 ตัวท้าย" required style="width:100%;margin:6px 0;font-size:20px;letter-spacing:6px;text-align:center">'}
     <div id="vE"></div><button class="btn pri" id="vB">ยืนยัน</button></form>`);
   m.querySelector('#vF').onsubmit = async e => {
     e.preventDefault();
@@ -972,10 +972,10 @@ function usersBox(r) {
       ${u.status === 'ใช้งาน' ? `<button class="btn sm" data-st="${esc(u.uid)}|ระงับ">ระงับ</button>` : `<button class="btn sm pri" data-st="${esc(u.uid)}|ใช้งาน">${u.status === 'ล็อก' ? 'ปลดล็อก' : 'เปิดใช้งาน'}</button>`}
       <button class="linkbtn" data-del="${esc(u.uid)}">ลบ</button></div></div>`).join('') || '<p class="muted small">ยังไม่มีใครล็อกอิน</p>';
   const ph = r.phones.map(x => `<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1">${x.set ? '✅' : '⬜'} ${esc(x.name)}</span>
-    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'เบอร์โทร'}" style="width:140px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
+    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'มีแล้ว · พิมพ์เพื่อเปลี่ยน' : '4 ตัวท้าย'}" maxlength="13" style="width:140px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
   return `<hr><div class="eyebrow">ผู้ใช้ LINE (${r.users.length})</div>${users}
-    <details style="margin-top:10px"><summary class="small"><b>เบอร์โทรสำหรับยืนยันตัวตนครั้งแรก</b> · ตั้งแล้ว ${r.phones.filter(x => x.set).length}/${r.phones.length}</summary>
-    <p class="muted small">ระบบเก็บแบบเข้ารหัส ใช้แค่ 4 ตัวท้าย · พิมพ์เบอร์ลงคอลัมน์ L ในแท็บบุคคลแล้วรัน hashPhones ก็ได้</p>${ph}</details>`;
+    <details style="margin-top:10px"><summary class="small"><b>เลขยืนยันตัวตนครั้งแรก (บัตร ปชช. 4 ตัวท้าย)</b> · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</summary>
+    <p class="muted small">เก็บแค่ 4 ตัวท้ายแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</details>`;
 }
 function bindUsers(body, call) {
   body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));

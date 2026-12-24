@@ -56,7 +56,7 @@ const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุ�
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
 const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10, PHONE: 11 };
-const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เบอร์โทร 4 ตัวท้าย'];
+const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน', 'เลขบัตร ปชช. 4 ตัวท้าย (ลบเองหลังล็อกอิน)'];
 const SH_WT = 'เวลางาน';                  // เวลางานรายวัน (ทับเวลาปกติในแท็บตั้งค่า เฉพาะวันนั้น)
 const WT_HEADER = ['วันที่', 'ตรงเวลาถึง', 'เลิกงาน', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const FORGOT_LIMIT = 3;                   // ลืมบัตรเกินกี่ครั้งต่อเดือน → แจ้งในสรุปตอนเย็น
@@ -94,7 +94,7 @@ const DEFAULT_SETTINGS = [
   ['SUANDOK_OUT', '15:30', 'สอนสวนดอก: แตะออกก่อนเวลานี้ = กลับก่อนเวลา'],
   ['LINE_CHANNEL_ID', '', 'ล็อกอิน LINE: Channel ID ของช่อง LINE Login (ไม่ใช่รหัสลับ)'],
   ['LIFF_ID', '', 'ล็อกอิน LINE: LIFF ID ของแอปที่ชี้มาหน้าเว็บรายงาน · ว่าง = ยังไม่เปิดล็อกอิน LINE'],
-  ['ADMIN_LINE_IDS', '', 'LINE userId ของแอดมินคนแรก (คั่นด้วย ,) · ล็อกอินครั้งแรกได้บทบาทแอดมินทันที ไม่ต้องใส่เบอร์'],
+  ['ADMIN_LINE_IDS', '', 'LINE userId ของแอดมินคนแรก (คั่นด้วย ,) · ล็อกอินครั้งแรกได้บทบาทแอดมินทันที ไม่ต้องใส่เลขยืนยัน'],
   ['ADMIN_PASSWORD', '', 'รหัสผู้ดูแลระบบ ใช้ปุ่ม "ผู้ดูแลระบบ" บนหน้าเว็บ (สลับโหมดทดสอบ/ใช้งานจริง และตั้งรหัส) · ตั้งในชีตนี้เท่านั้น'],
 ];
 
@@ -245,7 +245,7 @@ function isOpen_() { return String(settings_().OPEN_MODE || '').trim().toUpperCa
 
 /* ========================= ล็อกอิน LINE + บทบาท =========================
  * เว็บ → LIFF → ID token → Apps Script ตรวจกับ LINE (ใช้แค่ Channel ID ไม่มีรหัสลับ) → ออก sess 30 วัน
- * ครั้งแรก: เลือกชื่อตัวเอง + เบอร์โทร 4 ตัวท้าย (คอลัมน์ L แท็บบุคคล เก็บแบบเข้ารหัสทางเดียว) · ผิด 5 ครั้ง = ล็อก
+ * ครั้งแรก: เลือกชื่อตัวเอง + เลขบัตรประชาชน 4 ตัวท้าย (คอลัมน์ L แท็บบุคคล เก็บแค่ 4 ตัว เข้ารหัสทางเดียว · ล็อกอินสำเร็จแล้วลบทิ้ง) · ผิด 5 ครั้ง = ล็อก
  * เฉพาะบุคลากรโรงเรียน (ประเภท ผู้บริหาร/ครู/บุคลากร) · นักศึกษาฝึกสอนและบัตรสำรองล็อกอินไม่ได้
  * รหัส ADMIN_PASSWORD / HR_PASSWORD / TEACHER_PASSWORD ยังใช้ได้เป็นทางสำรองฉุกเฉิน */
 const SH_USER = 'ผู้ใช้';
@@ -265,7 +265,7 @@ function pinSalt_() {
   return s;
 }
 function pinHash_(key, pin) { return '#' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pinSalt_() + '|' + key + '|' + pin, Utilities.Charset.UTF_8)).slice(0, 32); }
-// แปลงเบอร์ 4 ตัวท้ายที่แอดมินพิมพ์ในคอลัมน์ L เป็นค่าเข้ารหัส (ตัวเลขจริงไม่ค้างในชีต)
+// แปลงเลข 4 ตัวท้ายที่แอดมินพิมพ์ในคอลัมน์ L เป็นค่าเข้ารหัส (ตัวเลขจริงไม่ค้างในชีต)
 function hashPhones_() {
   const { sh, rows } = peopleRows_();
   rows.forEach((r, i) => {
@@ -276,7 +276,7 @@ function hashPhones_() {
     sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? pinHash_(personKey_(r), pin) : '');
   });
 }
-function hashPhones() { hashPhones_(); Logger.log('เข้ารหัสเบอร์แล้ว'); }
+function hashPhones() { hashPhones_(); Logger.log('เข้ารหัสเลข 4 ตัวท้ายแล้ว'); }
 function usersSheet_() { return ensureSheet_(SH_USER, USER_HEADER, 'A:C'); }
 function users_() {
   const sh = usersSheet_();
@@ -479,7 +479,7 @@ function login_(p) {
     return { ok: true, sess: newSession_(u.uid), me: me_(u) };
   }
   if (u && u.status === 'ระงับ') throw new Error('บัญชีนี้ถูกระงับ ติดต่อแอดมิน');
-  if (u && u.status === 'ล็อก') throw new Error('ใส่เบอร์ผิดเกิน ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก');
+  if (u && u.status === 'ล็อก') throw new Error('ใส่เลขผิดเกิน ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก');
   const taken = {};
   list.filter(x => x.status === 'ใช้งาน').forEach(x => taken[x.key] = 1);
   const admins = String(settings_().ADMIN_LINE_IDS || '').split(/[,\s]+/).filter(x => x);
@@ -505,21 +505,24 @@ function verify_(p) {
     const isAdmin = admins.indexOf(L.sub) >= 0;
     if (!isAdmin) {
       const h = String(r[P.PHONE] || '').trim();
-      if (!h) throw new Error('ยังไม่ได้ลงเบอร์โทรของท่านในระบบ ติดต่อฝ่ายบุคคล/แอดมิน');
+      if (!h) throw new Error('ยังไม่ได้ลงเลขยืนยันตัวตนของท่านในระบบ ติดต่อฝ่ายบุคคล/แอดมิน');
       const pin = String(p.pin || '').replace(/\D/g, '');
       if (pin.length !== 4 || pinHash_(key, pin) !== h) {
         const wrong = (u ? u.wrong : 0) + 1;
         const st = wrong >= PIN_TRIES ? 'ล็อก' : 'รอยืนยัน';
         if (u) sh.getRange(u.row, 2, 1, 6).setValues([[L.name, key, r[P.NAME], 'ครู', st, wrong]]);
         else sh.appendRow([L.sub, L.name, key, r[P.NAME], 'ครู', st, wrong, '', nowText_(), '']);
-        throw new Error(st === 'ล็อก' ? 'ใส่ผิดครบ ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก' : 'เบอร์โทร 4 ตัวท้ายไม่ตรง (เหลืออีก ' + (PIN_TRIES - wrong) + ' ครั้ง)');
+        throw new Error(st === 'ล็อก' ? 'ใส่ผิดครบ ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก' : 'เลขบัตรประชาชน 4 ตัวท้ายไม่ตรง (เหลืออีก ' + (PIN_TRIES - wrong) + ' ครั้ง)');
       }
     }
     // บทบาทเริ่มต้น: แอดมินคนแรก / ประเภท "ผู้บริหาร" / นอกนั้นครู — แอดมินปรับภายหลัง
     const role = isAdmin ? 'แอดมิน' : String(r[P.TYPE]).trim() === 'ผู้บริหาร' ? 'ผู้บริหาร' : 'ครู';
-    const vals = [L.sub, L.name, key, r[P.NAME], role, 'ใช้งาน', 0, nowText_(), nowText_(), isAdmin ? 'ADMIN_LINE_IDS' : 'ยืนยันด้วยเบอร์โทร'];
+    const vals = [L.sub, L.name, key, r[P.NAME], role, 'ใช้งาน', 0, nowText_(), nowText_(), isAdmin ? 'ADMIN_LINE_IDS' : 'ยืนยันด้วยเลขบัตร 4 ตัวท้าย'];
     if (u) sh.getRange(u.row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
     sh.getRange('A:C').setNumberFormat('@');
+    // ล็อกอินสำเร็จ → ลบเลข 4 ตัวท้ายของคนนี้ทิ้ง (ไม่ต้องใช้อีกแล้ว)
+    const pr = peopleRows_(), pi = rowOf_(key, pr.rows);
+    pr.sh.getRange(pi + 2, P.PHONE + 1).setValue('');
   } finally { lock.releaseLock(); }
   const nu = users_().list.find(x => x.uid === L.sub);
   return { ok: true, sess: newSession_(nu.uid), me: me_(nu) };
@@ -1722,7 +1725,7 @@ function admin_(p) {
       const { sh, rows } = peopleRows_();
       const i = rowOf_(p.key, rows);
       const d = String(p.value || '').replace(/\D/g, '');
-      if (d && d.length < 4) throw new Error('ใส่เบอร์โทรอย่างน้อย 4 ตัวท้าย');
+      if (d && d.length < 4) throw new Error('ใส่ตัวเลข 4 ตัวท้าย');
       sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? pinHash_(personKey_(rows[i]), d.slice(-4)) : '');
     } else if (op === 'setpw') {
       const v = String(p.value || '').trim();
