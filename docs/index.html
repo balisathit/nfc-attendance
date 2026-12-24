@@ -797,7 +797,7 @@ function renderSuandok(d) {
   return `<div class="bar"><span class="meta"><b>สอนสวนดอก</b> · งานวันหยุด แยกจากงานปกติ · ตรงเวลาถึง ${esc(d.tin)} · เลิก ${esc(d.tout)}</span><button class="btn sm" id="reload">รีเฟรช</button></div>
   ${d.unmatched.length ? `<div class="daybar hol"><span>ชื่อในตารางสอนที่จับคู่กับรายชื่อครูไม่ได้: ${d.unmatched.map(esc).join(', ')}</span></div>` : ''}
   <div class="card"><div class="eyebrow">ตั้งแต่ ${thShort(d.from)} · นับเฉพาะวันที่ผ่านมาแล้ว</div><h2>สรุปรายคน</h2>
-    <div class="scroll"><table class="t"><thead><tr>${sh('sd', 'name', 'ชื่อ')}${sh('sd', 'days', 'วันที่ต้องสอน', 'num')}${sh('sd', 'sub', 'สอนแทน (ให้ใคร)', 'num')}${sh('sd', 'owe', 'ค้างสอน (ต้องคืนให้ใคร)', 'num')}${sh('sd', 'came', 'มา', 'num')}${sh('sd', 'late', 'สาย', 'num')}${sh('sd', 'early', 'กลับก่อน', 'num')}${sh('sd', 'missing', 'ไม่แตะ', 'num')}</tr></thead><tbody>${sum || '<tr><td colspan="8" class="empty">ยังไม่มีวันเรียน</td></tr>'}</tbody></table></div>
+    <div class="scroll"><table class="t"><thead><tr>${sh('sd', 'name', 'ชื่อ')}${sh('sd', 'days', 'วันที่สอน', 'num')}${sh('sd', 'sub', 'สอนแทน (ให้ใคร)', 'num')}${sh('sd', 'owe', 'ค้างสอน (ต้องคืนให้ใคร)', 'num')}${sh('sd', 'came', 'มา', 'num')}${sh('sd', 'late', 'สาย', 'num')}${sh('sd', 'early', 'กลับก่อน', 'num')}${sh('sd', 'missing', 'ไม่แตะ', 'num')}</tr></thead><tbody>${sum || '<tr><td colspan="8" class="empty">ยังไม่มีวันเรียน</td></tr>'}</tbody></table></div>
     <p class="muted small" style="margin:10px 0 0">วันเรียน ตารางสอน และการสลับสอน ดึงจากชีตห้องเรียนออนไลน์ · ตั้งเวลาเข้า-ออกที่แท็บตั้งค่า (SUANDOK_IN / SUANDOK_OUT)</p></div>
   ${days}`;
 }
