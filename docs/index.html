@@ -953,7 +953,7 @@ function devBox(r) {
   const ds = r.devices || [];
   if (!ds.length) return '';
   const ipOk = ip => /^\d{1,3}(\.\d{1,3}){3}$/.test(ip);
-  return `<hr><div class="eyebrow">เครื่องสแกน · ต้องต่อ WiFi โรงเรียน</div>` + ds.map(d => {
+  return `<div class="eyebrow">เครื่องสแกน · ต้องต่อ WiFi โรงเรียน</div>` + ds.map(d => {
     const old = !d.at || (r.now || Date.now()) - d.at > 15 * 60000;
     const base = ipOk(d.ip) ? 'http://' + d.ip : 'http://' + d.host + '.local';
     return `<div style="padding:8px 0;border-bottom:1px solid var(--line)">
@@ -988,7 +988,10 @@ function adminPanel(body, getApw) {
     body.innerHTML = '<p><span class="spin"></span>กำลังดำเนินการ…</p>';
     try {
       const r = await api(Object.assign({ action: 'admin', apw: getApw() }, extra));
-      body.innerHTML = `
+      const AT = [['mode', '⚙ โหมดและรหัส'], ['users', '👤 ผู้ใช้ LINE' + (r.line ? ' (' + r.users.length + ')' : '')], ['pin', '🔢 เลขยืนยันตัวตน'], ['bot', '🕘 บอท MONDAY'], ['dev', '📟 เครื่องสแกน']];
+      const at = AT.some(a => a[0] === S.admTab) ? S.admTab : 'mode';
+      body.innerHTML = `<div class="seg" style="margin:4px 0 14px;flex-wrap:wrap">${AT.map(([k, t]) => `<button data-at="${k}" class="${at === k ? 'on' : ''}">${t}</button>`).join('')}</div>
+        <section data-sec="mode">
         <div class="msg ${r.open ? '' : 'ok'}" style="background:${r.open ? 'var(--goldt)' : 'var(--greent)'}">สถานะตอนนี้: ${r.open ? (r.line ? 'โหมดทดสอบ (ทุกคนดูได้ · แก้ไขต้องเข้าสู่ระบบ LINE หรือรหัสสำรอง)' : 'โหมดทดสอบ (ทุกคนดูและติ๊กได้ ไม่ต้องใช้รหัส)') : (r.line ? 'ใช้งานจริง (ต้องเข้าสู่ระบบ LINE)' : 'ใช้งานจริง (ต้องใช้รหัส)')}</div>
         <div class="row"><input type="password" id="pView" placeholder="${r.hasView ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sView">ตั้งรหัสดูรายงาน</button></div>
         <div class="row"><input type="password" id="pHr" placeholder="${r.hasHr ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sHr">ตั้งรหัสฝ่ายบุคคล</button></div>
@@ -996,9 +999,18 @@ function adminPanel(body, getApw) {
         <p class="muted small" style="margin:2px 0 6px">${r.testTime ? 'เปิดอยู่: การแตะบัตรจะถูกบันทึกเป็นเวลา <b>' + r.testTime + ' น.</b> ของวันนั้น' : 'ปิดอยู่: บันทึกตามเวลาจริง'} · จอเครื่องสแกนยังแสดงเวลาจริง</p>
         <div class="row"><input type="time" id="tT" value="${r.testTime || '08:25'}"><button class="btn sm" id="sT">ตั้งเวลา</button>${r.testTime ? '<button class="btn sm" id="cT">ปิดนาฬิกาทดสอบ</button>' : ''}</div>
         <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
-        ${devBox(r)}${botBox(r)}${usersBox(r)}
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
-        <p class="muted small">รหัสดูรายงาน = ผู้บริหารและครูที่ได้รับอนุญาต · รหัสฝ่ายบุคคล = ใช้ติ๊กลา/ไปราชการ/วันหยุด</p>`;
+        <p class="muted small">รหัสดูรายงาน ฝ่ายบุคคล และผู้ดูแล ใช้เป็นทางสำรองตอนฉุกเฉิน · ปกติใช้ล็อกอิน LINE</p></section>
+        <section data-sec="dev">${devBox(r) || '<p class="muted">ยังไม่มีเครื่องส่งสถานะเข้ามา</p>'}</section>
+        <section data-sec="bot">${botBox(r)}</section>
+        ${usersBox(r)}`;
+      const show = k => {
+        S.admTab = k;
+        body.querySelectorAll('[data-sec]').forEach(x => x.style.display = x.dataset.sec === k ? '' : 'none');
+        body.querySelectorAll('[data-at]').forEach(x => x.classList.toggle('on', x.dataset.at === k));
+      };
+      body.querySelectorAll('[data-at]').forEach(b => b.onclick = () => show(b.dataset.at));
+      show(at);
       const g = id => body.querySelector('#' + id);
       g('sView').onclick = () => g('pView').value.trim() && call({ op: 'setpw', which: 'view', value: g('pView').value.trim() });
       g('sHr').onclick = () => g('pHr').value.trim() && call({ op: 'setpw', which: 'hr', value: g('pHr').value.trim() });
@@ -1014,7 +1026,7 @@ function adminPanel(body, getApw) {
 }
 // แผงแอดมิน: ผู้ใช้ LINE + เบอร์โทรยืนยันตัวตน
 function usersBox(r) {
-  if (!r.line) return `<hr><p class="muted small">ล็อกอิน LINE ยังไม่เปิด · ใส่ LINE_CHANNEL_ID และ LIFF_ID ในแท็บตั้งค่า</p>`;
+  if (!r.line) return `<section data-sec="users"><p class="muted small">ล็อกอิน LINE ยังไม่เปิด · ใส่ LINE_CHANNEL_ID และ LIFF_ID ในแท็บตั้งค่า</p></section><section data-sec="pin"><p class="muted small">ใช้ได้เมื่อเปิดล็อกอิน LINE</p></section>`;
   const st = u => u.status === 'ใช้งาน' ? '' : `<span class="chip ${u.status === 'ล็อก' ? 'x' : 'l'}">${esc(u.status)}${u.wrong ? ' · ผิด ' + u.wrong : ''}</span>`;
   const users = r.users.map(u => `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
     <div><b>${esc(u.name || '-')}</b> <span class="muted small">LINE: ${esc(u.lineName)} · ใช้ล่าสุด ${esc(String(u.last).slice(5))}</span> ${st(u)}</div>
@@ -1023,16 +1035,16 @@ function usersBox(r) {
       <button class="linkbtn" data-del="${esc(u.uid)}">ลบ</button></div></div>`).join('') || '<p class="muted small">ยังไม่มีใครล็อกอิน</p>';
   const ph = r.phones.map(x => `<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1">${x.set ? '✅' : '⬜'} ${esc(x.name)}</span>
     <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'มีแล้ว · พิมพ์เพื่อเปลี่ยน' : '4 ตัวท้าย'}" maxlength="13" style="width:140px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
-  return `<hr><div class="eyebrow">ผู้ใช้ LINE (${r.users.length})</div>${users}
-    <details style="margin-top:10px"><summary class="small"><b>เลขยืนยันตัวตนครั้งแรก (บัตร ปชช. 4 ตัวท้าย)</b> · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</summary>
-    <p class="muted small">เก็บแค่ 4 ตัวท้ายแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</details>`;
+  return `<section data-sec="users"><div class="eyebrow">ผู้ใช้ LINE (${r.users.length}) · เปลี่ยนบทบาท ระงับ ปลดล็อก</div>${users}</section>
+    <section data-sec="pin"><div class="eyebrow">เลขยืนยันตัวตนครั้งแรก (บัตร ปชช. 4 ตัวท้าย) · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</div>
+    <p class="muted small">เก็บแค่ 4 ตัวท้ายแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</section>`;
 }
 // บอท MONDAY: token (รหัสลับ ตั้งได้อย่างเดียว ไม่แสดงกลับ) · ลิงก์ webhook · สวิตช์
 function botBox(r) {
   const b = r.bot;
   if (!b) return '';
   const sw = (k, t) => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-bf="${k}" ${b.flags[k] ? 'checked' : ''}>${t}</label>`;
-  return `<hr><div class="eyebrow">บอท MONDAY 🕘</div>
+  return `<div class="eyebrow">บอท MONDAY 🕘</div>
     <div class="small">Channel access token: ${b.token ? '<span class="chip o">ตั้งแล้ว</span>' : '<span class="chip x">ยังไม่ได้ตั้ง</span>'}</div>
     <div class="row" style="margin-top:6px"><input type="password" id="botTok" placeholder="วาง Channel access token (long-lived)" style="flex:1 1 320px;width:100%" autocomplete="off"><button class="btn sm" id="botTokSave">บันทึก token</button></div>
     ${b.webhook ? `<div class="small" style="margin-top:6px">Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</div>
