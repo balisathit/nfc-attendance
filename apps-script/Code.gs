@@ -547,7 +547,7 @@ function tap_(p) {
     const last = log.getLastRow();
     let firstIn = null, firstOut = null, lastTap = null, inTxt = '', inNote = '', outTxt = '', outNote = '';
     if (last > 1) {
-      const start = Math.max(2, last - 1500);
+      const start = Math.max(2, last - 600);          // วันหนึ่งมีไม่กี่ร้อยแถว อ่านแค่ท้ายชีต (เร็วขึ้น)
       const vals = log.getRange(start, 1, last - start + 1, LOGC).getValues();
       for (let i = vals.length - 1; i >= 0; i--) {
         const v = vals[i];

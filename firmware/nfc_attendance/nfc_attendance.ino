@@ -23,12 +23,18 @@
  *         เวลาเข้างาน/เลิกงาน/เวลาตัด และเวลาเข้า-ออกของวันนี้ มาจากชีตพร้อมรายชื่อ (ทุก 3 นาที)
  *         เครื่องจำการแตะของวันนี้ไว้ใน /today.txt (ปิดเปิดเครื่องแล้วไม่ลืม)
  *         บัตรที่เครื่องไม่รู้จัก (เช่น บัตรสำรองที่ให้ยืม) ขึ้น "กำลังตรวจสอบบัตร" แล้วแสดงตามคำตอบของชีต
+ *  - 2.4: WiFi หลุด → ต่อใหม่เองทุก 30 วินาที · หลุดเกิน 5 นาที → รีสตาร์ท · เลือก Deco ที่สัญญาณแรงที่สุด
+ *         (และย้ายเองถ้าสัญญาณอ่อนค้างนาน) · เหตุการณ์ log เก็บในไฟล์ /events.txt ไม่หายตอนเน็ตหลุด/รีสตาร์ท
+ *         watchdog ไม่ตัดระหว่างรอชีต (เดิมรีสตาร์ทเองตอนชีตตอบช้า) · ตั้งเวลา connect/timeout ให้สั้นลง
+ *         อ่านบัตรพลาด (สัญญาณหลอก) นับอย่างเดียว ไม่ลง log · กำลังรับ RC522 สูงสุด (RC_GAIN ใน config.h)
+ *         เวลาเข้างาน/เลิกงานเฉพาะคน และเวลางานรายวัน มาจากชีตพร้อมรายชื่อ · ตั้งนาฬิกา NTP ใหม่ถ้ายังไม่ได้เวลา
+ *         หน้าอัปเดตเครื่องมีไอคอน
  *
  * ไลบรารี: MFRC522 (GithubCommunity 1.4.x) · GxEPD2 · U8g2_for_Adafruit_GFX
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
-#define FW_VERSION "2.3.1"
+#define FW_VERSION "2.4.0"
 
 #include "config.h"
 #ifndef OTA_PASS
@@ -149,7 +155,14 @@ MFRC522 rfid(RC_SS, RC_RST);
 
 const char *PEOPLE_FILE = "/people.tsv";
 const char *QUEUE_FILE  = "/queue.txt";
-const char *TODAY_FILE  = "/today.txt";   // การแตะของวันนี้: บรรทัดแรก = วันที่ · ต่อไป uid \t เข้า \t ออก
+const char *TODAY_FILE  = "/today.txt";
+const char *EVENT_FILE  = "/events.txt";  // เหตุการณ์รอส่งขึ้นแท็บ log (ไม่หายตอนเน็ตหลุดหรือรีสตาร์ท)
+const size_t EVENT_MAX_BYTES = 24000;     // เต็มแล้วไม่เพิ่ม (ราว 200 รายการ)
+
+// ค่ากำลังรับของ RC522 (ใส่ใน config.h ได้) · สูงสุด = อ่านสติกเกอร์บนมือถือง่ายขึ้น · ถ้าอ่านพลาดเยอะขึ้นให้ลดเป็น MFRC522::RxGain_43dB
+#ifndef RC_GAIN
+#define RC_GAIN MFRC522::RxGain_max
+#endif   // การแตะของวันนี้: บรรทัดแรก = วันที่ · ต่อไป uid \t เข้า \t ออก
 
 // เวลาตามชีต (นาทีของวัน) — ได้มาพร้อมรายชื่อ · ค่าเริ่มต้นใช้จนกว่าจะโหลดได้
 int onTimeMin = 8 * 60 + 30;              // ตรงเวลา ≤ 08:30
@@ -173,9 +186,6 @@ String serverError;                       // ข้อความ ERR จาก
 volatile bool otaActive = false;          // กำลังอัปเดตเฟิร์มแวร์ → netTask หยุดส่งชั่วคราว
 volatile uint32_t readFailCount = 0;      // อ่านบัตรพลาด (รวมสัญญาณหลอก) ส่งไปกับสถานะเครื่องแล้วเริ่มนับใหม่
 
-// เหตุการณ์ที่รอส่งขึ้นแท็บ log (เก็บในหน่วยความจำ สูงสุด 30 รายการ เต็มแล้วทิ้งอันเก่าสุด)
-struct EvItem { String type, uid, detail; uint32_t ms; time_t ts; };
-std::vector<EvItem> evq;
 #define FS_LOCK()   xSemaphoreTake(fsLock, portMAX_DELAY)
 #define FS_UNLOCK() xSemaphoreGive(fsLock)
 const uint32_t RESULT_SHOW_MS  = 10000;   // แสดงผลหลังแตะ 10 วินาที (ดูเวลา/เซ็นสมุด) · คนต่อไปแตะได้ทันที
@@ -197,13 +207,21 @@ void beepError()   { beep(400); }
 // ======================================================================
 bool timeReady() { return time(nullptr) > 1700000000; }
 
+String clean(const String &s) { String o = s; o.replace("\t", " "); o.replace("\n", " "); o.replace("\r", " "); return o; }
+
+// เหตุการณ์ → ต่อท้ายไฟล์ /events.txt (type \t uid \t detail \t ms \t ts) แล้ว netTask ทยอยส่งพร้อมเวลาจริง
 void addEvent(const String &type, const String &uid, const String &detail, uint32_t ms) {
-  EvItem e{type, uid, detail, ms, timeReady() ? time(nullptr) : 0};
-  xSemaphoreTake(stLock, portMAX_DELAY);
-  if (evq.size() >= 30) evq.erase(evq.begin());
-  evq.push_back(e);
-  xSemaphoreGive(stLock);
+  long ts = timeReady() ? (long)time(nullptr) : 0;
   Serial.printf("เหตุการณ์: %s %s %s\n", type.c_str(), uid.c_str(), detail.c_str());
+  FS_LOCK();
+  File chk = LittleFS.open(EVENT_FILE, "r");
+  size_t sz = chk ? chk.size() : 0;
+  if (chk) chk.close();
+  if (sz < EVENT_MAX_BYTES) {
+    File f = LittleFS.open(EVENT_FILE, "a");
+    if (f) { f.print(clean(type) + "\t" + clean(uid) + "\t" + clean(detail) + "\t" + String(ms) + "\t" + String(ts) + "\n"); f.close(); }
+  }
+  FS_UNLOCK();
 }
 
 String thaiDateTime() {
@@ -370,19 +388,30 @@ void drawIdle() {
 // ======================================================================
 // HTTP → Apps Script
 // ======================================================================
+// เรียกจาก netTask เท่านั้น · ระหว่างรอชีตตอบ ถอดงานนี้ออกจาก watchdog ชั่วคราว
+// (เดิมชีตตอบช้า + redirect 2 ทอด เกิน 60 วินาที → watchdog รีสตาร์ทเครื่อง)
 bool httpGet(const String &url, String &body) {
   if (WiFi.status() != WL_CONNECTED) return false;
-  WiFiClientSecure client;
-  client.setInsecure();                               // ไม่ตรวจใบรับรอง (เครื่องใช้ภายในโรงเรียน)
-  HTTPClient http;
-  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // Apps Script จะ redirect 1 ครั้ง
-  http.setTimeout(15000);
-  if (!http.begin(client, url)) return false;
-  int code = http.GET();
-  bool ok = code == 200;
-  if (ok) body = http.getString();
-  else Serial.printf("HTTP %d\n", code);
-  http.end();
+  bool watched = esp_task_wdt_status(NULL) == ESP_OK;
+  if (watched) esp_task_wdt_delete(NULL);
+  bool ok = false;
+  {
+    WiFiClientSecure client;
+    client.setInsecure();                             // ไม่ตรวจใบรับรอง (เครื่องใช้ภายในโรงเรียน)
+    client.setHandshakeTimeout(12);                   // วินาที
+    HTTPClient http;
+    http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);   // Apps Script จะ redirect 1 ครั้ง
+    http.setConnectTimeout(8000);
+    http.setTimeout(12000);
+    if (http.begin(client, url)) {
+      int code = http.GET();
+      ok = code == 200;
+      if (ok) body = http.getString();
+      else Serial.printf("HTTP %d\n", code);
+      http.end();
+    }
+  }
+  if (watched) { esp_task_wdt_add(NULL); esp_task_wdt_reset(); }
   return ok;
 }
 
@@ -436,7 +465,7 @@ void parsePeopleHeader(const String &head) {
 
 bool refreshPeople() {
   String body;
-  if (!httpGet(baseUrl("people"), body)) return false;
+  if (!httpGet(baseUrl("people") + "&dev=" + DEVICE_NAME + "&fw=" + FW_VERSION, body)) return false;
   if (!body.startsWith("PEOPLE\t")) { Serial.println("people: " + body.substring(0, 60)); return false; }
   int nl = body.indexOf('\n');
   FS_LOCK();
@@ -461,7 +490,8 @@ void loadPeopleHeader() {
 }
 
 // srvIn/srvOut = เวลาเข้า-ออกของวันนี้ตามชีต (ตอนโหลดรายชื่อครั้งล่าสุด)
-bool lookupPerson(const String &uid, String &name, String &group, String &srvIn, String &srvOut) {
+// pOn/pLeave = เวลาตรงเวลา/เลิกงานของคนนี้วันนี้ (เวลางานรายวัน + เวลาเฉพาะคน) · ชีตรุ่นเก่าไม่มี = ว่าง
+bool lookupPerson(const String &uid, String &name, String &group, String &srvIn, String &srvOut, String &pOn, String &pLeave) {
   bool found = false;
   FS_LOCK();
   File f = LittleFS.open(PEOPLE_FILE, "r");
@@ -475,6 +505,8 @@ bool lookupPerson(const String &uid, String &name, String &group, String &srvIn,
       group = c.size() > 2 ? c[2] : "";
       srvIn = c.size() > 4 ? c[4] : "";
       srvOut = c.size() > 5 ? c[5] : "";
+      pOn = c.size() > 6 ? c[6] : "";
+      pLeave = c.size() > 7 ? c[7] : "";
       found = true;
       break;
     }
@@ -560,11 +592,11 @@ void queueAdd(const String &uid, time_t ts) {
   FS_UNLOCK();
 }
 
-// อ่านรายการแรกของคิว (ยังไม่ลบ)
-bool queuePeek(String &line) {
+// อ่านรายการแรกของไฟล์คิว (ยังไม่ลบ) — ใช้ทั้งคิวการแตะ และคิวเหตุการณ์
+bool filePeek(const char *path, String &line) {
   bool got = false;
   FS_LOCK();
-  File f = LittleFS.open(QUEUE_FILE, "r");
+  File f = LittleFS.open(path, "r");
   if (f) {
     while (f.available()) {
       line = f.readStringUntil('\n');
@@ -577,19 +609,21 @@ bool queuePeek(String &line) {
   return got;
 }
 
-// ลบรายการแรกของคิว หลังส่งสำเร็จ (loop เพิ่มได้แค่ท้ายไฟล์ จึงลบหัวไฟล์ได้ปลอดภัยภายใต้ล็อก)
-void queuePop() {
+// ลบรายการแรกของไฟล์คิว หลังส่งสำเร็จ (งานอื่นเพิ่มได้แค่ท้ายไฟล์ จึงลบหัวไฟล์ได้ปลอดภัยภายใต้ล็อก)
+void filePop(const char *path) {
   FS_LOCK();
   std::vector<String> lines;
-  File f = LittleFS.open(QUEUE_FILE, "r");
+  File f = LittleFS.open(path, "r");
   if (f) {
     while (f.available()) { String l = f.readStringUntil('\n'); l.trim(); if (l.length() > 3) lines.push_back(l); }
     f.close();
   }
-  File w = LittleFS.open(QUEUE_FILE, "w");
+  File w = LittleFS.open(path, "w");
   if (w) { for (size_t i = 1; i < lines.size(); i++) w.println(lines[i]); w.close(); }
   FS_UNLOCK();
 }
+bool queuePeek(String &line) { return filePeek(QUEUE_FILE, line); }
+void queuePop() { filePop(QUEUE_FILE); }
 
 // ======================================================================
 // สถานะเครื่อง → ชีต "สถานะเครื่อง"
@@ -668,17 +702,12 @@ void netTask(void *arg) {
 
     // ส่งเหตุการณ์ทีละ 1 รายการ (คิวการแตะสำคัญกว่า จึงส่งเหตุการณ์เฉพาะตอนคิวว่าง)
     if (queueCount() == 0) {
-      xSemaphoreTake(stLock, portMAX_DELAY);
-      bool has = !evq.empty();
-      EvItem e = has ? evq.front() : EvItem{};
-      xSemaphoreGive(stLock);
-      if (has) {
-        esp_task_wdt_reset();
-        if (sendEvent(e.type, e.uid, e.detail, e.ms, (long)e.ts)) {
-          xSemaphoreTake(stLock, portMAX_DELAY);
-          if (!evq.empty()) evq.erase(evq.begin());
-          xSemaphoreGive(stLock);
-        } else vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
+      String ev;
+      if (filePeek(EVENT_FILE, ev)) {
+        std::vector<String> e = splitTab(ev);
+        while (e.size() < 5) e.push_back("");
+        if (sendEvent(e[0], e[1], e[2], (uint32_t)e[3].toInt(), e[4].toInt())) filePop(EVENT_FILE);
+        else vTaskDelay(pdMS_TO_TICKS(RETRY_MS));
         continue;
       }
     }
@@ -710,8 +739,8 @@ void netTask(void *arg) {
     queuePop();
     if (resp.startsWith("BOUND") || resp.startsWith("OK")) {
       // บัตรที่เครื่องยังไม่รู้จักแต่ชีตรู้จัก → โหลดรายชื่อใหม่ จะได้เร็วในครั้งหน้า
-      String n, g, i, o;
-      if (!lookupPerson(c[0], n, g, i, o)) needPeople = true;
+      String n, g, i, o, a, b;
+      if (!lookupPerson(c[0], n, g, i, o, a, b)) needPeople = true;
     }
   }
 }
@@ -740,23 +769,26 @@ String hhmm(time_t ts) {
 
 // ตัดสินเข้างาน/ออกงานในเครื่องทันที (กติกาเดียวกับชีต · ชีตยืนยัน/แก้ทีหลัง)
 // big = บรรทัดล่างตัวใหญ่ เช่น "เข้างาน 08:12 น." · note = สถานะ เช่น "ตรงเวลา" "สาย 12 นาที"
-void decideTap(const String &uid, time_t ts, const String &srvIn, const String &srvOut, String &big, String &note) {
+void decideTap(const String &uid, time_t ts, const String &srvIn, const String &srvOut, const String &pOn, const String &pLeave, String &big, String &note) {
   String now = hhmm(ts);
   int nowM = hmToMin(now);
+  // เวลาของคนนี้วันนี้ (ถ้าชีตส่งมาและเป็นของวันนี้) ไม่งั้นใช้เวลารวมจากบรรทัดหัว
+  int onM = onTimeMin, leaveM = leaveMin;
   String locIn, locOut;
   todayGet(uid, locIn, locOut);
   // ชีตเป็นหลัก (รวมที่ฝ่ายบุคคลแก้) ถ้าชีตยังไม่มี (เพิ่งแตะ ยังส่งไม่ถึง) ใช้ของเครื่อง
   xSemaphoreTake(stLock, portMAX_DELAY);
   bool srvToday = peopleDate.length() && peopleDate == todayIso();
   xSemaphoreGive(stLock);
+  if (srvToday) { int a = hmToMin(pOn), b = hmToMin(pLeave); if (a >= 0) onM = a; if (b >= 0) leaveM = b; }
   String in = srvToday && srvIn.length() ? srvIn : locIn;
   String out = srvToday && srvOut.length() ? srvOut : locOut;
   int inM = hmToMin(in);
 
   if (!in.length() || inM < 0) {                                   // แตะแรกของวัน = เข้างาน
     big = "เข้างาน " + now + " น.";
-    if (nowM <= onTimeMin) note = "ตรงเวลา";
-    else if (nowM <= cutoffMin) note = "สาย " + String(nowM - onTimeMin) + " นาที";
+    if (nowM <= onM) note = "ตรงเวลา";
+    else if (nowM <= cutoffMin) note = "สาย " + String(nowM - onM) + " นาที";
     else note = "มาหลังเที่ยง";
     todaySet(uid, now, "");
   } else if (out.length()) {                                       // ออกงานไปแล้ว
@@ -767,7 +799,7 @@ void decideTap(const String &uid, time_t ts, const String &srvIn, const String &
     note = "ลงเวลาเข้าไว้แล้ว";
   } else {                                                         // แตะครั้งแรกหลังเวลาตัด = ออกงาน
     big = "ออกงาน " + now + " น.";
-    note = nowM < leaveMin ? "กลับก่อนเวลา" : "ตรงเวลา";
+    note = nowM < leaveM ? "กลับก่อนเวลา" : "ตรงเวลา";
     todaySet(uid, in, now);
   }
 }
@@ -776,8 +808,8 @@ bool waitingUnknown = false;              // กำลังรอชีตต�
 uint32_t unknownAt = 0;
 
 void handleTap(const String &uid) {
-  String name, group, srvIn, srvOut;
-  bool known = lookupPerson(uid, name, group, srvIn, srvOut);
+  String name, group, srvIn, srvOut, pOn, pLeave;
+  bool known = lookupPerson(uid, name, group, srvIn, srvOut, pOn, pLeave);
   time_t ts = timeReady() ? time(nullptr) : 0;
   Serial.printf("แตะ %s %s\n", uid.c_str(), known ? name.c_str() : "(ไม่มีในเครื่อง)");
 
@@ -788,7 +820,7 @@ void handleTap(const String &uid) {
     queueAdd(uid, ts);
     if (ts > 0) {
       String big, note;
-      decideTap(uid, ts, srvIn, srvOut, big, note);
+      decideTap(uid, ts, srvIn, srvOut, pOn, pLeave, big, note);
       String line2 = note;
       if (group.length()) line2 += " - " + group;
       drawResult(name, line2, big);
@@ -1009,6 +1041,7 @@ void checkRc522() {
     return;
   }
   rfid.PCD_Init();
+  rfid.PCD_SetAntennaGain(RC_GAIN);
   bool okNow = rcAlive();
   char d[64];
   snprintf(d, sizeof(d), "%s (Version 0x%02X, Tx 0x%02X) → %s", chipOk ? "เสาอากาศปิด" : "ชิปไม่ตอบ", v, tx, okNow ? "ใช้ได้แล้ว" : "ยังไม่ได้");
@@ -1033,10 +1066,17 @@ void setupWatchdog() {
   esp_task_wdt_add(NULL);                 // เฝ้า loop (งานบนแกน 1)
 }
 
+// เริ่มต่อ WiFi โดยสแกนทุกช่อง แล้วเลือกจุดกระจายสัญญาณ (Deco) ที่แรงที่สุด — ใช้ทุกครั้งที่ต่อใหม่
+void beginWiFi() {
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
+  WiFi.begin(WIFI_SSID, WIFI_PASS);
+}
+
 void connectWiFi(uint32_t waitMs) {
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
+  beginWiFi();
   uint32_t t0 = millis();
   while (WiFi.status() != WL_CONNECTED && millis() - t0 < waitMs) delay(250);
   Serial.println(WiFi.status() == WL_CONNECTED ? "WiFi OK " + WiFi.localIP().toString() : "WiFi ยังไม่ติด");
@@ -1065,6 +1105,7 @@ void setup() {
   if (!LittleFS.begin(true)) Serial.println("LittleFS ใช้ไม่ได้");
   loadPeopleHeader();                     // เวลาเข้างาน/เลิกงาน/เวลาตัด จากรายชื่อที่โหลดไว้ครั้งก่อน
   rfid.PCD_Init();
+  rfid.PCD_SetAntennaGain(RC_GAIN);
   byte v = rfid.PCD_ReadRegister(MFRC522::VersionReg);
   bool rcOk = !(v == 0x00 || v == 0xFF);
   Serial.printf("RC522 0x%02X\n", v);
@@ -1098,10 +1139,52 @@ void setup() {
 String lastUid;
 uint32_t lastTapMs = 0, lastClockMin = 99;
 uint32_t lastRcCheck = 0, lastReadFail = 0;
-uint32_t failBurstAt = 0;
-uint8_t failBurst = 0;
 bool wifiWasUp = true;
 uint32_t wifiDownAt = 0;
+uint32_t lastWifiCheck = 0, lastReconnect = 0, weakSince = 0, lastRoam = 0, lastNtp = 0;
+const uint32_t WIFI_CHECK_MS    = 10000;            // เช็ก WiFi ทุก 10 วินาที
+const uint32_t WIFI_RETRY_MS    = 30000;            // หลุดเกิน 30 วินาที → สั่งต่อใหม่ (ซ้ำทุก 30 วินาที)
+const uint32_t WIFI_RESTART_MS  = 5UL * 60 * 1000;  // หลุดเกิน 5 นาที → รีสตาร์ทเครื่อง (คิวการแตะ/เหตุการณ์อยู่ในไฟล์ ไม่หาย)
+const int      ROAM_RSSI        = -75;              // สัญญาณอ่อนกว่านี้ค้าง 10 นาที → ลองย้ายไป Deco ที่แรงกว่า
+const uint32_t ROAM_AFTER_MS    = 10UL * 60 * 1000;
+const uint32_t ROAM_GAP_MS      = 30UL * 60 * 1000; // ย้ายได้ไม่เกินครึ่งชั่วโมงครั้ง
+
+void wifiWatch(uint32_t now) {
+  if (now - lastWifiCheck < WIFI_CHECK_MS) return;
+  lastWifiCheck = now;
+  bool up = WiFi.status() == WL_CONNECTED;
+  if (!up) {
+    uint32_t down = now - wifiDownAt;
+    if (down > WIFI_RESTART_MS) {
+      addEvent("WiFi หลุดนาน รีสตาร์ท", "", "หลุดไป " + String(down / 1000) + " วินาที", 0);
+      delay(200);
+      ESP.restart();
+    }
+    if (down > WIFI_RETRY_MS && now - lastReconnect > WIFI_RETRY_MS) {
+      lastReconnect = now;
+      Serial.println("WiFi หลุด → ต่อใหม่");
+      WiFi.disconnect();
+      delay(100);
+      beginWiFi();
+    }
+    return;
+  }
+  // ต่ออยู่ แต่สัญญาณอ่อนค้างนาน → ลองหา Deco ที่แรงกว่า (เฉพาะตอนไม่มีงานค้างส่ง)
+  int rssi = WiFi.RSSI();
+  if (rssi < ROAM_RSSI) { if (!weakSince) weakSince = now; } else weakSince = 0;
+  if (weakSince && now - weakSince > ROAM_AFTER_MS && now - lastRoam > ROAM_GAP_MS && !showingResult && queueCount() == 0) {
+    lastRoam = now; weakSince = 0;
+    addEvent("WiFi ย้ายจุด", "", "สัญญาณอ่อน " + String(rssi) + " dBm นานเกิน 10 นาที → หา Deco ที่แรงกว่า", 0);
+    WiFi.disconnect();
+    delay(100);
+    beginWiFi();
+  }
+  // ยังไม่ได้เวลาจาก NTP (เช่น เปิดเครื่องตอนเน็ตล่ม) → ขอใหม่ทุก 1 นาที
+  if (!timeReady() && now - lastNtp > 60000) {
+    lastNtp = now;
+    configTzTime("ICT-7", "pool.ntp.org", "time.google.com");
+  }
+}
 
 void loop() {
   esp_task_wdt_reset();
@@ -1115,6 +1198,7 @@ void loop() {
   if (wifiWasUp && !up) wifiDownAt = now;
   if (!wifiWasUp && up) addEvent("WiFi ต่อใหม่", "", "หลุดไป " + String((now - wifiDownAt) / 1000) + " วินาที · สัญญาณ " + String(WiFi.RSSI()) + " dBm", 0);
   wifiWasUp = up;
+  wifiWatch(now);
 
   // เช็กสุขภาพ RC522 ทุก 2 นาที (ตอนไม่ได้แสดงผลการแตะ)
   if (now - lastRcCheck > RC_CHECK_MS && !showingResult) {
@@ -1126,17 +1210,11 @@ void loop() {
   // แตะบัตร
   if (rfid.PICC_IsNewCardPresent()) {
     if (!rfid.PICC_ReadCardSerial()) {
-      // RC522 มีสัญญาณหลอกเป็นครั้งคราว (ไม่มีบัตรก็เกิดได้) → นับไว้เฉยๆ
-      // บันทึก log เฉพาะตอนอ่านพลาดติดกัน 3 ครั้งใน 3 วินาที (มีคนแตะจริงแต่อ่านไม่ได้) ไม่เกินนาทีละครั้ง
+      // RC522 มีสัญญาณหลอกเป็นครั้งคราว (ไม่มีบัตรก็เกิดได้ ~950 ครั้ง/วัน) → นับอย่างเดียว ส่งไปกับสถานะเครื่อง
+      // (2.4: เลิกลง log ทีละบรรทัด — log เต็มเปล่าๆ · ดูยอดได้ที่แท็บสถานะเครื่อง คอลัมน์ "อ่านบัตรพลาด")
       readFailCount++;
-      if (now - failBurstAt > 3000) { failBurstAt = now; failBurst = 0; }
-      if (++failBurst == 3 && now - lastReadFail > 60000) {
-        lastReadFail = now;
-        addEvent("อ่านบัตรไม่สำเร็จ", "", "อ่าน UID พลาดติดกัน 3 ครั้งใน 3 วินาที", 0);
-      }
       return;
     }
-    failBurst = 0;
     String uid = uidToString(rfid.uid);
     rfid.PICC_HaltA();
     rfid.PCD_StopCrypto1();
