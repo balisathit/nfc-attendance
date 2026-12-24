@@ -1644,7 +1644,8 @@ function admin_(p) {
       const live = p.value === 'live';
       if (live && isLineOn_()) {
         const us = users_().list.filter(u => u.status === 'ใช้งาน');
-        if (!us.some(u => u.role === 'admin') || !us.some(u => u.role === 'hr')) throw new Error('ต้องมีแอดมินและฝ่ายบุคคลที่ล็อกอิน LINE แล้วอย่างน้อยอย่างละ 1 คน ก่อนเปิดใช้งานจริง');
+        // แอดมินทำงานฝ่ายบุคคลได้ทุกอย่าง → มีแอดมินที่ล็อกอิน LINE แล้ว 1 คนก็เปิดได้ (ตั้งฝ่ายบุคคลทีหลังได้)
+        if (!us.some(u => u.role === 'admin')) throw new Error('ต้องมีแอดมินที่ล็อกอิน LINE แล้วอย่างน้อย 1 คน ก่อนเปิดใช้งานจริง');
       } else if (live && (!set.TEACHER_PASSWORD || !set.HR_PASSWORD)) throw new Error('ตั้งรหัสดูรายงานและรหัสฝ่ายบุคคลให้ครบก่อนเปิดใช้งานจริง');
       setSetting_('OPEN_MODE', live ? 'FALSE' : 'TRUE');
       if (live) setSetting_('TEST_TIME', '');                 // เปิดใช้จริง → ปิดนาฬิกาทดสอบ
