@@ -200,8 +200,13 @@ const ALL_PAGES = [
   ['admin', 'แอดมิน', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 'a'],
 ];
 // มุมมอง: ครู (ดูอย่างเดียว · ค่าเริ่มต้น) / ฝ่ายบุคคล (แก้ไขได้) · จำไว้ในเครื่องนี้
-function isHr() { let v; try { v = localStorage.getItem('nfc_view') === 'hr'; } catch (e) { v = !!S._hr; } return v && canHr(); }
-function setHr(v) { try { v ? localStorage.setItem('nfc_view', 'hr') : localStorage.removeItem('nfc_view'); } catch (e) { S._hr = v; } }
+// ล็อกอิน LINE เป็นฝ่ายบุคคล/แอดมิน → เข้ามาอยู่โหมดฝ่ายบุคคลเลย (เว้นแต่กด "กลับเป็นมุมมองครู" ไว้)
+function isHr() {
+  let v; try { v = localStorage.getItem('nfc_view'); } catch (e) { v = S._hr === undefined ? null : S._hr ? 'hr' : 'teacher'; }
+  if (v === null || v === '') v = AUTH.me && ['hr', 'admin'].includes(AUTH.me.role) && !viewAs() ? 'hr' : 'teacher';
+  return v === 'hr' && canHr();
+}
+function setHr(v) { try { localStorage.setItem('nfc_view', v ? 'hr' : 'teacher'); } catch (e) { S._hr = v; } }
 const isAdminLine = () => !!(AUTH.me && AUTH.me.role === 'admin' && !viewAs());
 const pages = () => ALL_PAGES.filter(p => !p[3] || (p[3] === 'a' ? isAdminLine() : isHr()));
 const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา']];
