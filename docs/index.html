@@ -201,6 +201,7 @@ const ALL_PAGES = [
   ['suandok', 'สอนสวนดอก', '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 10.5V16c2 2 12 2 14 0v-5.5"/>'],
   ['hol', 'วันหยุด', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 1],
   ['cards', 'บัตร', '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>', 1],
+  ['log', 'Log', '<path d="M5 3h11l4 4v14H5z"/><path d="M9 9h7M9 13h7M9 17h4"/>', 'l'],
   ['admin', 'แอดมิน', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 'a'],
 ];
 // มุมมอง: ครู (ดูอย่างเดียว · ค่าเริ่มต้น) / ฝ่ายบุคคล (แก้ไขได้) · จำไว้ในเครื่องนี้
@@ -212,7 +213,8 @@ function isHr() {
 }
 function setHr(v) { try { localStorage.setItem('nfc_view', v ? 'hr' : 'teacher'); } catch (e) { S._hr = v; } }
 const isAdminLine = () => !!(AUTH.me && AUTH.me.role === 'admin' && !viewAs());
-const pages = () => ALL_PAGES.filter(p => !p[3] || (p[3] === 'a' ? isAdminLine() : isHr()));
+// Log: แอดมินเห็นเสมอ · ฝ่ายบุคคล/ผู้บริหารเห็นเมื่อแอดมินเปิดให้ (หน้าแอดมิน → โหมด)
+const pages = () => ALL_PAGES.filter(p => !p[3] || (p[3] === 'a' ? isAdminLine() : p[3] === 'l' ? isAdminLine() || (isHr() && !!(AUTH.cfg && AUTH.cfg.logHr)) : isHr()));
 const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา']];
 const S = { page: 'day', period: '30', date: today(), month: today().slice(0, 7), data: null, info: null, edit: null, etab: 'time', draft: null, busy: false, timer: null };
 const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลังเที่ยง', v: 'ลา', d: 'ไปราชการ', x: 'ขาด' };
@@ -475,6 +477,7 @@ function pageParams(pg) {
   if (pg === 'month') return { action: 'month', type: 'teacher', month: S.month };
   if (pg === 'cards') return { action: 'cards' };
   if (pg === 'suandok') return { action: 'suandok' };
+  if (pg === 'log') return { action: 'activity', from: S.logFrom || addDays(today(), -13), to: S.logTo || today() };
   if (pg === 'admin') return { action: 'whoami' };
   return { action: 'holidays' };
 }
@@ -622,6 +625,7 @@ function render() {
   else if (S.page === 'month') h = renderMonth(d);
   else if (S.page === 'cards') h = renderCards(d);
   else if (S.page === 'suandok') h = renderSuandok(d);
+  else if (S.page === 'log') h = renderLog(d);
   else if (S.page === 'admin') h = `<div class="card"><div class="eyebrow">ผู้ดูแลระบบ · เข้าด้วย LINE: ${esc(AUTH.me ? AUTH.me.name : '')}</div><h2>ตั้งค่าการใช้งาน</h2><div id="admBody"></div></div>`;
   else h = renderHol(d);
   if (viewAs()) h = `<div class="asbar"><span>👀 กำลังดูในมุมมองของ <b>${esc(ROLE_NAME[viewAs()])}</b> · ดูอย่างเดียว</span><button id="asOff">ออก</button></div>` + h;
@@ -934,6 +938,25 @@ function printMonth(d) {
 }
 
 /* ================= สอนสวนดอก ================= */
+// Log กิจกรรม: ใครทำอะไร ตั้งอะไร (จากเว็บ/บอท)
+function renderLog(d) {
+  const q = (S.logQ || '').trim().toLowerCase(), ty = S.logT || '';
+  const types = [...new Set(d.items.map(x => x.what))].sort((a, b) => a.localeCompare(b, 'th'));
+  const list = d.items.filter(x => (!ty || x.what === ty) && (!q || [x.what, x.who, x.detail, x.by].join(' ').toLowerCase().includes(q)));
+  let lastDay = '';
+  const rows = list.map(x => {
+    const day = x.at.slice(0, 10), head = day !== lastDay ? `<tr><td colspan="5" class="eyebrow" style="padding-top:12px">${thDate(day)}</td></tr>` : '';
+    lastDay = day;
+    return head + `<tr><td class="num" style="white-space:nowrap">${esc(x.at.slice(11, 16))}</td><td><b>${esc(x.by || '–')}</b>${x.via === 'MONDAY' ? ' <span class="chip" title="สั่งผ่านบอท">MONDAY</span>' : ''}</td>
+      <td><b>${esc(x.what)}</b></td><td>${esc(x.who || '')}</td><td class="muted small">${esc(x.detail)}</td></tr>`;
+  }).join('');
+  return `<div class="bar"><label class="small">ตั้งแต่ <input type="date" id="lgFrom" value="${esc(d.from)}"></label><label class="small">ถึง <input type="date" id="lgTo" value="${esc(d.to)}"></label><button class="btn sm" id="reload">รีเฟรช</button></div>
+  <div class="card"><div class="eyebrow">ใครทำอะไร ตั้งอะไร · จากหน้าเว็บและบอท MONDAY · ใหม่ → เก่า</div><h2>Log กิจกรรม</h2>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin-bottom:8px"><input id="lgQ" placeholder="ค้นหา ชื่อ / เรื่อง / รายละเอียด" value="${esc(S.logQ || '')}" style="flex:1 1 220px">
+      <select id="lgT"><option value="">ทุกเรื่อง</option>${types.map(t => `<option ${t === ty ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+    <div class="scroll"><table class="t"><thead><tr><th>เวลา</th><th>ผู้ทำ</th><th>ทำอะไร</th><th>กับใคร</th><th>รายละเอียด</th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">ไม่มีรายการในช่วงนี้</td></tr>'}</tbody></table></div>
+    <p class="muted small" style="margin:10px 0 0">แสดง ${list.length} จาก ${d.items.length} รายการ · การแตะบัตรที่เครื่องดูได้ที่หน้ารายวัน</p></div>`;
+}
 function renderSuandok(d) {
   const chip = (t, n) => t ? `<span class="tc ${n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a'}" style="display:inline-block;min-width:58px">${esc(t)}</span>` : '<span class="tc x" style="display:inline-block;min-width:58px">ไม่แตะ</span>';
   const sum = sortList(d.summary, 'sd', { name: x => x.name, days: x => x.days, came: x => x.came, late: x => x.late, early: x => x.early, missing: x => x.missing, sub: x => x.sub || 0, owe: x => x.owe || 0 }).map(x => `<tr><td class="nmc"><b>${esc(x.name)}</b></td><td class="num">${x.days}</td>
@@ -1038,6 +1061,10 @@ function bindPage() {
   const $ = id => document.getElementById(id);
   document.querySelectorAll('[data-per]').forEach(b => b.onclick = () => { S.period = b.dataset.per; load(); });
   if ($('pick')) $('pick').onchange = e => { if (e.target.value) { S.date = e.target.value; S.edit = null; load(); } };
+  if ($('lgFrom')) $('lgFrom').onchange = e => { if (e.target.value) { S.logFrom = e.target.value; load(); } };
+  if ($('lgTo')) $('lgTo').onchange = e => { if (e.target.value) { S.logTo = e.target.value; load(); } };
+  if ($('lgQ')) $('lgQ').oninput = e => { S.logQ = e.target.value; const pos = e.target.selectionStart; render(); const n = $('lgQ'); n.focus(); n.setSelectionRange(pos, pos); };
+  if ($('lgT')) $('lgT').onchange = e => { S.logT = e.target.value; render(); };
   if ($('pickM')) $('pickM').onchange = e => { if (e.target.value) { S.month = e.target.value; load(); } };
   if ($('toToday')) $('toToday').onclick = () => { S.date = today(); S.edit = null; load(); };
   if ($('reload')) $('reload').onclick = () => load({ fresh: true });
@@ -1249,6 +1276,8 @@ function adminPanel(body, getApw) {
         <p class="muted small" style="margin:2px 0 6px">${r.testTime ? 'เปิดอยู่: การแตะบัตรจะถูกบันทึกเป็นเวลา <b>' + r.testTime + ' น.</b> ของวันนั้น' : 'ปิดอยู่: บันทึกตามเวลาจริง'} · จอเครื่องสแกนยังแสดงเวลาจริง</p>
         <div class="row"><input type="time" id="tT" value="${r.testTime || '08:25'}"><button class="btn sm" id="sT">ตั้งเวลา</button>${r.testTime ? '<button class="btn sm" id="cT">ปิดนาฬิกาทดสอบ</button>' : ''}</div>
         <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
+        <hr><div class="eyebrow">📜 หน้า Log กิจกรรม</div>
+        <label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" id="lgFlag" ${r.logHr ? 'checked' : ''}>เปิดให้ฝ่ายบุคคลและผู้บริหารดูหน้า Log ด้วย <span class="muted">(แอดมินดูได้เสมอ · ระบบบันทึกตลอดไม่ว่าเปิดหรือปิด)</span></label>
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
         <p class="muted small">รหัสดูรายงาน ฝ่ายบุคคล และผู้ดูแล ใช้เป็นทางสำรองตอนฉุกเฉิน · ปกติใช้ล็อกอิน LINE</p></section>
         <section data-sec="dev">${devBox(r) || '<p class="muted">ยังไม่มีเครื่องส่งสถานะเข้ามา</p>'}</section>
@@ -1308,6 +1337,7 @@ function bindUsers(body, call) {
   if (t) t.onclick = () => { const v = body.querySelector('#botTok').value.trim(); if (v) call({ op: 'setbot', value: v }); };
   const cp = body.querySelector('#botHookCp');
   if (cp) cp.onclick = () => { const i = body.querySelector('#botHook'); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } cp.textContent = 'คัดลอกแล้ว'; };
+  if (body.querySelector('#lgFlag')) body.querySelector('#lgFlag').onchange = e => call({ op: 'logflag', value: e.target.checked ? 'TRUE' : 'FALSE' }).then(() => { if (AUTH.cfg) AUTH.cfg.logHr = e.target.checked; writeJ('nfc_cfg', AUTH.cfg); nav(); });
   body.querySelectorAll('[data-bf]').forEach(x => x.onchange = () => call({ op: 'botflag', key: x.dataset.bf, value: x.checked ? 'TRUE' : 'FALSE' }));
   body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));
   body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [uid, status] = b.dataset.st.split('|'); call({ op: 'setuser', uid, status }); });

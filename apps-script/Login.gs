@@ -116,7 +116,7 @@ function checkHr_(p, roles) {
 function me_(u) { return { uid: u.uid, key: u.key, name: u.name, role: u.role, roleTh: ROLE_TH[u.role], lineName: u.lineName }; }
 function config_() {
   const s = settings_();
-  return { ok: true, line: isLineOn_(), liffId: String(s.LIFF_ID || '').trim(), open: isOpen_() };
+  return { ok: true, line: isLineOn_(), liffId: String(s.LIFF_ID || '').trim(), open: isOpen_(), logHr: String(s.LOG_FOR_HR).toUpperCase() === 'TRUE' };
 }
 /* ส่งต่อการล็อกอินให้ไอคอนบนหน้าจอโฮม (iPhone/iPad แยกข้อมูลไอคอนกับ Safari, LINE ส่งกลับมาที่ Safari เสมอ)
  * ไอคอนสร้างรหัสสุ่ม ho → ไปล็อกอิน LINE → จบที่ Safari → Safari ล็อกอินพร้อม ho → ฝาก sess ใหม่ไว้ 10 นาที

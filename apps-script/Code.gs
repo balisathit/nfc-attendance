@@ -358,6 +358,7 @@ function doGet(e) {
       case 'dashboard': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, dashboard_);
       case 'holidays': return cached_(p, holidays_);
       case 'cards': checkHr_(p); return cached_(p, cards_);   // ข้อมูลบัตร/ชื่อเล่น/คนที่ซ่อน → เฉพาะฝ่ายบุคคล+แอดมิน ทุกโหมด
+      case 'activity': return json_(activity_(p));
       case 'suandok': checkType_(Object.assign({}, p, { type: 'teacher' })); return cached_(p, suandok_);
       // เขียน (ฝ่ายบุคคล) → ล้างแคช
       case 'setLeave': return write_(setLeave_, p);
@@ -391,7 +392,7 @@ function doGet(e) {
       case 'requestEdit': return write_(requestEdit_, p);
       case 'requests': return json_(requests_(p));
       case 'decideRequest': return write_(decideRequest_, p);
-      case 'admin': { const r = admin_(p); bump_(); return json_(r); }
+      case 'admin': { const r = admin_(p); bump_(); adminAct_(p, r); return json_(r); }
       default: return json_({ ok: false, error: 'unknown action' });
     }
   } catch (err) {
@@ -399,7 +400,84 @@ function doGet(e) {
   }
 }
 
-function write_(fn, p) { const r = fn(p); bump_(); return json_(r); }
+function write_(fn, p) { const r = fn(p); bump_(); act_(p.action, p, r); return json_(r); }
+
+/* ========================= Log กิจกรรม: ใครทำอะไร ตั้งอะไร (จากเว็บ/บอท) ========================= */
+// เก็บในแท็บ log (เครื่อง = หน้าเว็บ / MONDAY) · ไม่เก็บรหัสผ่าน/โทเคน/เลข 4 ตัวท้าย
+const WEB_DEVS = ['หน้าเว็บ', 'MONDAY'];
+const ACT_LABEL = {
+  setLeave: 'ติ๊กลา', clearLeave: 'ยกเลิกลา', setAdjust: 'แก้เวลา / ติ๊กมา', clearAdjust: 'ยกเลิกการแก้เวลา',
+  setHoliday: 'ตั้งวันพิเศษ', clearHoliday: 'ยกเลิกวันพิเศษ', setWorkTime: 'ตั้งเวลางานรายวัน', clearWorkTime: 'ยกเลิกเวลางานรายวัน',
+  setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
+  requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา'
+};
+function act_(action, p, r) {
+  const label = ACT_LABEL[action];
+  if (!label || (r && r.ok === false)) return;
+  try {
+    const nm = k => { if (!k) return ''; const x = peopleRows_().rows.find(v => personKey_(v) === String(k).trim()); return x ? String(x[P.NAME]) : String(k); };
+    const D = x => x ? thDate_(x) : '';
+    let who = '', d = '';
+    switch (action) {
+      case 'setLeave': who = nm(p.key); d = D(p.date) + ' · ' + (p.ltype || '') + ' ' + (p.part || '') + (p.note ? ' · ' + p.note : ''); break;
+      case 'clearLeave': case 'clearAdjust': who = nm(p.key); d = D(p.date); break;
+      case 'setAdjust': who = nm(p.key); d = D(p.date) + ' · เข้า ' + (p.tin || 'ตามแตะ') + ' ออก ' + (p.tout || 'ตามแตะ') + (p.note ? ' · ' + p.note : ''); break;
+      case 'setHoliday': d = String(p.name || 'วันหยุด') + ' · ' + D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : ''); break;
+      case 'clearHoliday': case 'clearWorkTime': d = D(p.date); break;
+      case 'setWorkTime': d = D(p.date) + ' · ตรงเวลาถึง ' + (p.on || '-') + ' เลิก ' + (p.leave || '-') + (p.note ? ' · ' + p.note : ''); break;
+      case 'setPair': case 'cancelPair': who = nm(p.key); d = p.slot === '2' ? 'บัตรที่ 2' : ''; break;
+      case 'setLoan': who = nm(p.teacherKey); d = nm(p.spareKey) + ' · ' + D(p.date || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')); break;
+      case 'returnLoan': d = nm(p.spareKey); break;
+      case 'addSpare': d = r && r.code || ''; break;
+      case 'requestEdit': who = nm(p.key) || (VIEWER_ && VIEWER_.name) || ''; d = D(p.date) + ' · เข้า ' + (p.tin || '-') + ' ออก ' + (p.tout || '-') + (p.reason ? ' · ' + p.reason : ''); break;
+      case 'decideRequest': d = 'คำขอ #' + (p.id || '') + ' · ' + (p.ok === '1' ? 'อนุมัติ' : 'ไม่อนุมัติ') + (p.note ? ' · ' + p.note : ''); break;
+    }
+    const by = String(p.by || (VIEWER_ && VIEWER_.name) || '').slice(0, 60) || 'ไม่ระบุ';
+    logEvent_(new Date(), p.__via || 'หน้าเว็บ', label, '', who, d + ' · โดย ' + by, '');
+  } catch (e) {}
+}
+// งานในหน้าแอดมิน (ไม่เก็บค่ารหัส/โทเคน/เลข 4 ตัวท้าย — เก็บแค่ว่าเปลี่ยน)
+function adminAct_(p, r) {
+  const op = String(p.op || 'info');
+  if (op === 'info' || (r && r.ok === false)) return;
+  try {
+    const ROLE = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
+    let what = 'ตั้งค่าระบบ', who = '', d = '';
+    if (op === 'mode') { what = 'เปลี่ยนโหมด'; d = p.value === 'live' ? 'เปิดใช้งานจริง' : 'กลับเป็นโหมดทดสอบ'; }
+    else if (op === 'testtime') { what = 'นาฬิกาทดสอบ'; d = p.value ? 'ตั้ง ' + p.value : 'ปิด'; }
+    else if (op === 'cleartest') { what = 'ลบข้อมูลทดสอบ'; }
+    else if (op === 'setuser') { what = 'จัดการผู้ใช้ LINE'; const u = users_().list.find(x => x.uid === String(p.uid || ''));
+      who = u ? u.name || u.key : ''; d = p.del === '1' ? 'ลบผู้ใช้' : [p.role ? 'บทบาท ' + (ROLE[p.role] || p.role) : '', p.status ? 'สถานะ ' + p.status : ''].filter(x => x).join(' · '); }
+    else if (op === 'setphone') { what = 'ตั้งเลขยืนยันตัวตน'; const x = peopleRows_().rows.find(v => personKey_(v) === String(p.key || '')); who = x ? String(x[P.NAME]) : ''; d = p.value ? 'เปลี่ยนเลข 4 ตัวท้าย' : 'ล้าง'; }
+    else if (op === 'setbot') { what = 'ตั้งโทเคน MONDAY'; }
+    else if (op === 'botflag') { what = 'ตั้งค่า MONDAY'; d = p.key + ' = ' + (p.value === 'TRUE' ? 'เปิด' : 'ปิด'); }
+    else if (op === 'logflag') { what = 'ตั้งค่าหน้า Log'; d = p.value === 'TRUE' ? 'เปิดให้ฝ่ายบุคคล/ผู้บริหารดู' : 'ปิด (แอดมินดูได้คนเดียว)'; }
+    else if (op === 'setpw') { what = 'เปลี่ยนรหัสสำรอง'; d = p.which === 'hr' ? 'รหัสฝ่ายบุคคล' : 'รหัสดูรายงาน'; }
+    else d = op;
+    const v = viewer_(p);
+    logEvent_(new Date(), 'หน้าเว็บ', what, '', who, d + ' · โดย ' + (v && v.name ? v.name : 'แอดมิน (รหัสสำรอง)'), '');
+  } catch (e) {}
+}
+// หน้า Log: กิจกรรมจากเว็บ/บอท ใหม่ → เก่า · แอดมินดูได้เสมอ · ฝ่ายบุคคล/ผู้บริหาร ดูได้เมื่อแอดมินเปิดให้
+function activity_(p) {
+  checkHr_(p);
+  const v = viewer_(p);
+  if (!(v && v.role === 'admin') && String(settings_().LOG_FOR_HR).toUpperCase() !== 'TRUE') throw new Error('หน้า Log ยังไม่เปิดให้ดู (แอดมินเปิดได้ที่หน้าแอดมิน)');
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const to = isoDate_(p.to) || today, from = isoDate_(p.from) || addDays_(to, -13);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EVT);
+  if (!sh || sh.getLastRow() < 2) return { ok: true, from, to, items: [] };
+  const items = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues()
+    .filter(r => WEB_DEVS.indexOf(String(r[2])) >= 0 && dstr_(r[1]) >= from && dstr_(r[1]) <= to)
+    .map(r => {
+      const det = String(r[6] || ''), m = / · โดย (.+)$/.exec(det) || /^โดย (.+)$/.exec(det);
+      return { at: r[0] instanceof Date ? Utilities.formatDate(r[0], TZ, 'yyyy-MM-dd HH:mm') : String(r[0]).slice(0, 16),
+               via: String(r[2]), what: String(r[3]), who: String(r[5] || ''), detail: m ? det.slice(0, m.index) : det,
+               by: m ? m[1] : (String(r[3]) === 'ยกเลิกบัตร' ? det : '') };
+    })
+    .sort((a, b) => b.at.localeCompare(a.at)).slice(0, 800);
+  return { ok: true, from, to, items };
+}
 
 /* ========================= ESP32: รายชื่อ ========================= */
 // ส่งเวลาเข้า-ออกของวันนี้ไปด้วย เครื่องจะได้ตัดสิน "เข้างาน/ออกงาน" บนจอได้ถูก แม้เพิ่งเปิดเครื่อง หรือฝ่ายบุคคลเพิ่งแก้เวลา
@@ -717,7 +795,7 @@ function dailySummary(dateArg) {
   const ev = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EVT);
   const evRows = ev && ev.getLastRow() > 1 ? ev.getRange(2, 1, ev.getLastRow() - 1, 8).getValues().filter(r => dstr_(r[1]) === date) : [];
   const INFO = ['ผูกบัตร', 'เปิดเครื่อง', 'แตะระหว่างวัน', 'ใช้บัตรยืม', 'RC522 กลับมาใช้ได้', 'แตะซ้ำ', 'ลงเวลาเข้าแล้ว', 'ลงเวลาออกแล้ว', 'ยกเลิกบัตร'];   // ไม่นับเป็นปัญหา
-  const prob = evRows.filter(r => INFO.indexOf(String(r[3])) < 0);
+  const prob = evRows.filter(r => INFO.indexOf(String(r[3])) < 0 && WEB_DEVS.indexOf(String(r[2])) < 0);   // ไม่นับกิจกรรมจากเว็บ/บอท
   const byType = {}, byHour = {};
   prob.forEach(r => {
     byType[r[3]] = (byType[r[3]] || 0) + 1;
@@ -1447,7 +1525,7 @@ function unbind_(p) {
   const old = normUid_(rows[i][col]);
   sh.getRange(i + 2, col + 1).setValue('');
   sh.getRange(i + 2, P.PAIR + 1).setValue(false);
-  logEvent_(new Date(), 'หน้าเว็บ', 'ยกเลิกบัตร', old, rows[i][P.NAME], String(p.by || ''), '');
+  logEvent_(new Date(), 'หน้าเว็บ', 'ยกเลิกบัตร', old, rows[i][P.NAME], (String(p.slot) === '2' ? 'บัตรที่ 2' : 'บัตรหลัก') + ' · โดย ' + (String(p.by || '') || 'ไม่ระบุ'), '');
   return { ok: true };
 }
 
@@ -1695,6 +1773,8 @@ function admin_(p) {
       const t = String(p.value || '').trim();
       if (t.length < 50) throw new Error('Channel access token สั้นผิดปกติ ตรวจว่าคัดลอกมาครบ');
       PropertiesService.getScriptProperties().setProperty('MONDAY_TOKEN', t);
+    } else if (op === 'logflag') {               // เปิด/ปิดหน้า Log ให้ฝ่ายบุคคล+ผู้บริหาร (แอดมินดูได้เสมอ)
+      setSetting_('LOG_FOR_HR', p.value === 'TRUE' ? 'TRUE' : 'FALSE');
     } else if (op === 'botflag') {
       if (['MONDAY_GROUP', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
       setSetting_(p.key, p.value === 'TRUE' ? 'TRUE' : 'FALSE');
@@ -1708,7 +1788,7 @@ function admin_(p) {
   } finally { lock.releaseLock(); }
   const s2 = settings_();
   return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD,
-           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(),
+           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(), logHr: String(s2.LOG_FOR_HR).toUpperCase() === 'TRUE',
            line: isLineOn_(), users: isLineOn_() ? users_().list.map(u => ({ uid: u.uid, lineName: u.lineName, key: u.key, name: u.name, role: u.role, status: u.status, wrong: u.wrong, at: u.at, last: u.last })) : [],
            bot: botInfo_(),
            phones: peopleRows_().rows.filter(isStaff_).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), set: !!String(r[P.PHONE] || '').trim() })) };

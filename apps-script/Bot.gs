@@ -169,7 +169,8 @@ function botCommand_(cmd, u) {
     }
     botNeed_(u, WT_ROLES);
     const cur = readWT_(date, date)[date] || {};
-    setWorkTime_({ __internal: true, date, on: on || cur.on || '', leave: leave || cur.leave || '', note: note.join(' '), by });
+    const wtp = { __internal: true, __via: 'MONDAY', date, on: on || cur.on || '', leave: leave || cur.leave || '', note: note.join(' '), by };
+    setWorkTime_(wtp); act_('setWorkTime', wtp, {});
     bump_();
     const d = day_({ action: 'day', type: 'teacher', date });
     return '✅ ตั้งเวลางาน ' + thDate_(date) + '\nตรงเวลาถึง ' + d.dayTimes.on + ' · เลิกงาน ' + d.dayTimes.leave + (note.length ? '\nเหตุผล: ' + note.join(' ') : '') + '\nสั่งโดย ' + u.name;
@@ -178,7 +179,7 @@ function botCommand_(cmd, u) {
   if (head === 'ยกเลิกเวลางาน') {
     botNeed_(u, WT_ROLES);
     const date = botDate_(rest.join(' ')) || today;
-    clearWorkTime_({ __internal: true, date });
+    clearWorkTime_({ __internal: true, date }); act_('clearWorkTime', { __via: 'MONDAY', date, by: u.name }, {});
     bump_();
     return '↩️ ' + thDate_(date) + ' กลับไปใช้เวลางานปกติ\nสั่งโดย ' + u.name;
   }
@@ -215,7 +216,8 @@ function botCommand_(cmd, u) {
     if (!nameW.length || (!tin && !tout)) throw new Error('รูปแบบ: ?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล');
     const r = botOne_(nameW.join(' '));
     date = date || today;
-    setAdjust_({ __internal: true, date, key: personKey_(r), tin, tout, note: note.join(' ') || 'ลงเวลาแทนผ่านบอท', by });
+    const adp = { __internal: true, __via: 'MONDAY', date, key: personKey_(r), tin, tout, note: note.join(' ') || 'ลงเวลาแทนผ่านบอท', by };
+    setAdjust_(adp); act_('setAdjust', adp, {});
     return '✅ ลงเวลาแทน ' + r[P.NAME] + '\n' + thDate_(date) + (tin ? ' · เข้า ' + tin : '') + (tout ? ' · ออก ' + tout : '') +
       (note.length ? '\nเหตุผล: ' + note.join(' ') : '') + '\nสั่งโดย ' + u.name;
   }
@@ -231,7 +233,7 @@ function botCommand_(cmd, u) {
     const sp = spares.find(r => num && Number(String(r[P.CODE]).replace(/\D/g, '')) === Number(num));
     if (!sp) throw new Error('ระบุบัตรสำรอง เช่น สำรอง1 (มี ' + spares.map(r => r[P.NAME]).join(', ') + ')');
     if (head === 'คืนบัตร') {
-      returnLoan_({ __internal: true, spareKey: personKey_(sp) });
+      returnLoan_({ __internal: true, spareKey: personKey_(sp) }); act_('returnLoan', { __via: 'MONDAY', spareKey: personKey_(sp), by: u.name }, {});
       return '↩️ คืน' + sp[P.NAME] + ' แล้ว\nสั่งโดย ' + u.name;
     }
     let date = '';
@@ -249,6 +251,7 @@ function botCommand_(cmd, u) {
       throw new Error(sp[P.NAME] + ' ถูกยืมไปแล้วโดย ' + taken.teacherName + ' วันนี้\n' + (free.length ? 'ใบที่ยังว่าง: ' + free.join(', ') : 'บัตรสำรองถูกยืมหมดแล้ว ติดต่อฝ่ายบุคคล'));
     }
     setLoan_({ __internal: true, spareKey: personKey_(sp), teacherKey: personKey_(t), date, note: 'แจ้งผ่านบอท' + (personKey_(t) === u.key ? '' : ' โดย ' + u.name) });
+    act_('setLoan', { __via: 'MONDAY', spareKey: personKey_(sp), teacherKey: personKey_(t), date, by: u.name }, {});
     return '🎫 ' + t[P.NAME] + ' ยืม' + sp[P.NAME] + ' · ' + thDate_(date) + '\nการแตะบัตรสำรองวันนั้นจะนับเป็นของ ' + t[P.NAME] + '\nสั่งโดย ' + u.name;
   }
 
