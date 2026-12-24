@@ -864,7 +864,10 @@ function editor(p) {
   const d = S.data, r = S.draft;
   const tabs = `<div class="tabs2 choices"><button class="${S.etab === 'time' ? 'on' : ''}" data-etab="time">ติ๊กมา / แก้เวลา</button><button class="${S.etab === 'leave' ? 'on' : ''}" data-etab="leave">ลา / ไปราชการ</button></div>`;
   const save = (id, txt) => `<button class="btn pri sm" id="${id}" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : txt}</button>`;
-  const by = `<input id="edBy" placeholder="ผู้บันทึก" value="${esc(r.by)}" style="flex:0 1 160px">`;
+  // ผู้บันทึก = คนที่ล็อกอิน (เซิร์ฟเวอร์ใส่ให้เองอยู่แล้ว) · ไม่ได้ล็อกอิน (โหมดทดสอบที่ไม่มี LINE) ค่อยให้พิมพ์
+  const meName = AUTH.me ? AUTH.me.name : hpw() ? 'ฝ่ายบุคคล (รหัสสำรอง)' : '';
+  const by = meName ? `<span class="muted small" style="align-self:center">บันทึกโดย <b>${esc(meName)}</b></span>`
+    : `<input id="edBy" placeholder="ผู้บันทึก" value="${esc(r.by)}" style="flex:0 1 160px">`;
   if (S.etab === 'time') {
     const m = p.manual;
     return `<div class="editor">${tabs}
