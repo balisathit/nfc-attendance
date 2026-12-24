@@ -194,11 +194,13 @@ const ALL_PAGES = [
   ['suandok', 'สอนสวนดอก', '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M5 10.5V16c2 2 12 2 14 0v-5.5"/>'],
   ['hol', 'วันหยุด', '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', 1],
   ['cards', 'บัตร', '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20M6 15h4"/>', 1],
+  ['admin', 'แอดมิน', '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 'a'],
 ];
 // มุมมอง: ครู (ดูอย่างเดียว · ค่าเริ่มต้น) / ฝ่ายบุคคล (แก้ไขได้) · จำไว้ในเครื่องนี้
 function isHr() { let v; try { v = localStorage.getItem('nfc_view') === 'hr'; } catch (e) { v = !!S._hr; } return v && canHr(); }
 function setHr(v) { try { v ? localStorage.setItem('nfc_view', 'hr') : localStorage.removeItem('nfc_view'); } catch (e) { S._hr = v; } }
-const pages = () => ALL_PAGES.filter(p => !p[3] || isHr());
+const isAdminLine = () => !!(AUTH.me && AUTH.me.role === 'admin' && !viewAs());
+const pages = () => ALL_PAGES.filter(p => !p[3] || (p[3] === 'a' ? isAdminLine() : isHr()));
 const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา']];
 const S = { page: 'day', period: '30', date: today(), month: today().slice(0, 7), data: null, info: null, edit: null, etab: 'time', draft: null, busy: false, timer: null };
 const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลังเที่ยง', v: 'ลา', d: 'ไปราชการ', x: 'ขาด' };
@@ -349,7 +351,7 @@ function nav() {
   document.getElementById('bnav').innerHTML = pages().map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
 }
-const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👁 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''} · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button></footer>`;
+const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👁 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
 function periodRange(k) {
@@ -373,6 +375,7 @@ function pageParams() {
   if (S.page === 'month') return { action: 'month', type: 'teacher', month: S.month };
   if (S.page === 'cards') return { action: 'cards' };
   if (S.page === 'suandok') return { action: 'suandok' };
+  if (S.page === 'admin') return { action: 'whoami' };
   return { action: 'holidays' };
 }
 /* โหลดข้อมูล
@@ -448,11 +451,13 @@ function render() {
   else if (S.page === 'month') h = renderMonth(d);
   else if (S.page === 'cards') h = renderCards(d);
   else if (S.page === 'suandok') h = renderSuandok(d);
+  else if (S.page === 'admin') h = `<div class="card"><div class="eyebrow">ผู้ดูแลระบบ · เข้าด้วย LINE: ${esc(AUTH.me ? AUTH.me.name : '')}</div><h2>ตั้งค่าการใช้งาน</h2><div id="admBody"></div></div>`;
   else h = renderHol(d);
   if (viewAs()) h = `<div class="asbar"><span>👁 กำลังดูในมุมมองของ <b>${esc(ROLE_NAME[viewAs()])}</b> · ดูอย่างเดียว</span><button id="asOff">ออก</button></div>` + h;
   app.innerHTML = h + footer();
   if (document.getElementById('asOff')) document.getElementById('asOff').onclick = () => { store('nfc_as', ''); MEM.clear(); nav(); load({ fresh: true }); };
   bindPage();
+  if (S.page === 'admin' && document.getElementById('admBody')) adminPanel(document.getElementById('admBody'), () => '');
   bindFooter();
 }
 
@@ -932,12 +937,17 @@ function adminOpen() {
   m.querySelector('#aClose').onclick = close;
   let apw = '';
   const body = m.querySelector('#aBody');
+  m.querySelector('#aF').onsubmit = e => { e.preventDefault(); apw = m.querySelector('#aP').value.trim(); adminPanel(body, () => apw); };
+  m.querySelector('#aP').focus();
+}
+// เนื้อหาแผงผู้ดูแลระบบ (ใช้ทั้งหน้า "แอดมิน" และหน้าต่างรหัสสำรอง)
+function adminPanel(body, getApw) {
   const call = async (extra) => {
     body.innerHTML = '<p><span class="spin"></span>กำลังดำเนินการ…</p>';
     try {
-      const r = await api(Object.assign({ action: 'admin', apw }, extra));
+      const r = await api(Object.assign({ action: 'admin', apw: getApw() }, extra));
       body.innerHTML = `
-        <div class="msg ${r.open ? '' : 'ok'}" style="background:${r.open ? 'var(--goldt)' : 'var(--greent)'}">สถานะตอนนี้: ${r.open ? 'โหมดทดสอบ (ทุกคนดูและติ๊กได้ ไม่ต้องใช้รหัส)' : 'ใช้งานจริง (ต้องใช้รหัส)'}</div>
+        <div class="msg ${r.open ? '' : 'ok'}" style="background:${r.open ? 'var(--goldt)' : 'var(--greent)'}">สถานะตอนนี้: ${r.open ? (r.line ? 'โหมดทดสอบ (ทุกคนดูได้ · แก้ไขต้องเข้าสู่ระบบ LINE หรือรหัสสำรอง)' : 'โหมดทดสอบ (ทุกคนดูและติ๊กได้ ไม่ต้องใช้รหัส)') : (r.line ? 'ใช้งานจริง (ต้องเข้าสู่ระบบ LINE)' : 'ใช้งานจริง (ต้องใช้รหัส)')}</div>
         <div class="row"><input type="password" id="pView" placeholder="${r.hasView ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sView">ตั้งรหัสดูรายงาน</button></div>
         <div class="row"><input type="password" id="pHr" placeholder="${r.hasHr ? 'ตั้งแล้ว · พิมพ์เพื่อเปลี่ยน' : 'ยังไม่ได้ตั้ง'}"><button class="btn sm" id="sHr">ตั้งรหัสฝ่ายบุคคล</button></div>
         ${r.open ? `<hr><div class="eyebrow">⏰ นาฬิกาทดสอบ</div>
@@ -958,9 +968,7 @@ function adminOpen() {
       if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { MEM.clear(); load({ fresh: true }); });
     } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
-  m.querySelector('#aF').onsubmit = e => { e.preventDefault(); apw = m.querySelector('#aP').value.trim(); call({ op: 'info' }); };
-  if (AUTH.me && AUTH.me.role === 'admin') { m.querySelector('#aF').style.display = 'none'; m.querySelector('#aF').previousElementSibling.textContent = 'เข้าด้วย LINE: ' + AUTH.me.name; call({ op: 'info' }); }
-  else m.querySelector('#aP').focus();
+  call({ op: 'info' });
 }
 // แผงแอดมิน: ผู้ใช้ LINE + เบอร์โทรยืนยันตัวตน
 function usersBox(r) {
