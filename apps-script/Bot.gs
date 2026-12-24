@@ -61,11 +61,12 @@ function botEvent_(ev) {
     : 'สวัสดีครับ ผม MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา\nเฉพาะบุคลากรโรงเรียน: เข้าสู่ระบบด้วย LINE ที่เว็บก่อน 1 ครั้ง แล้วกลับมาคุยกับผมได้เลย\n' + site);
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const text = String(ev.message.text || '').trim();
-  if (text[0] !== '?' && text[0] !== '？') return;
+  const hasQ = text[0] === '?' || text[0] === '？';
+  if (inGroup && !hasQ) return;                                   // ในกลุ่มต้องขึ้นต้นด้วย ? · แชทส่วนตัวไม่ต้อง
   if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านครับ — เข้าสู่ระบบด้วย LINE ที่เว็บก่อน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
   VIEWER_ = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
   try { users_().sh.getRange(u.row, 9).setValue(nowText_()); } catch (e) {}
-  botReply_(ev.replyToken, botCommand_(text.slice(1).trim(), u));
+  botReply_(ev.replyToken, botCommand_((hasQ ? text.slice(1) : text).trim(), u));
 }
 
 // ---------- แยกคำ ----------
@@ -114,15 +115,23 @@ function botOne_(q) {
 function botNeed_(u, roles) { if (roles.indexOf(u.role) < 0) throw new Error('คำสั่งนี้สำหรับ ' + roles.map(r => ROLE_TH[r]).join('/') + ' เท่านั้น'); }
 const BOT_SEE = ['exec', 'hr', 'admin'];
 
+const BOT_CMDS = ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง', 'เวลาฉัน', 'ยกเลิกเวลางาน', 'เวลางาน', 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่สแกน',
+  'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน'];
 function botCommand_(cmd, u) {
+  // แยกคำสั่งที่พิมพ์ติดกัน เช่น "เวลางานวันนี้ กลับ15.30" → เวลางาน | วันนี้ กลับ 15.30
+  cmd = cmd.replace(/([ก-๙])(\d)/g, '$1 $2').replace(/(\d)([ก-๙])/g, '$1 $2');
+  const low = cmd.toLowerCase();
+  const kw = BOT_CMDS.filter(k => low.indexOf(k) === 0).sort((a, b) => b.length - a.length)[0];
+  if (kw) cmd = kw + ' ' + cmd.slice(kw.length);
+  cmd = cmd.replace(/^(\S+?)(วันนี้|เมื่อวาน|พรุ่งนี้)(?=\s|$)/, '$1 $2');
   const words = cmd.split(/\s+/).filter(x => x);
   const head = (words[0] || '').toLowerCase();
-  const rest = words.slice(1);
+  const rest = words.slice(1).flatMap(w => /^(วันนี้|เมื่อวาน|พรุ่งนี้).+/.test(w) ? [w.match(/^(วันนี้|เมื่อวาน|พรุ่งนี้)/)[0], w.replace(/^(วันนี้|เมื่อวาน|พรุ่งนี้)/, '')] : [w]);
   const by = u.name + ' (บอท MONDAY)';
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 
   if (!head || ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง'].indexOf(head) >= 0) {
-    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน'];
+    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน'];
     if (BOT_SEE.indexOf(u.role) >= 0) L.push('?ใครยังไม่สแกนวันนี้', '?ใครมาสาย [วันที่]');
     if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
     if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
@@ -213,8 +222,10 @@ function botCommand_(cmd, u) {
     if (head === 'คืนบัตร') botNeed_(u, HR_ROLES);
     const rows = peopleRows_().rows;
     const spares = rows.filter(r => isSpare_(r[P.TYPE]));
-    const sw = rest[0] || '';
-    const num = (/(\d+)/.exec(sw) || [])[1];
+    // "สำรอง1" / "สำรอง 1" / "1" → เลขบัตรสำรอง · คำที่เหลือคือชื่อ/วันที่
+    const ni = rest.findIndex(w => /^\d+$/.test(w) || /^สำรอง\d+$/.test(w));
+    const num = ni >= 0 ? (/(\d+)/.exec(rest[ni]) || [])[1] : '';
+    const after = ni >= 0 ? rest.slice(ni + 1) : [];
     const sp = spares.find(r => num && Number(String(r[P.CODE]).replace(/\D/g, '')) === Number(num));
     if (!sp) throw new Error('ระบุบัตรสำรอง เช่น สำรอง1 (มี ' + spares.map(r => r[P.NAME]).join(', ') + ')');
     if (head === 'คืนบัตร') {
@@ -222,7 +233,7 @@ function botCommand_(cmd, u) {
       return '↩️ คืน' + sp[P.NAME] + ' แล้ว\nสั่งโดย ' + u.name;
     }
     let date = '';
-    const nameW = rest.slice(1).filter(w => { if (!date && (botDate_(w) || /^(วันนี้|เมื่อวาน)$/.test(w))) { date = botDate_(w); return false; } return true; });
+    const nameW = after.filter(w => { if (!date && (botDate_(w) || /^(วันนี้|เมื่อวาน)$/.test(w))) { date = botDate_(w); return false; } return true; });
     // ไม่ใส่ชื่อ = ยืมในชื่อตัวเอง (ทุกคน) · ใส่ชื่อคนอื่น = ฝ่ายบุคคล/แอดมินเท่านั้น
     const t = nameW.length ? botOne_(nameW.join(' ')) : rows.find(r => personKey_(r) === u.key);
     if (!t) throw new Error('ไม่พบชื่อของท่านในแท็บบุคคล');
@@ -234,5 +245,5 @@ function botCommand_(cmd, u) {
     return '🪪 ' + t[P.NAME] + ' ยืม' + sp[P.NAME] + ' · ' + thDate_(date) + '\nการแตะบัตรสำรองวันนั้นจะนับเป็นของ ' + t[P.NAME] + '\nสั่งโดย ' + u.name;
   }
 
-  return 'ไม่รู้จักคำสั่ง "?' + head + '" — พิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่งที่ใช้ได้';
+  return 'ยังไม่เข้าใจ "' + cmd.slice(0, 40) + '" ครับ — พิมพ์ ช่วยเหลือ เพื่อดูคำสั่งที่ใช้ได้';
 }
