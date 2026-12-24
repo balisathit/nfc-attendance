@@ -106,9 +106,9 @@ function checkHr_(p, roles) {
   if (p.__internal) return;
   const v = viewer_(p);
   if (v && v.viewAs) throw new Error('กำลังดูในมุมมองของคนอื่น แก้ไขไม่ได้');
+  if (v && v.name && v.via) p.by = v.name;        // ผู้บันทึก = คนที่ล็อกอินจริง / "ฝ่ายบุคคล (รหัส)" — ไม่เชื่อชื่อที่หน้าเว็บส่งมา
   if (isOpen_() && !isLineOn_()) return;
   if (!v || roles.indexOf(v.role) < 0) throw new Error(v ? 'บทบาท "' + ROLE_TH[v.role] + '" ไม่มีสิทธิ์ทำรายการนี้' : (isLineOn_() ? 'กรุณาเข้าสู่ระบบด้วย LINE' : 'รหัสผ่านฝ่ายบุคคลไม่ถูกต้อง'));
-  if (v.via === 'line') p.by = v.name;            // ผู้บันทึก = คนที่ล็อกอินจริง
 }
 
 /* ========================= ล็อกอิน: actions ========================= */

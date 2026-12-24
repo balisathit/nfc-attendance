@@ -207,7 +207,7 @@ function readWT_(fromStr, toStr) {
   if (sh.getLastRow() < 2) return out;
   sh.getRange(2, 1, sh.getLastRow() - 1, WT_HEADER.length).getValues().forEach(r => {
     const d = dstr_(r[0]);
-    if (d >= fromStr && d <= toStr) out[d] = { on: hm_(r[1]), leave: hm_(r[2]), note: String(r[3] || ''), by: String(r[4] || '') };
+    if (d >= fromStr && d <= toStr) out[d] = { on: hm_(r[1]), leave: hm_(r[2]), note: String(r[3] || ''), by: String(r[4] || ''), at: r[5] instanceof Date ? Utilities.formatDate(r[5], TZ, 'yyyy-MM-dd HH:mm') : String(r[5] || '').slice(0, 16) };
   });
   return out;
 }
@@ -260,6 +260,20 @@ function isOpen_() { return String(settings_().OPEN_MODE || '').trim().toUpperCa
 
 function isoDate_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : ''; }
 function nowText_() { return Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'); }
+// บันทึกว่าใครแก้ข้อมูลบุคคล: จดลงแท็บ log ทุกครั้ง + จำ "ล่าสุด" ไว้แสดงบนหน้าเว็บ (Script Properties 'aud:<รหัส>:<เรื่อง>')
+function audit_(p, what, r, detail) {
+  const by = String(p.by || '').slice(0, 60) || (p.__internal ? 'ระบบ' : 'ไม่ระบุ');
+  const key = personKey_(r);
+  try { logEvent_(new Date(), 'หน้าเว็บ', what, '', String(r[P.NAME] || key), String(detail || '') + ' · โดย ' + by, ''); } catch (e) {}
+  try { PropertiesService.getScriptProperties().setProperty('aud:' + key + ':' + what, by + '|' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm')); } catch (e) {}
+}
+function audits_() {
+  const out = {};
+  try { const all = PropertiesService.getScriptProperties().getProperties();
+    Object.keys(all).forEach(k => { if (k.indexOf('aud:') !== 0) return; const [, key, what] = k.split(':'); const [by, at] = String(all[k]).split('|');
+      (out[key] = out[key] || {})[what] = { by, at }; }); } catch (e) {}
+  return out;
+}
 // รหัสอ้างอิงบุคคลในชีตการลา: ใช้คอลัมน์ "รหัส" ถ้าไม่มีใช้ชื่อ
 function personKey_(r) { return String(r[P.CODE] || '').trim() || String(r[P.NAME] || '').trim(); }
 
@@ -1327,11 +1341,12 @@ function cards_(p) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const at = Number(PropertiesService.getScriptProperties().getProperty('PAIR_AT') || 0);
   const pairLeft = at ? Math.max(0, Math.round((at + PAIR_MIN * 60000 - Date.now()) / 1000)) : 0;
+  const aud = audits_();
   const people = rows.filter(r => r[P.NAME] && String(r[P.TYPE]).trim() !== 'นักเรียน').map(r => {
     const uid = normUid_(r[P.UID]), uid2 = normUid_(r[P.UID2]);
     return { key: personKey_(r), code: String(r[P.CODE] || ''), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''),
              spare: isSpare_(r[P.TYPE]), active: r[P.ACTIVE] !== false, card: uid ? uid.slice(-4) : '', card2: uid2 ? uid2.slice(-4) : '', nick: String(r[P.NICK] || ''),
-             pair: r[P.PAIR] === true && (!at || pairLeft > 0), exempt: isExempt_(r), grp: grp_(r), on: hm_(r[P.ON]), leave: hm_(r[P.LEAVE]) };
+             pair: r[P.PAIR] === true && (!at || pairLeft > 0), exempt: isExempt_(r), grp: grp_(r), on: hm_(r[P.ON]), leave: hm_(r[P.LEAVE]), aud: aud[personKey_(r)] || {} };
   });
   const slot = PropertiesService.getScriptProperties().getProperty('PAIR_SLOT') === '2' ? 2 : 1;
   return { ok: true, open: isOpen_(), today, pairLeft, pairSlot: slot, people, loans: loansOf_(today, rows), pending: pendingSpare_(addDays_(today, -13), today, rows) };
@@ -1383,6 +1398,7 @@ function setPersonTimes_(p) {
   if (String(p.on || '').trim() && !on) throw new Error('เวลาเข้างานต้องเป็น HH:MM');
   if (String(p.leave || '').trim() && !leave) throw new Error('เวลาเลิกงานต้องเป็น HH:MM');
   sh.getRange(i + 2, P.ON + 1, 1, 2).setNumberFormat('@').setValues([[on, leave]]);
+  audit_(p, 'เวลาเฉพาะคน', rows[i], on || leave ? (on || '-') + '–' + (leave || '-') : 'ล้าง (ใช้เวลาปกติ)');
   return { ok: true };
 }
 
@@ -1391,7 +1407,9 @@ function setGroup_(p) {
   const g = Number(p.value);
   if ([1, 2, 3].indexOf(g) < 0) throw new Error('กลุ่มต้องเป็น 1, 2 หรือ 3');
   const { sh, rows } = peopleRows_();
-  sh.getRange(rowOf_(p.key, rows) + 2, P.GRP + 1).setValue(g);
+  const i = rowOf_(p.key, rows);
+  sh.getRange(i + 2, P.GRP + 1).setValue(g);
+  audit_(p, 'กลุ่ม', rows[i], 'กลุ่ม ' + g);
   return { ok: true };
 }
 // ชื่อเล่น (บอท MONDAY ใช้หาตัวคน) · หลายชื่อคั่นด้วย ,
@@ -1401,6 +1419,7 @@ function setNick_(p) {
   const i = rowOf_(p.key, rows);
   const v = String(p.value || '').split(/[,，]/).map(x => x.trim()).filter(x => x).join(', ').slice(0, 120);
   sh.getRange(i + 2, P.NICK + 1).setValue(v);
+  audit_(p, 'ชื่อเล่น', rows[i], v || 'ลบ');
   return { ok: true };
 }
 
@@ -1438,6 +1457,7 @@ function setExempt_(p) {
   const { sh, rows } = peopleRows_();
   const i = rowOf_(p.key, rows);
   sh.getRange(i + 2, P.EXEMPT + 1).setValue(String(p.value) === '1');
+  audit_(p, 'ยกเว้น', rows[i], String(p.value) === '1' ? 'ยกเว้นลงเวลา' : 'ยกเลิกยกเว้น');
   return { ok: true };
 }
 
@@ -1524,6 +1544,7 @@ function addPerson_(p) {
     if (sp >= 0) { at = sp + 2; sh.insertRowBefore(at); }
     else { const b = blankRowIndex_(rows); at = b >= 0 ? b + 2 : sh.getLastRow() + 1; }
     sh.getRange(at, 1, 1, row.length).setValues([row]);
+    audit_(p, 'สถานะ', row, 'เพิ่มบุคลากร ' + type + ' กลุ่ม ' + grp);
     try { [P.ACTIVE, P.PAIR, P.EXEMPT, P.HIDE].forEach(c => sh.getRange(at, c + 1).insertCheckboxes()); sh.getRange(at, P.UID + 1, 1, 2).setNumberFormat('@'); } catch (e) {}
     return { ok: true, code };
   } finally { lock.releaseLock(); }
@@ -1535,6 +1556,7 @@ function setActive_(p) {
   const i = rowOf_(p.key, rows);
   const on = p.value === 'TRUE';
   sh.getRange(i + 2, P.ACTIVE + 1).setValue(on);
+  audit_(p, 'สถานะ', rows[i], on ? 'กลับมาใช้งาน' : 'พ้นสภาพ');
   if (!on) { try { const u = users_().list.filter(x => x.key === personKey_(rows[i])); u.forEach(x => dropSessions_(x.uid)); } catch (e) {} }
   return { ok: true };
 }

@@ -609,15 +609,21 @@ function renderDay(d) {
   <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span>${hr ? '<span>⋯ ลา / แก้เวลา</span>' : ''}</div>`;
 }
 // แถบเวลางานของวันที่เลือก (ฝ่ายบุคคลตั้งรายวันได้ ย้อนหลังได้)
+// "ตั้งโดย … · 24 ธ.ค. 18:01" (ทุกคนเห็น)
+function wtBy(t) {
+  if (!t || !t.custom || !(t.by || t.at)) return '';
+  const at = /^\d{4}-\d\d-\d\d/.test(t.at || '') ? thDate(t.at.slice(0, 10)).replace(/\s*\d{4}$/, '') + ' ' + t.at.slice(11, 16) : '';
+  return `<span class="muted small" style="display:block">ตั้งโดย ${esc(t.by || 'ไม่ระบุ')}${at ? ' · ' + esc(at) : ''}</span>`;
+}
 function wtBar(d) {
   if (!d.dayTimes) return '';
-  if (!canWT()) return d.dayTimes.custom ? `<div class="daybar"><span>⏰ เวลางานวันนี้: ตรงเวลาถึง <b>${esc(d.dayTimes.on)}</b> · เลิกงาน <b>${esc(d.dayTimes.leave)}</b>${d.dayTimes.note ? ' · ' + esc(d.dayTimes.note) : ''}</span></div>` : '';                       // Code.gs รุ่นเก่ายังไม่มีเวลางานรายวัน
+  if (!canWT()) return d.dayTimes.custom ? `<div class="daybar"><span>⏰ เวลางานวันนี้: ตรงเวลาถึง <b>${esc(d.dayTimes.on)}</b> · เลิกงาน <b>${esc(d.dayTimes.leave)}</b>${d.dayTimes.note ? ' · ' + esc(d.dayTimes.note) : ''}${wtBy(d.dayTimes)}</span></div>` : '';                       // Code.gs รุ่นเก่ายังไม่มีเวลางานรายวัน
   const t = d.dayTimes, n = d.normal || {};
   if (S.wtEdit) return `<div class="editor" style="margin:0 0 12px"><div class="small"><b>เวลางาน ${thDate(S.date)}</b> · ใช้กับทุกคนเฉพาะวันนี้ · เวลาปกติ ${esc(n.on)}–${esc(n.leave)}</div>
     <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="wtOn" value="${esc(t.on || n.on)}"></label><label class="small">เลิกงาน <input type="time" id="wtLeave" value="${esc(t.leave || n.leave)}"></label>
       <input id="wtNote" placeholder="เหตุผล เช่น ผอ.อนุญาตให้กลับก่อน" value="${esc(t.custom ? t.note : '')}" style="flex:1 1 200px"></div>
     <div class="row"><button class="btn pri sm" id="wtSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'บันทึกเวลางานวันนี้'}</button><button class="btn sm" id="wtCancel">ยกเลิก</button>${t.custom ? '<button class="linkbtn" id="wtClear">กลับไปใช้เวลาปกติ</button>' : ''}</div></div>`;
-  return `<div class="daybar"><span>⏰ เวลางาน: ตรงเวลาถึง <b>${esc(t.on)}</b> · เลิกงาน <b>${esc(t.leave)}</b> ${t.custom ? `<span class="chip l">ตั้งเฉพาะวันนี้${t.note ? ' · ' + esc(t.note) : ''}</span>` : '<span class="muted">(ปกติ)</span>'}</span><button class="addlv" id="wtEdit">ตั้งเวลาวันนี้</button></div>`;
+  return `<div class="daybar"><span>⏰ เวลางาน: ตรงเวลาถึง <b>${esc(t.on)}</b> · เลิกงาน <b>${esc(t.leave)}</b> ${t.custom ? `<span class="chip l">ตั้งเฉพาะวันนี้${t.note ? ' · ' + esc(t.note) : ''}</span>` : '<span class="muted">(ปกติ)</span>'}${wtBy(t)}</span><button class="addlv" id="wtEdit">ตั้งเวลาวันนี้</button></div>`;
 }
 // ช่องเวลา 1 ช่อง: ใส่เวลา หรือกด "ไม่นับ" (เช่น แตะออกผิด) · "-" = ไม่นับ
 function tField(lb, id, v) {
@@ -826,7 +832,7 @@ function renderCards(d) {
   const who = p => `<div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span></div>`;
   const rowBind = p => `<div class="crow">${who(p)}<div class="acts">${slotUi(p, 1)} ${p.spare ? '' : slotUi(p, 2)}</div></div>`;
   const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span>
-      ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>` : ''}
+      ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>${p.aud && p.aud['เวลาเฉพาะคน'] ? `<span class="muted small"> ตั้งโดย ${esc(p.aud['เวลาเฉพาะคน'].by)} · ${esc(String(p.aud['เวลาเฉพาะคน'].at).replace(/^\d{4}-(\d\d)-(\d\d)/, (m, mo, d) => +d + '/' + +mo))}</span>` : ''}` : ''}
       ${p.spare ? '' : S.nkEdit === p.key ? `<span class="row" style="display:inline-flex;gap:4px;margin-top:4px"><input id="nkV" value="${esc(p.nick || '')}" placeholder="ชื่อเล่น คั่นด้วย , เช่น ครูแหม่ม, แหม่ม" style="width:220px"><button class="btn pri sm" id="nkSave">บันทึก</button><button class="btn sm" id="nkCancel">ยกเลิก</button></span>`
         : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? 'ชื่อเล่น: ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
     <div class="acts">
