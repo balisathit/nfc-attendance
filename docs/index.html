@@ -749,7 +749,9 @@ function renderCards(d) {
       <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="ptOn" value="${esc(p.on)}"></label><label class="small">เลิกงาน <input type="time" id="ptLeave" value="${esc(p.leave)}"></label>
       <button class="btn pri sm" id="ptSave" ${S.busy ? 'disabled' : ''}>บันทึก</button><button class="btn sm" id="ptCancel">ยกเลิก</button>${p.on || p.leave ? '<button class="linkbtn" id="ptClear">ล้าง</button>' : ''}</div></div>` : '';
   const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span>
-      ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>` : ''}</div>
+      ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>` : ''}
+      ${p.spare ? '' : S.nkEdit === p.key ? `<span class="row" style="display:inline-flex;gap:4px;margin-top:4px"><input id="nkV" value="${esc(p.nick || '')}" placeholder="ชื่อเล่น คั่นด้วย , เช่น ครูแหม่ม, แหม่ม" style="width:220px"><button class="btn pri sm" id="nkSave">บันทึก</button><button class="btn sm" id="nkCancel">ยกเลิก</button></span>`
+        : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? '🏷 ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
     <div class="acts">${slotUi(p, 1)} ${p.spare ? '' : slotUi(p, 2)}
       ${p.spare ? '' : `<button class="linkbtn" data-pt="${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
@@ -814,6 +816,9 @@ function bindPage() {
   if ($('wtSave')) $('wtSave').onclick = () => { S.wtEdit = false; write({ action: 'setWorkTime', date: S.date, on: $('wtOn').value, leave: $('wtLeave').value, note: $('wtNote').value.trim(), by: who() }); };
   if ($('wtClear')) $('wtClear').onclick = () => { S.wtEdit = false; write({ action: 'clearWorkTime', date: S.date }); };
   // เวลาเฉพาะคน
+  document.querySelectorAll('[data-nk]').forEach(b => b.onclick = () => { S.nkEdit = b.dataset.nk; render(); const i = $('nkV'); if (i) i.focus(); });
+  if ($('nkCancel')) $('nkCancel').onclick = () => { S.nkEdit = null; render(); };
+  if ($('nkSave')) $('nkSave').onclick = () => { const k = S.nkEdit; S.nkEdit = null; write({ action: 'setNick', key: k, value: $('nkV').value }); };
   document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { S.ptEdit = S.ptEdit === b.dataset.pt ? null : b.dataset.pt; render(); });
   if ($('ptCancel')) $('ptCancel').onclick = () => { S.ptEdit = null; render(); };
   if ($('ptSave')) $('ptSave').onclick = () => { const k = S.ptEdit; S.ptEdit = null; write({ action: 'setPersonTimes', key: k, on: $('ptOn').value, leave: $('ptLeave').value }); };
@@ -954,7 +959,7 @@ function adminPanel(body, getApw) {
         <p class="muted small" style="margin:2px 0 6px">${r.testTime ? 'เปิดอยู่: การแตะบัตรจะถูกบันทึกเป็นเวลา <b>' + r.testTime + ' น.</b> ของวันนั้น' : 'ปิดอยู่: บันทึกตามเวลาจริง'} · จอเครื่องสแกนยังแสดงเวลาจริง</p>
         <div class="row"><input type="time" id="tT" value="${r.testTime || '08:25'}"><button class="btn sm" id="sT">ตั้งเวลา</button>${r.testTime ? '<button class="btn sm" id="cT">ปิดนาฬิกาทดสอบ</button>' : ''}</div>
         <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
-        ${devBox(r)}${usersBox(r)}
+        ${devBox(r)}${botBox(r)}${usersBox(r)}
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
         <p class="muted small">รหัสดูรายงาน = ผู้บริหารและครูที่ได้รับอนุญาต · รหัสฝ่ายบุคคล = ใช้ติ๊กลา/ไปราชการ/วันหยุด</p>`;
       const g = id => body.querySelector('#' + id);
@@ -985,7 +990,26 @@ function usersBox(r) {
     <details style="margin-top:10px"><summary class="small"><b>เลขยืนยันตัวตนครั้งแรก (บัตร ปชช. 4 ตัวท้าย)</b> · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</summary>
     <p class="muted small">เก็บแค่ 4 ตัวท้ายแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</details>`;
 }
+// บอท MONDAY: token (รหัสลับ ตั้งได้อย่างเดียว ไม่แสดงกลับ) · ลิงก์ webhook · สวิตช์
+function botBox(r) {
+  const b = r.bot;
+  if (!b) return '';
+  const sw = (k, t) => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-bf="${k}" ${b.flags[k] ? 'checked' : ''}>${t}</label>`;
+  return `<hr><div class="eyebrow">บอท MONDAY 🕘</div>
+    <div class="small">Channel access token: ${b.token ? '<span class="chip o">ตั้งแล้ว</span>' : '<span class="chip x">ยังไม่ได้ตั้ง</span>'}</div>
+    <div class="row" style="margin-top:6px"><input type="password" id="botTok" placeholder="วาง Channel access token (long-lived)" style="flex:1 1 320px;width:100%" autocomplete="off"><button class="btn sm" id="botTokSave">บันทึก token</button></div>
+    ${b.webhook ? `<div class="small" style="margin-top:6px">Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</div>
+    <div class="row"><input readonly id="botHook" value="${esc(b.webhook)}" style="flex:1 1 420px;width:100%;font-size:12px"><button class="btn sm" id="botHookCp">คัดลอก</button></div>` : ''}
+    <div style="margin-top:8px">${sw('MONDAY_GROUP', 'ใช้ในกลุ่มไลน์ได้ (ตอบตามบทบาทของคนที่พิมพ์ · ต้องล็อกอินเว็บแล้ว)')}
+    <div class="muted small" style="margin:6px 0 2px">ส่งข้อความเอง (ใช้โควตาข้อความฟรีของ OA ต่อเดือน)</div>
+    ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}</div>`;
+}
 function bindUsers(body, call) {
+  const t = body.querySelector('#botTokSave');
+  if (t) t.onclick = () => { const v = body.querySelector('#botTok').value.trim(); if (v) call({ op: 'setbot', value: v }); };
+  const cp = body.querySelector('#botHookCp');
+  if (cp) cp.onclick = () => { const i = body.querySelector('#botHook'); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } cp.textContent = 'คัดลอกแล้ว'; };
+  body.querySelectorAll('[data-bf]').forEach(x => x.onchange = () => call({ op: 'botflag', key: x.dataset.bf, value: x.checked ? 'TRUE' : 'FALSE' }));
   body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));
   body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [uid, status] = b.dataset.st.split('|'); call({ op: 'setuser', uid, status }); });
   body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirm('ลบผู้ใช้นี้? เขาต้องยืนยันตัวตนใหม่') && call({ op: 'setuser', uid: b.dataset.del, del: '1' }));
