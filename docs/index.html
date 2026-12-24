@@ -239,7 +239,10 @@ const ROLE_NAME = { admin: 'แอดมิน', hr: 'ฝ่ายบุคค�
 /* ไอคอนบนหน้าจอโฮม (standalone): LINE ส่งกลับไป Safari ไม่กลับเข้าไอคอน → ส่งต่อการล็อกอินผ่านรหัส ho */
 const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
 const HO_IN = (() => { try {                     // Safari ที่ LINE ส่งกลับมา: เก็บ ho ไว้ก่อน LIFF ล้างที่อยู่เว็บ
-  const v = new URLSearchParams(location.search).get('ho') || sessionStorage.getItem('nfc_ho_in') || '';
+  const q = new URLSearchParams(location.search);
+  let v = q.get('ho') || '';
+  if (!v && q.get('liff.state')) { const m = /[?&]ho=([a-f0-9]{32})/.exec(decodeURIComponent(q.get('liff.state'))); if (m) v = m[1]; }   // LIFF ห่อที่อยู่เดิมไว้ใน liff.state
+  if (!v) v = sessionStorage.getItem('nfc_ho_in') || '';
   if (/^[a-f0-9]{32}$/.test(v)) { sessionStorage.setItem('nfc_ho_in', v); return v; } } catch (e) {} return ''; })();
 const hoMine = () => { try { const o = JSON.parse(localStorage.getItem('nfc_ho') || 'null'); return o && Date.now() - o.t < 600000 ? o.v : ''; } catch (e) { return ''; } };
 function newHo() {
@@ -283,7 +286,7 @@ const backUrl = () => location.origin + location.pathname + (STANDALONE ? '?ho='
 async function lineLogin(interactive) {
   try {
     await liffReady();
-    if (!liff.isLoggedIn()) { if (interactive) liff.login({ redirectUri: backUrl() }); return; }
+    if (!liff.isLoggedIn()) { if (interactive) { const u = backUrl(); headMe(); liff.login({ redirectUri: u }); } return; }
     const tok = liff.getIDToken();
     if (!tok) { if (interactive) { liff.logout(); liff.login({ redirectUri: backUrl() }); } return; }
     let r;
@@ -349,6 +352,11 @@ function headMe() {
   el.innerHTML = AUTH.me ? `<button class="pill me" id="meBtn">👤 ${esc(AUTH.me.name)} · ${esc(ROLE_NAME[AUTH.me.role] || '')}</button>`
     : `<button class="pill ln" id="lnBtn">เข้าสู่ระบบด้วย LINE</button>`;
   if (AUTH.me) document.getElementById('meBtn').onclick = meModal; else document.getElementById('lnBtn').onclick = () => lineLogin(true);
+  // ไอคอนบนหน้าจอโฮม: รอรับการล็อกอินจาก Safari
+  if (STANDALONE && !AUTH.me && hoMine()) {
+    el.insertAdjacentHTML('beforeend', ` <span class="pill" id="hoWait">⏳ รอล็อกอินจาก Safari <button class="linkbtn" id="hoChk">ตรวจอีกครั้ง</button></span>`);
+    document.getElementById('hoChk').onclick = () => claimHo().then(() => { if (!AUTH.me) toast('ยังไม่ได้รับ — ล็อกอินใน Safari ให้ขึ้น "ล็อกอินสำเร็จ" ก่อน แล้วกดอีกครั้ง'); });
+  }
 }
 function modal(html) {
   const m = document.createElement('div'); m.className = 'modal';
@@ -432,7 +440,8 @@ function nav() {
   document.getElementById('bnav').innerHTML = pages().map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
 }
-const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
+const WEB_VER = '2569-12-24b';
+const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
 function periodRange(k) {
