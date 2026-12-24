@@ -416,13 +416,15 @@ function renderDay(d) {
       cells = inC + outC;
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
-      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}</small></div>
+      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}</small></div>
       ${cells}<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>
       ${ed ? editor(p) : ''}</div>`;
   }).join('');
   return `<div class="bar"><input type="date" id="pick" value="${S.date}">${S.date !== t ? '<button class="btn sm" id="toToday">วันนี้</button>' : ''}<button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta">${thDate(d.date)}${d.updated ? ' · อัปเดต ' + d.updated + ' น.' : ''}</span></div>
   ${hol}
+  ${wtBar(d)}
+  ${d.summaryOn === false ? '<div class="daybar hol"><span>⚠️ สรุปประจำวันยังไม่ทำงาน — ผู้ดูแลระบบเปิด Apps Script แล้วกด Run ฟังก์ชัน installTriggers 1 ครั้ง</span></div>' : ''}
   <div class="stats">
     <div class="st">มาแล้ว <b>${c.in}/${d.people.length}</b></div><div class="st">ตรงเวลา <b style="color:var(--green)">${c.on}</b></div>
     <div class="st">สาย <b style="color:#b07a10">${c.late + c.after}</b></div><div class="st">${past ? 'ไม่มา' : 'ยังไม่มา'} <b style="color:var(--red)">${c.abs}</b></div>
@@ -433,6 +435,21 @@ function renderDay(d) {
     ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
   <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span><span>⋯ ลา / แก้เวลา</span></div>`;
 }
+// แถบเวลางานของวันที่เลือก (ฝ่ายบุคคลตั้งรายวันได้ ย้อนหลังได้)
+function wtBar(d) {
+  if (!d.dayTimes) return '';                       // Code.gs รุ่นเก่ายังไม่มีเวลางานรายวัน
+  const t = d.dayTimes, n = d.normal || {};
+  if (S.wtEdit) return `<div class="editor" style="margin:0 0 12px"><div class="small"><b>เวลางาน ${thDate(S.date)}</b> · ใช้กับทุกคนเฉพาะวันนี้ · เวลาปกติ ${esc(n.on)}–${esc(n.leave)}</div>
+    <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="wtOn" value="${esc(t.on || n.on)}"></label><label class="small">เลิกงาน <input type="time" id="wtLeave" value="${esc(t.leave || n.leave)}"></label>
+      <input id="wtNote" placeholder="เหตุผล เช่น ผอ.อนุญาตให้กลับก่อน" value="${esc(t.custom ? t.note : '')}" style="flex:1 1 200px"></div>
+    <div class="row"><button class="btn pri sm" id="wtSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'บันทึกเวลางานวันนี้'}</button><button class="btn sm" id="wtCancel">ยกเลิก</button>${t.custom ? '<button class="linkbtn" id="wtClear">กลับไปใช้เวลาปกติ</button>' : ''}</div></div>`;
+  return `<div class="daybar"><span>⏰ เวลางาน: ตรงเวลาถึง <b>${esc(t.on)}</b> · เลิกงาน <b>${esc(t.leave)}</b> ${t.custom ? `<span class="chip l">ตั้งเฉพาะวันนี้${t.note ? ' · ' + esc(t.note) : ''}</span>` : '<span class="muted">(ปกติ)</span>'}</span><button class="addlv" id="wtEdit">ตั้งเวลาวันนี้</button></div>`;
+}
+// ช่องเวลา 1 ช่อง: ใส่เวลา หรือกด "ไม่นับ" (เช่น แตะออกผิด) · "-" = ไม่นับ
+function tField(lb, id, v) {
+  if (v === '-') return `<span class="small">${lb} <span class="chip x">ไม่นับ</span> <button class="linkbtn" data-uncount="${id}">เอาคืน</button></span>`;
+  return `<label class="small">${lb} <input type="time" id="${id}" value="${esc(v)}"></label><button class="linkbtn" data-count0="${id}" title="ไม่นับเวลานี้ เช่น แตะผิด">ไม่นับ</button>`;
+}
 function editor(p) {
   const d = S.data, r = S.draft;
   const tabs = `<div class="tabs2 choices"><button class="${S.etab === 'time' ? 'on' : ''}" data-etab="time">ติ๊กมา / แก้เวลา</button><button class="${S.etab === 'leave' ? 'on' : ''}" data-etab="leave">ลา / ไปราชการ</button></div>`;
@@ -442,8 +459,8 @@ function editor(p) {
     const m = p.manual;
     return `<div class="editor">${tabs}
       <div class="small"><b>${esc(p.name)}</b> · ${thDate(S.date)} · ใส่เวลาที่ถูกต้อง (เว้นว่าง = ใช้เวลาที่แตะจริง)${p.exempt ? ' · คนนี้ยกเว้นลงเวลา' : ''}</div>
-      <div class="row"><label class="small">เข้า <input type="time" id="tIn" value="${esc(r.tin)}"></label><label class="small">ออก <input type="time" id="tOut" value="${esc(r.tout)}"></label>
-        <button class="btn sm" id="tQuick">ติ๊กมา ${esc(d.onTime || '08:30')}–${esc(d.leaveTime || '16:30')}</button></div>
+      <div class="row">${tField('เข้า', 'tIn', r.tin)}${tField('ออก', 'tOut', r.tout)}
+        <button class="btn sm" id="tQuick">ติ๊กมา ${esc(p.onTime || d.onTime || '08:30')}–${esc(p.leaveTime || d.leaveTime || '16:30')}</button></div>
       <div class="row"><input id="tNote" placeholder="เหตุผล เช่น ลืมแตะบัตร / บัตรหาย / แตะผิด" value="${esc(r.note)}">${by}</div>
       <div class="row">${save('tSave', 'บันทึกเวลา')}<button class="btn sm" id="edCancel">ยกเลิก</button>${m ? '<button class="linkbtn" id="tClear">ลบการแก้ไข (กลับไปใช้เวลาที่แตะจริง)</button>' : ''}</div>
       ${m ? `<div class="muted small">แก้ไว้โดย ${esc(m.by || '-')}${m.note ? ' · ' + esc(m.note) : ''}</div>` : ''}</div>`;
@@ -462,12 +479,12 @@ function renderMonth(d) {
   const rows = d.people.map((p, i) => `<tr><td>${i + 1}</td><td class="nmc"><b>${esc(p.name)}</b>${p.exempt ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
     <td class="num">${p.present}</td><td class="num">${p.late ? `<span class="chip l">${p.late}</span>` : 0}</td><td class="num">${p.afterNoon ? `<span class="chip a">${p.afterNoon}</span>` : 0}</td>
     <td class="num">${p.early || 0}</td><td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>
-    <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td></tr>`).join('');
+    <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td><td class="num">${p.offDay || 0}</td></tr>`).join('');
   return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta">${thMonth(d.month)} · วันทำงาน ${d.workdays ?? d.schoolDays} วัน${d.holidays ? ' (หักวันหยุด ' + d.holidays + ')' : ''}</span></div>
   <div class="card"><div class="scroll"><table class="t"><thead><tr><th>#</th><th>ชื่อ</th><th class="num">มา</th><th class="num">สาย</th><th class="num">หลังเที่ยง</th><th class="num">กลับก่อน</th>
-    <th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาอื่น</th><th class="num">ไปราชการ</th><th class="num">ขาด</th></tr></thead><tbody>${rows}</tbody></table></div>
-    <p class="muted small" style="margin:10px 0 0">นับเป็นวัน (ครึ่งวัน = 0.5) · "ขาด" = วันทำงานที่ไม่ได้แตะบัตรเข้า และไม่มีบันทึกลา/ไปราชการ · เริ่มนับตั้งแต่วันแรกที่ใช้ระบบ</p></div>`;
+    <th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาอื่น</th><th class="num">ไปราชการ</th><th class="num">ขาด</th><th class="num" title="แตะบัตรในวันที่ไม่ใช่วันทำงาน ไม่นับรวมช่อง มา">มาวันหยุด</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="muted small" style="margin:10px 0 0">นับเป็นวัน (ครึ่งวัน = 0.5) · "ขาด" = วันทำงานที่ไม่ได้แตะบัตรเข้า และไม่มีบันทึกลา/ไปราชการ · เริ่มนับตั้งแต่วันแรกที่ใช้ระบบ · นับเฉพาะวันทำงาน มาวันหยุดแยกไว้ช่องสุดท้าย</p></div>`;
 }
 
 /* ================= วันหยุด ================= */
@@ -486,17 +503,26 @@ function renderHol(d) {
 function renderCards(d) {
   const tch = d.people.filter(p => !p.spare && p.active), sp = d.people.filter(p => p.spare && p.active);
   const waiting = d.pairLeft > 0 && d.people.find(p => p.pair);
-  const cardChip = p => p.card ? `<span class="chip o">บัตร …${esc(p.card)}</span>` : `<span class="chip x">ยังไม่มีบัตร</span>`;
-  const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span></div>
-    <div class="acts">${cardChip(p)}
-      ${p.pair && waiting ? '<span class="chip l">รอแตะบัตร…</span>' : `<button class="btn sm" data-pair="${esc(p.key)}" ${waiting ? 'disabled' : ''}>${p.card ? 'เปลี่ยนบัตร' : 'ผูกบัตร'}</button>`}
-      ${p.card ? `<button class="linkbtn" data-unbind="${esc(p.key)}">ยกเลิกบัตร</button>` : ''}
-      ${p.spare ? '' : `<label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div></div>`;
+  const slotUi = (p, n) => {
+    const c = n === 2 ? p.card2 : p.card, lb = n === 2 ? 'บัตรที่ 2' : 'บัตร';
+    if (p.pair && waiting && d.pairSlot === n) return '<span class="chip l">รอแตะ' + lb + '…</span>';
+    if (!c && n === 2) return p.card ? `<button class="linkbtn" data-pair="${esc(p.key)}" data-slot="2" ${waiting ? 'disabled' : ''}>+ สติกเกอร์/บัตรที่ 2</button>` : '';
+    return (c ? `<span class="chip o">${lb} …${esc(c)}</span>` : `<span class="chip x">ยังไม่มีบัตร</span>`) +
+      `<button class="btn sm" data-pair="${esc(p.key)}" data-slot="${n}" ${waiting ? 'disabled' : ''}>${c ? 'เปลี่ยน' : 'ผูกบัตร'}</button>` +
+      (c ? `<button class="linkbtn" data-unbind="${esc(p.key)}" data-slot="${n}">ยกเลิก</button>` : '');
+  };
+  const timeUi = p => S.ptEdit === p.key ? `<div class="editor" style="grid-column:1/-1"><div class="small"><b>เวลาเฉพาะคน · ${esc(p.name)}</b> · ว่าง = ใช้เวลาเดียวกับทุกคน · ยังต้องแตะบัตรจริง แต่ตัดสินตรงเวลา/กลับก่อน ตามเวลานี้</div>
+      <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="ptOn" value="${esc(p.on)}"></label><label class="small">เลิกงาน <input type="time" id="ptLeave" value="${esc(p.leave)}"></label>
+      <button class="btn pri sm" id="ptSave" ${S.busy ? 'disabled' : ''}>บันทึก</button><button class="btn sm" id="ptCancel">ยกเลิก</button>${p.on || p.leave ? '<button class="linkbtn" id="ptClear">ล้าง</button>' : ''}</div></div>` : '';
+  const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span>
+      ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>` : ''}</div>
+    <div class="acts">${slotUi(p, 1)} ${p.spare ? '' : slotUi(p, 2)}
+      ${p.spare ? '' : `<button class="linkbtn" data-pt="${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
   const mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  return `${waiting ? `<div class="wait"><span>⏳ รอแตะบัตรของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
+  return `${waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
   <div class="card"><div class="eyebrow">บัตรสำรองใช้ได้เฉพาะวันนี้ · คืนแล้วกด "คืนแล้ว"</div><h2>ยืมบัตรวันนี้</h2>
     ${freeSp.length ? `<div class="bar" style="margin:10px 0 6px"><select id="lnSp">${freeSp.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
       <select id="lnT" style="flex:1 1 200px"><option value="">— เลือกครูที่ยืม —</option>${freeT.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
@@ -540,12 +566,25 @@ function bindPage() {
   document.querySelectorAll('[data-lt]').forEach(b => b.onclick = () => { keep(); S.draft.type = b.dataset.lt; render(); });
   document.querySelectorAll('[data-lp]').forEach(b => b.onclick = () => { keep(); S.draft.part = b.dataset.lp; render(); });
   if ($('edCancel')) $('edCancel').onclick = () => { S.edit = null; render(); };
+  document.querySelectorAll('[data-count0]').forEach(b => b.onclick = () => { keep(); S.draft[b.dataset.count0 === 'tIn' ? 'tin' : 'tout'] = '-'; render(); });
+  document.querySelectorAll('[data-uncount]').forEach(b => b.onclick = () => { const k = b.dataset.uncount === 'tIn' ? 'tin' : 'tout'; const p = S.data.people.find(x => x.key === S.edit); S.draft[k] = (k === 'tin' ? p.in : p.out) || ''; render(); });
+  // เวลางานรายวัน
+  if ($('wtEdit')) $('wtEdit').onclick = () => { S.wtEdit = true; render(); };
+  if ($('wtCancel')) $('wtCancel').onclick = () => { S.wtEdit = false; render(); };
+  if ($('wtSave')) $('wtSave').onclick = () => { S.wtEdit = false; write({ action: 'setWorkTime', date: S.date, on: $('wtOn').value, leave: $('wtLeave').value, note: $('wtNote').value.trim(), by: who() }); };
+  if ($('wtClear')) $('wtClear').onclick = () => { S.wtEdit = false; write({ action: 'clearWorkTime', date: S.date }); };
+  // เวลาเฉพาะคน
+  document.querySelectorAll('[data-pt]').forEach(b => b.onclick = () => { S.ptEdit = S.ptEdit === b.dataset.pt ? null : b.dataset.pt; render(); });
+  if ($('ptCancel')) $('ptCancel').onclick = () => { S.ptEdit = null; render(); };
+  if ($('ptSave')) $('ptSave').onclick = () => { const k = S.ptEdit; S.ptEdit = null; write({ action: 'setPersonTimes', key: k, on: $('ptOn').value, leave: $('ptLeave').value }); };
+  if ($('ptClear')) $('ptClear').onclick = () => { const k = S.ptEdit; S.ptEdit = null; write({ action: 'setPersonTimes', key: k, on: '', leave: '' }); };
   if ($('tQuick')) $('tQuick').onclick = () => { keep(); S.draft.tin = S.data.onTime || '08:30'; S.draft.tout = S.date < today() ? (S.data.leaveTime || '16:30') : S.draft.tout; if (!S.draft.note) S.draft.note = 'ฝ่ายบุคคลรับรองว่ามา'; render(); };
   if ($('tSave')) $('tSave').onclick = () => {
     keep();
     const p = S.data.people.find(x => x.key === S.edit);
-    const tin = S.draft.tin !== (p.in || '') || (p.manual && p.manual.in) ? S.draft.tin : '';
-    const tout = S.draft.tout !== (p.out || '') || (p.manual && p.manual.out) ? S.draft.tout : '';
+    keep();
+    const tin = S.draft.tin === '-' || S.draft.tin !== (p.in || '') || (p.manual && p.manual.in) ? S.draft.tin : '';
+    const tout = S.draft.tout === '-' || S.draft.tout !== (p.out || '') || (p.manual && p.manual.out) ? S.draft.tout : '';
     if (!tin && !tout) return toast('ยังไม่ได้เปลี่ยนเวลา');
     if (S.draft.by) setWho(S.draft.by);
     write({ action: 'setAdjust', date: S.date, key: S.edit, tin, tout, note: S.draft.note, by: S.draft.by });
@@ -571,12 +610,13 @@ function bindPage() {
   // บัตร
   const nm = k => (S.data.people.find(p => p.key === k) || {}).name || k;
   document.querySelectorAll('[data-pair]').forEach(b => b.onclick = () => {
-    const p = S.data.people.find(x => x.key === b.dataset.pair);
-    if (p.card && !confirm(`เปลี่ยนบัตรของ ${p.name}? บัตรเดิม (…${p.card}) จะใช้ไม่ได้หลังแตะบัตรใหม่`)) return;
-    write({ action: 'setPair', key: p.key, by: who() });
+    const p = S.data.people.find(x => x.key === b.dataset.pair), slot = b.dataset.slot || '1';
+    const old = slot === '2' ? p.card2 : p.card;
+    if (old && !confirm(`เปลี่ยน${slot === '2' ? 'บัตรที่ 2' : 'บัตร'}ของ ${p.name}? ใบเดิม (…${old}) จะใช้ไม่ได้หลังแตะใบใหม่`)) return;
+    write({ action: 'setPair', key: p.key, slot, by: who() });
   });
   if ($('pairCancel')) $('pairCancel').onclick = () => write({ action: 'cancelPair' });
-  document.querySelectorAll('[data-unbind]').forEach(b => b.onclick = () => { if (confirm(`ยกเลิกบัตรของ ${nm(b.dataset.unbind)}? (เช่น บัตรหาย) บัตรใบนั้นจะใช้ลงเวลาไม่ได้อีก`)) write({ action: 'unbind', key: b.dataset.unbind, by: who() }); });
+  document.querySelectorAll('[data-unbind]').forEach(b => b.onclick = () => { if (confirm(`ยกเลิกบัตรของ ${nm(b.dataset.unbind)}? (เช่น บัตรหาย) บัตรใบนั้นจะใช้ลงเวลาไม่ได้อีก`)) write({ action: 'unbind', key: b.dataset.unbind, slot: b.dataset.slot || '1', by: who() }); });
   document.querySelectorAll('[data-ex]').forEach(b => b.onchange = () => {
     const on = b.checked;
     if (!confirm(on ? `ยกเว้นลงเวลาให้ ${nm(b.dataset.ex)}? จะขึ้นว่ามาตรงเวลาทุกวันทำงาน` : `ยกเลิกการยกเว้นของ ${nm(b.dataset.ex)}?`)) { b.checked = !on; return; }
