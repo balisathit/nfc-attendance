@@ -711,11 +711,12 @@ function renderDay(d) {
     if (p.outNote === 'กลับก่อนเวลา') c.early++;
   });
   const hr = isHr();
-  const hol = !hr ? (d.holiday ? `<div class="daybar hol"><span>📅 ${esc(d.holiday)} — ไม่นับเป็นวันทำงาน</span></div>` : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span></div>` : '')
+  const hol = !hr ? (d.act ? `<div class="daybar"><span>🎉 วันกิจกรรม: <b>${esc(d.act)}</b> — ทุกคนนับว่ามา</span></div>` : d.holiday ? `<div class="daybar hol"><span>📅 ${esc(d.holiday)} — ไม่นับเป็นวันทำงาน</span></div>` : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span></div>` : '')
+    : d.act ? `<div class="daybar"><span>🎉 วันกิจกรรม: <b>${esc(d.act)}</b> — ทุกคนนับว่ามา (ลา/ไปราชการติ๊กทับได้)</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
     : d.holiday ? `<div class="daybar hol"><span>📅 ${esc(d.holiday)} — ไม่นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
     : d.forcedWork ? `<div class="daybar"><span>🛠 ${esc(d.dayLabel)} — นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
-    : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span><button class="addlv" id="workSet">ตั้งเป็นวันทำงาน</button></div>`
-    : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></div>`;
+    : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span><span><button class="addlv" id="workSet">ตั้งเป็นวันทำงาน</button> <button class="addlv" id="actSet">🎉 วันกิจกรรม · มาทุกคน</button></span></div>`
+    : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><span><button class="addlv" id="actSet">🎉 วันกิจกรรม · มาทุกคน</button> <button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></span></div>`;
   const rows = sortList(d.people, 'day', {
     name: p => p.name,
     in: p => p.in,
@@ -723,12 +724,12 @@ function renderDay(d) {
   }).map((p) => {
     const i = p._o;
     const ed = S.edit === p.key;
-    const mk = (on, k) => on ? `<sup title="${k === 'x' ? 'ยกเว้นลงเวลา' : 'ฝ่ายบุคคลแก้เวลา'}">${k === 'x' ? '★' : '✎'}</sup>` : '';
+    const mk = (on, k) => on ? `<sup title="${k === 'x' ? 'ยกเว้นลงเวลา' : k === 'a' ? 'วันกิจกรรม · นับว่ามา' : 'ฝ่ายบุคคลแก้เวลา'}">${k === 'x' ? '★' : k === 'a' ? '🎉' : '✎'}</sup>` : '';
     let cells;
     if (p.leave && !p.in) {
       cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc(p.leave.note || '')}">${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}</div>`;
     } else {
-      const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.manual && p.manual.in, 'm')}</div>`
+      const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.act, 'a') || mk(p.manual && p.manual.in, 'm')}</div>`
         : future || !d.workday ? `<div class="tc none">—</div>` : `<div class="tc x">${past ? 'ไม่มา' : 'ยังไม่มา'}</div>`;
       const outC = p.out ? `<div class="tc ${CLS(p.outNote)}" title="${esc(p.outNote)}">${esc(p.out)}${mk(p.manual && p.manual.out, 'm')}</div>` : (p.in ? `<div class="tc none">–</div>` : '<div></div>');
       cells = inC + outC;
@@ -1127,6 +1128,7 @@ function bindPage() {
   };
   if ($('lvClear')) $('lvClear').onclick = () => { if (confirm('ลบรายการลา/ไปราชการของวันนี้?')) write({ action: 'clearLeave', date: S.date, key: S.edit }); };
   // วันหยุด
+  if ($('actSet')) $('actSet').onclick = () => { const n = prompt('ชื่อกิจกรรม (ทุกคนที่ไม่ได้ลาจะนับว่ามาตรงเวลา)', 'กิจกรรมโรงเรียน'); if (n && n.trim()) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันกิจกรรม · ' + n.trim() }); };
   if ($('holSet')) $('holSet').onclick = () => { const n = prompt('ชื่อวันหยุด', 'วันหยุด'); if (n) write({ action: 'setHoliday', from: S.date, to: S.date, name: n.trim(), by: who() }); };
   if ($('holClear')) $('holClear').onclick = () => { if (confirm('ยกเลิกรายการของวันนี้ แล้วกลับไปใช้ปฏิทินปกติ?')) write({ action: 'clearHoliday', date: S.date }); };
   if ($('workSet')) $('workSet').onclick = () => { const n = prompt('เหตุผล (เช่น กิจกรรมพิเศษ)', 'กิจกรรมพิเศษ'); if (n !== null) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันทำงาน · ' + (n.trim() || 'พิเศษ'), by: who() }); };

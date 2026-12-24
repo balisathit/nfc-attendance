@@ -306,6 +306,8 @@ function readHolidays_(fromStr, toStr) {
 function isWeekend_(iso) { const dow = new Date(iso + 'T12:00:00Z').getUTCDay(); return dow === 0 || dow === 6; }
 function dow_(iso) { return new Date(iso + 'T12:00:00Z').getUTCDay(); }
 const WORK_MARK = 'วันทำงาน';   // รายการในชีตวันหยุดที่ชื่อขึ้นต้นด้วยคำนี้ = บังคับเป็นวันทำงาน
+const ACT_MARK = 'วันกิจกรรม';  // ... ขึ้นต้นด้วยคำนี้ = วันทำงานที่ทุกคนนับว่ามา (ไม่ต้องแตะบัตร · ลา/ไปราชการติ๊กทับได้)
+const isActDay_ = h => String(h || '').indexOf(ACT_MARK) === 0;
 
 /* วันทำงานหรือไม่ (ตามปฏิทินโรงเรียน)
  *  - อาทิตย์ หยุด · วันหยุด/วันพระในชีต หยุด
@@ -315,7 +317,7 @@ const WORK_MARK = 'วันทำงาน';   // รายการในช�
  *  hol ต้องครอบคลุมตั้งแต่ 6 วันก่อน iso */
 function dayInfo_(iso, hol) {
   const h = hol[iso] || '';
-  if (h.indexOf(WORK_MARK) === 0) return { work: true, label: h };
+  if (h.indexOf(WORK_MARK) === 0 || isActDay_(h)) return { work: true, label: h };
   if (h) return { work: false, label: h };
   const w = dow_(iso);
   if (w === 0) return { work: false, label: 'วันอาทิตย์' };
@@ -326,7 +328,7 @@ function dayInfo_(iso, hol) {
   }
   return { work: false, label: 'วันเสาร์ (ไม่มีเรียนชดเชย)' };
 }
-function isHoliday_(name) { return !!name && name.indexOf(WORK_MARK) !== 0; }
+function isHoliday_(name) { return !!name && name.indexOf(WORK_MARK) !== 0 && !isActDay_(name); }
 function addDays_(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 // ลบแถวในชีตที่ตรงเงื่อนไข (ไล่จากล่างขึ้นบน)
 function deleteRows_(sh, match) {
@@ -917,6 +919,21 @@ function attendance_(from, to, rows, opts) {
         if (!(x.manual && x.manual.out) && (d < today || nowHm >= t.leave)) { x.out = t.leave; x.outNote = 'ปกติ'; }
       });
     });
+    // วันกิจกรรม: ทุกคนที่ไม่ได้แตะ/ไม่ได้ลาเต็มวัน นับว่ามาตรงเวลา (คนที่แตะจริงใช้เวลาจริง)
+    const hm = readHolidays_(from, to);
+    const acts = opts.workdays.filter(d => d <= today && isActDay_(hm[d]));
+    if (acts.length) rows.filter(r => !isExempt_(r) && !isSpare_(r[P.TYPE])).forEach(r => {
+      const k = personKey_(r);
+      acts.forEach(d => {
+        const l = leave[d + '|' + k];
+        if (l && l.part === 'เต็มวัน') return;
+        const x = rec[k][d] || (rec[k][d] = {});
+        const t = timesFor_(r, d, wt, set);
+        x.act = hm[d];
+        if (!x.in && !(x.manual && x.manual.in === '-')) { x.in = t.on; x.inNote = 'ตรงเวลา'; x.actFill = true; }
+        if (!x.out && !(x.manual && x.manual.out === '-') && (d < today || nowHm >= t.leave)) { x.out = t.leave; x.outNote = 'ปกติ'; }
+      });
+    });
   }
   return { rec, wt };
 }
@@ -969,11 +986,11 @@ function day_(p) {
     return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], hide: isHide_(r), exempt: isExempt_(r), grp: grp_(r),
              onTime: t.on, leaveTime: t.leave, own: !!(hm_(r[P.ON]) || hm_(r[P.LEAVE])),
              in: x.in || '', inNote: x.inNote || '', out: x.out || '', outNote: x.outNote || '',
-             manual: x.manual || null, leave: leave[date + '|' + key] || null };
+             manual: x.manual || null, leave: leave[date + '|' + key] || null, act: !!x.actFill };
   });
   const hol = isHoliday_(hmap[date]) ? hmap[date] : '';
   return { ok: true, type, date, open: isOpen_(), holiday: hol, workday: di.work, dayLabel: di.label,
-           forcedWork: (hmap[date] || '').indexOf(WORK_MARK) === 0, weekend: !di.work && !hol,
+           forcedWork: (hmap[date] || '').indexOf(WORK_MARK) === 0, act: isActDay_(hmap[date]) ? hmap[date].slice(ACT_MARK.length).replace(/^[\s·:–-]+/, '') || 'วันกิจกรรม' : '', weekend: !di.work && !hol,
            leaveTypes: LEAVE_TYPES, leaveParts: LEAVE_PARTS, onTime: t0.on, leaveTime: t0.leave,
            dayTimes: Object.assign({ custom: !!wt[date] }, wt[date] || {}, { on: t0.on, leave: t0.leave }),
            normal: { on: hm_(settings_().STAFF_ON_TIME || '08:30'), leave: hm_(settings_().STAFF_LEAVE || '16:30') },
@@ -1086,7 +1103,7 @@ function setHoliday_(p) {
     deleteRows_(sh, r => { const d = dstr_(r[0]); return d >= from && d <= to; });
     const rows = [];
     for (let d = from; d <= to && n < 120; d = addDays_(d, 1)) {
-      if (dow_(d) === 0 && name.indexOf(WORK_MARK) !== 0) continue;   // วันอาทิตย์หยุดอยู่แล้ว
+      if (dow_(d) === 0 && name.indexOf(WORK_MARK) !== 0 && !isActDay_(name)) continue;   // วันอาทิตย์หยุดอยู่แล้ว
       rows.push([d, name, String(p.by || '').slice(0, 60), nowText_()]); n++;
     }
     if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HOL_HEADER.length).setValues(rows);
@@ -1159,7 +1176,7 @@ function grid_(from, to) {
     if (x && x.in) {
       o.s[d] = x.inNote === 'ตรงเวลา' ? 'o' : x.inNote === 'สาย' ? 'l' : 'a';
       o.t[d] = x.in;
-      if (!x.exempt) arrivals.push(toMin_(x.in));
+      if (!x.exempt && !x.actFill) arrivals.push(toMin_(x.in));
       sum.arrivals++;
       if (o.s[d] === 'o') sum.onTime++; else if (o.s[d] === 'l') sum.late++; else sum.afterNoon++;
     } else if (l) {
