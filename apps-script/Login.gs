@@ -13,6 +13,12 @@ const ROLE_TH = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล'
 const STAFF_TYPES = ['ผู้บริหาร', 'ครู', 'บุคลากร'];
 const SESSION_DAYS = 30, PIN_TRIES = 5;
 const HR_ROLES = ['admin', 'hr'], WT_ROLES = ['admin', 'hr', 'exec', 'mega'];
+// คนที่ฝ่ายบุคคลกด "พ้นสภาพ" (ใช้งาน = ไม่ติ๊ก) ล็อกอินไม่ได้ · แอดมินที่ไม่ผูกชื่อยังเข้าได้
+function personActive_(key) {
+  if (!key) return true;
+  const r = peopleRows_().rows.find(x => personKey_(x) === key);
+  return !r || r[P.ACTIVE] !== false;
+}
 function isStaff_(r) { return r && STAFF_TYPES.indexOf(String(r[P.TYPE]).trim()) >= 0 && r[P.ACTIVE] !== false; }
 function isLineOn_() { const s = settings_(); return !!(String(s.LINE_CHANNEL_ID || '').trim() && String(s.LIFF_ID || '').trim()); }
 function hex_(bytes) { return bytes.map(b => ('0' + (b & 255).toString(16)).slice(-2)).join(''); }
@@ -73,7 +79,7 @@ function sessUser_(tok) {
   let u = null;
   if (raw) {
     const s0 = JSON.parse(raw);
-    if (s0.e > Date.now()) u = users_().list.find(x => x.uid === s0.u && x.status === 'ใช้งาน') || null;
+    if (s0.e > Date.now()) u = users_().list.find(x => x.uid === s0.u && x.status === 'ใช้งาน' && personActive_(x.key)) || null;
   }
   c.put(ck, u ? JSON.stringify(u) : 'x', 120);
   return u;
@@ -115,6 +121,7 @@ function login_(p) {
   const L = lineVerify_(p.idToken);
   const { sh, list } = users_();
   const u = list.find(x => x.uid === L.sub);
+  if (u && u.status === 'ใช้งาน' && !personActive_(u.key)) throw new Error('ชื่อของท่านพ้นสภาพแล้วในระบบ ติดต่อฝ่ายบุคคล');
   if (u && u.status === 'ใช้งาน') {
     sh.getRange(u.row, 2).setValue(L.name); sh.getRange(u.row, 9).setValue(nowText_());
     return { ok: true, sess: newSession_(u.uid), me: me_(u) };

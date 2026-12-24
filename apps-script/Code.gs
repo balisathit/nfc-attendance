@@ -357,6 +357,8 @@ function doGet(e) {
       case 'setPersonTimes': return write_(setPersonTimes_, p);
       case 'setNick': return write_(setNick_, p);
       case 'setGroup': return write_(setGroup_, p);
+      case 'addPerson': return write_(addPerson_, p);
+      case 'setActive': return write_(setActive_, p);
       case 'setWorkTime': return write_(setWorkTime_, p);
       case 'clearWorkTime': return write_(clearWorkTime_, p);
       case 'info': return json_(info_());
@@ -1462,15 +1464,63 @@ function returnLoan_(p) {
 }
 
 // เพิ่มบัตรสำรองใบใหม่ในแท็บบุคคล (S001, S002, …)
+// แถวใหม่ในแท็บบุคคล ตามตำแหน่งคอลัมน์ P (ไม่ผูกกับลำดับคอลัมน์)
+function newPersonRow_(o) {
+  const row = PEOPLE_HEADER.map(() => '');
+  Object.keys(o).forEach(k => { row[P[k]] = o[k]; });
+  return row;
+}
+function blankRowIndex_(rows) {
+  return rows.findIndex(v => !String(v[P.CODE]).trim() && !String(v[P.NAME]).trim() && !normUid_(v[P.UID]));
+}
 function addSpare_(p) {
   checkHr_(p);
   const { sh, rows } = peopleRows_();
   const n = rows.filter(r => isSpare_(r[P.TYPE])).length + 1;
   const code = 'S' + ('00' + n).slice(-3);
-  let r = rows.findIndex(v => !String(v[P.CODE]).trim() && !String(v[P.NAME]).trim() && !normUid_(v[P.UID]));
+  let r = blankRowIndex_(rows);
   r = r >= 0 ? r + 2 : sh.getLastRow() + 1;
-  sh.getRange(r, 1, 1, 8).setValues([['', code, SPARE + ' ' + n, SPARE, SPARE, true, false, false]]);
+  sh.getRange(r, 1, 1, PEOPLE_HEADER.length).setValues([newPersonRow_({ CODE: code, NAME: SPARE + ' ' + n, TYPE: SPARE, GROUP: SPARE, ACTIVE: true, PAIR: false, EXEMPT: false })]);
   return { ok: true, code };
+}
+
+/* ========================= ฝ่ายบุคคล: เพิ่ม / พ้นสภาพ ========================= */
+// เพิ่มบุคลากร: ออกรหัส T ถัดไปให้เอง · แทรกก่อนแถวบัตรสำรอง · แล้วไปผูกบัตรที่หน้าบัตร
+const PERSON_TYPES = ['ผู้บริหาร', 'ครู', 'บุคลากร', 'นักศึกษา'];
+function addPerson_(p) {
+  checkHr_(p);
+  const name = String(p.name || '').trim().replace(/\s+/g, ' ');
+  const type = String(p.type || '').trim();
+  const pos = String(p.pos || '').trim() || type;
+  const grp = [1, 2, 3].indexOf(Number(p.grp)) >= 0 ? Number(p.grp) : (type === 'นักศึกษา' ? 2 : 1);
+  if (name.length < 3) throw new Error('ใส่ชื่อ-นามสกุล');
+  if (PERSON_TYPES.indexOf(type) < 0) throw new Error('เลือกประเภท');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const { sh, rows } = peopleRows_();
+    if (rows.some(r => String(r[P.NAME]).replace(/\s+/g, ' ').trim() === name && r[P.ACTIVE] !== false)) throw new Error('มีชื่อนี้อยู่แล้ว');
+    const max = rows.reduce((m, r) => { const x = /^T(\d+)$/.exec(String(r[P.CODE]).trim()); return x ? Math.max(m, Number(x[1])) : m; }, 0);
+    const code = 'T' + ('00' + (max + 1)).slice(-3);
+    const row = newPersonRow_({ CODE: code, NAME: name, TYPE: type, GROUP: pos, ACTIVE: true, PAIR: false, EXEMPT: false, HIDE: false, GRP: grp });
+    const sp = rows.findIndex(r => isSpare_(r[P.TYPE]));
+    let at;
+    if (sp >= 0) { at = sp + 2; sh.insertRowBefore(at); }
+    else { const b = blankRowIndex_(rows); at = b >= 0 ? b + 2 : sh.getLastRow() + 1; }
+    sh.getRange(at, 1, 1, row.length).setValues([row]);
+    try { [P.ACTIVE, P.PAIR, P.EXEMPT, P.HIDE].forEach(c => sh.getRange(at, c + 1).insertCheckboxes()); sh.getRange(at, P.UID + 1, 1, 2).setNumberFormat('@'); } catch (e) {}
+    return { ok: true, code };
+  } finally { lock.releaseLock(); }
+}
+// พ้นสภาพ / กลับมาใช้งาน: แค่ติ๊กช่อง "ใช้งาน" — ไม่ลบแถว ประวัติเดิมยังอยู่ · พ้นสภาพแล้วล็อกอิน LINE ไม่ได้
+function setActive_(p) {
+  checkHr_(p);
+  const { sh, rows } = peopleRows_();
+  const i = rowOf_(p.key, rows);
+  const on = p.value === 'TRUE';
+  sh.getRange(i + 2, P.ACTIVE + 1).setValue(on);
+  if (!on) { try { const u = users_().list.filter(x => x.key === personKey_(rows[i])); u.forEach(x => dropSessions_(x.uid)); } catch (e) {} }
+  return { ok: true };
 }
 
 /* ========================= ผู้ดูแลระบบ ========================= */

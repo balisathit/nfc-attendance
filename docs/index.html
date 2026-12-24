@@ -829,6 +829,7 @@ function renderCards(d) {
         : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? 'ชื่อเล่น: ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
     <div class="acts">
       ${p.spare ? '' : `<select data-grp="${esc(p.key)}" title="กลุ่ม: 1 ประจำ · 2 ทำงานที่นี่แต่ไม่อยู่ในบัญชี (ไม่ลงสรุปส่งต้นสังกัด) · 3 มีชื่อในบัญชีแต่ไม่ได้ปฏิบัติงานที่นี่ (ยกเว้น+ซ่อนอัตโนมัติ)">${[[1, 'กลุ่ม 1 ประจำ'], [2, 'กลุ่ม 2 ไม่อยู่ในบัญชี'], [3, 'กลุ่ม 3 ไม่ได้ปฏิบัติงานที่นี่']].map(([g, t]) => `<option value="${g}" ${(p.grp || 1) === g ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      <button class="linkbtn" data-off="${esc(p.key)}" title="ย้ายไป/จบการฝึก — ซ่อนจากรายงาน ประวัติยังอยู่">พ้นสภาพ</button>
       <button class="linkbtn" data-pt="${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''} ${p.grp === 3 ? 'disabled title="กลุ่ม 3 ยกเว้นอัตโนมัติ — เปลี่ยนกลุ่มถ้าต้องการให้แตะบัตร"' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
@@ -839,6 +840,9 @@ function renderCards(d) {
   const wait = waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : '';
   if (ct === 'bind') return tabs + wait + `<div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิก" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
     ${tch.map(rowBind).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+  const gone = d.people.filter(p => !p.spare && !p.active);
+  const goneBox = gone.length ? `<div class="card"><details><summary><b>พ้นสภาพแล้ว (${gone.length})</b> <span class="muted small">ไม่ขึ้นในรายงานและเครื่องสแกน ประวัติเดิมยังอยู่</span></summary>
+    ${gone.map(p => `<div class="crow">${who(p)}<div class="acts"><button class="btn sm" data-on="${esc(p.key)}">กลับมาใช้งาน</button></div></div>`).join('')}</details></div>` : '';
   if (ct === 'person') return tabs + `<div class="card"><h2>ข้อมูลบุคคล</h2>
     <details open style="margin:6px 0 12px"><summary class="small"><b>คำอธิบาย</b></summary>
     <ol class="small" style="margin:6px 0 0;padding-left:20px;line-height:1.7">
@@ -848,8 +852,16 @@ function renderCards(d) {
       <li><b>ชื่อเล่น</b> — ชื่อที่บอท MONDAY ใช้หาตัวคน ใส่แค่ชื่อ ไม่ต้องมีคำนำหน้า · หลายชื่อคั่นด้วย ,</li>
       <li><b>เวลาเฉพาะคน</b> — คนที่ได้รับอนุญาตให้เข้า/เลิกงานต่างจากคนอื่นเป็นประจำ · ยังต้องแตะบัตร แต่ตัดสิน "ตรงเวลา/กลับก่อน" ตามเวลานี้</li>
       <li><b>ยกเว้น</b> — ไม่ต้องแตะบัตร ระบบลงว่ามาตรงเวลาทุกวันทำงาน (ลา/ไปราชการยังบันทึกทับได้) · กลุ่ม 3 ติ๊กให้อัตโนมัติ</li>
+      <li><b>พ้นสภาพ</b> — ย้ายไป/จบการฝึก กด "พ้นสภาพ" ชื่อจะหายจากรายงานและเครื่องสแกน แต่ประวัติเดิมยังอยู่ · กดกลับมาใช้งานได้ที่ท้ายหน้านี้</li>
     </ol></details>
-    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+    <details ${S.addOpen ? 'open' : ''} style="margin:0 0 12px" id="addBox"><summary><b>+ เพิ่มบุคลากร</b> <span class="muted small">(ระบบออกรหัสให้เอง แล้วไปผูกบัตรที่หน้า "บัตร")</span></summary>
+      <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:8px">
+        <input id="apName" placeholder="คำนำหน้า ชื่อ นามสกุล/ฉายา" style="flex:2 1 240px">
+        <select id="apType"><option value="">— ประเภท —</option><option>ครู</option><option>บุคลากร</option><option>ผู้บริหาร</option><option>นักศึกษา</option></select>
+        <input id="apPos" placeholder="ตำแหน่ง เช่น ครู / นักศึกษาฝึกประสบการณ์วิชาชีพครู" style="flex:2 1 220px">
+        <select id="apGrp"><option value="">กลุ่ม (อัตโนมัติ)</option><option value="1">กลุ่ม 1 ประจำ</option><option value="2">กลุ่ม 2 ไม่อยู่ในบัญชี</option><option value="3">กลุ่ม 3 ไม่ได้ปฏิบัติงานที่นี่</option></select>
+        <button class="btn pri sm" id="apAdd" ${S.busy ? 'disabled' : ''}>เพิ่ม</button></div></details>
+    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>${goneBox}`;
   return tabs + `${waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
   ${(d.pending || []).length ? `<div class="card"><div class="eyebrow">ครูหยิบบัตรสำรองไปแตะ แต่ยังไม่ได้แจ้งบอท · ดูชื่อจากสมุดแล้วเลือกครู (ย้อนหลัง 14 วัน)</div><h2>รอระบุผู้ยืม · ${d.pending.length} รายการ</h2>
     ${d.pending.map((x, i) => `<div class="crow"><div><b>${esc(x.spareName)}</b> · ${thShort(x.date)} <span class="muted small">แตะ ${x.times.map(esc).join(', ')}</span></div>
@@ -917,6 +929,19 @@ function bindPage() {
   if ($('wtClear')) $('wtClear').onclick = () => { S.wtEdit = false; write({ action: 'clearWorkTime', date: S.date }); };
   // เวลาเฉพาะคน
   document.querySelectorAll('[data-nk]').forEach(b => b.onclick = () => { S.nkEdit = b.dataset.nk; render(); const i = $('nkV'); if (i) i.focus(); });
+  document.querySelectorAll('[data-off]').forEach(b => b.onclick = () => {
+    const p = S.data.people.find(x => x.key === b.dataset.off);
+    if (confirm('ตั้ง "' + p.name + '" เป็นพ้นสภาพ?\n\nชื่อจะหายจากรายงาน เครื่องสแกน และล็อกอิน LINE ไม่ได้\nประวัติเดิมยังอยู่ และกดกลับมาใช้งานได้ภายหลัง')) write({ action: 'setActive', key: p.key, value: 'FALSE' });
+  });
+  document.querySelectorAll('[data-on]').forEach(b => b.onclick = () => write({ action: 'setActive', key: b.dataset.on, value: 'TRUE' }));
+  if ($('addBox')) $('addBox').ontoggle = e => { S.addOpen = e.target.open; };
+  if ($('apType')) $('apType').onchange = e => { if (e.target.value === 'นักศึกษา' && !$('apPos').value) $('apPos').value = 'นักศึกษาฝึกประสบการณ์วิชาชีพครู'; };
+  if ($('apAdd')) $('apAdd').onclick = () => {
+    const name = $('apName').value.trim(), type = $('apType').value;
+    if (!name || !type) return toast('ใส่ชื่อและเลือกประเภท');
+    S.addOpen = true;
+    write({ action: 'addPerson', name, type, pos: $('apPos').value.trim(), grp: $('apGrp').value });
+  };
   document.querySelectorAll('[data-grp]').forEach(x => x.onchange = () => write({ action: 'setGroup', key: x.dataset.grp, value: x.value }));
   if ($('nkCancel')) $('nkCancel').onclick = () => { S.nkEdit = null; render(); };
   if ($('nkSave')) $('nkSave').onclick = () => { const k = S.nkEdit; S.nkEdit = null; write({ action: 'setNick', key: k, value: $('nkV').value }); };
