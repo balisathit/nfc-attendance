@@ -46,7 +46,7 @@ const SH_DEV = 'สถานะเครื่อง';
 const SH_EVT = 'log';
 const EVT_HEADER = ['เวลา', 'วันที่', 'เครื่อง', 'ประเภทเหตุการณ์', 'UID', 'ชื่อ', 'รายละเอียด', 'เวลาตอบกลับ (ms)'];
 const SH_LOAN = 'ยืมบัตร';
-const LOAN_HEADER = ['วันที่', 'UID บัตรสำรอง', 'รหัสครูที่ยืม', 'ชื่อครูที่ยืม', 'คืนแล้ว', 'หมายเหตุ'];
+const LOAN_HEADER = ['วันที่', 'UID บัตรสำรอง', 'รหัสครูที่ยืม', 'ชื่อครูที่ยืม', 'คืนแล้ว', 'หมายเหตุ', 'เวลาคืน'];
 const SH_SUM = 'สรุปประจำวัน';
 const SUM_HEADER = ['วันที่', 'วันทำงาน', 'มา', 'ตรงเวลา', 'สาย', 'ยังไม่แตะ (ไม่มีลา)', 'ลา/ไปราชการ', 'แตะออก',
                     'เหตุการณ์ปัญหา', 'แยกประเภท', 'ช่วงเวลาที่มีปัญหา', 'สถานะเครื่อง', 'รายชื่อที่ยังไม่แตะ', 'สรุป', 'ทำเมื่อ'];
@@ -462,6 +462,7 @@ function event_(p) {
 }
 
 /* ========================= ยืมบัตร ========================= */
+let LOAN_G_ = false;   // ชีตเดิมยังไม่มีหัวคอลัมน์ G "เวลาคืน" → เติมให้ครั้งเดียว
 function ensureLoanSheet_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SH_LOAN);
@@ -470,6 +471,7 @@ function ensureLoanSheet_() {
     sh.getRange(2, 5, 200, 1).insertCheckboxes();
     sh.getRange(1, 8).setValue('วิธีใช้: ใส่วันที่ (YYYY-MM-DD) · UID บัตรสำรอง · รหัสครู (เช่น T005) — ใช้ได้เฉพาะวันนั้น ไม่ต้องแก้บัตรเดิมของครู · คืนแล้วติ๊ก "คืนแล้ว"');
   }
+  if (!LOAN_G_) { if (!String(sh.getRange(1, 7).getValue()).trim()) sh.getRange(1, 7).setValue('เวลาคืน'); LOAN_G_ = true; }
   return sh;
 }
 
@@ -838,7 +840,7 @@ function attendance_(from, to, rows, opts) {
     const spareCode = {};
     peopleRows_().rows.forEach(r => { if (isSpare_(r[P.TYPE])) uids_(r).forEach(u => { spareCode[u] = String(r[P.CODE] || '').trim(); }); });
     loansRange_(from, to).forEach(l => {
-      const times = (spareTaps[(spareCode[l.uid] || '') + '|' + l.date] || []).slice().sort();
+      const times = (spareTaps[(spareCode[l.uid] || '') + '|' + l.date] || []).filter(t => inLoan_(l, t)).sort();
       if (!times.length || !rec[l.teacherKey]) return;
       const x = rec[l.teacherKey][l.date] || (rec[l.teacherKey][l.date] = {});
       if (!x.in || times[0] < x.in) x.in = times[0];
@@ -1263,11 +1265,12 @@ function rowOf_(key, rows) {
 // แตะบัตรสำรองตอนยังไม่มีใครยืม และยังไม่ได้ใส่ผู้ยืม → ให้ฝ่ายบุคคลระบุชื่อจากใบยืม
 function pendingSpare_(from, to, rows) {
   const loaned = {};
-  loansRange_(from, to).forEach(l => { loaned[l.uid + '|' + l.date] = 1; });
+  loansRange_(from, to).forEach(l => { (loaned[l.uid + '|' + l.date] = loaned[l.uid + '|' + l.date] || []).push(l); });
   const out = {};
   readLog_(from, to).filter(v => v[7] === 'สำรอง').forEach(v => {
     const uid = normUid_(v[3]), d = dstr_(v[1]);
-    if (loaned[uid + '|' + d]) return;
+    const t0 = tstr_(v[2]).slice(0, 5);
+    if ((loaned[uid + '|' + d] || []).some(l => inLoan_(l, t0))) return;
     const sp = rows.find(r => hasUid_(r, uid));
     const id = uid + '|' + d;
     const o = out[id] || (out[id] = { date: d, spareKey: sp ? personKey_(sp) : '', spareName: sp ? String(sp[P.NAME]) : uid, times: [] });
@@ -1276,14 +1279,26 @@ function pendingSpare_(from, to, rows) {
   return Object.keys(out).map(k => out[k]).sort((a, b) => b.date.localeCompare(a.date));
 }
 
-// การยืมทั้งหมดในช่วงวันที่ → [{date, uid, teacherKey}]
+// การยืมในช่วงวันที่ → [{date, uid, teacherKey, from, until}] ช่วงเวลาที่ "เวลาแตะบัตรสำรอง" นับเป็นของคนนี้
+// ใช้ย้ายเวลาที่แตะตอน "ยังไม่มีคนยืม" ไปให้คนยืม:
+//  · ยังไม่คืน → ได้เวลาตั้งแต่คนก่อนหน้าคืน จนถึงสิ้นวัน
+//  · คืนแล้ว (มีเวลาคืน) → ได้เวลาก่อนเวลาคืน · คืนแล้วแต่ไม่มีเวลาคืน (ข้อมูลเก่า) → ไม่ได้เลย
+// (เวลาที่แตะระหว่างยืมอยู่ ลงเป็นชื่อคนยืมตั้งแต่ตอนแตะแล้ว ไม่ผ่านตรงนี้)
 function loansRange_(from, to) {
   const sh = ensureLoanSheet_();
   if (sh.getLastRow() < 2) return [];
-  return sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues()
-    .map(v => ({ date: dstr_(v[0]), uid: normUid_(v[1]), teacherKey: String(v[2] || '').trim() }))
+  const raw = sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues()
+    .map(v => ({ date: dstr_(v[0]), uid: normUid_(v[1]), teacherKey: String(v[2] || '').trim(), returned: v[4] === true, back: v[6] ? tstr_(v[6]).slice(0, 5) : '' }))
     .filter(l => l.uid && l.teacherKey && l.date >= from && l.date <= to);
+  const lastBack = {};
+  raw.forEach(l => { if (l.returned && l.back) { const id = l.uid + '|' + l.date; if (!lastBack[id] || l.back > lastBack[id]) lastBack[id] = l.back; } });
+  return raw.filter(l => !l.returned || l.back).map(l => {
+    if (!l.returned) return { date: l.date, uid: l.uid, teacherKey: l.teacherKey, from: lastBack[l.uid + '|' + l.date] || '00:00', until: '99:99' };
+    const prev = raw.filter(x => x.uid === l.uid && x.date === l.date && x.returned && x.back && x.back < l.back).map(x => x.back).sort().pop();
+    return { date: l.date, uid: l.uid, teacherKey: l.teacherKey, from: prev || '00:00', until: l.back };
+  });
 }
+const inLoan_ = (l, t) => t >= l.from && t < l.until;
 
 // การยืมบัตรของวันนั้น
 function loansOf_(date, rows) {
@@ -1303,7 +1318,7 @@ function loansOf_(date, rows) {
 // บัตรสำรองของวันนั้น (แสดงในหน้ารายวัน ทุกคนเห็น): ใครยืมใบไหน + ใบที่แตะแล้วแต่ยังไม่มีคนแจ้ง
 function sparesOf_(date) {
   const all = peopleRows_().rows;
-  return { loans: loansOf_(date, all).map(l => ({ spareKey: l.spareKey, spareName: l.spareName, teacherKey: l.teacherKey, teacherName: l.teacherName, note: l.note })),
+  return { loans: loansOf_(date, all).map(l => ({ spareKey: l.spareKey, spareName: l.spareName, teacherKey: l.teacherKey, teacherName: l.teacherName, note: l.note, returned: l.returned })),
            pending: pendingSpare_(date, date, all) };
 }
 
@@ -1459,7 +1474,8 @@ function returnLoan_(p) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const sh = ensureLoanSheet_();
   loansOf_(today, rows).filter(l => l.spareKey === String(p.spareKey || '').trim() && !l.returned)
-    .forEach(l => sh.getRange(l.row, 5).setValue(true));
+    .forEach(l => { sh.getRange(l.row, 5).setValue(true); sh.getRange(l.row, 7).setNumberFormat('@').setValue(Utilities.formatDate(new Date(), TZ, 'HH:mm')); });
+  bump_();   // คืนผ่านบอทก็ให้หน้าเว็บโหลดใหม่
   return { ok: true };
 }
 

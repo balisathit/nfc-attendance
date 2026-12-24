@@ -169,6 +169,7 @@ footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(-
 .sheet h2{margin-bottom:8px}
 .sheet .row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}.sheet .row input{flex:1 1 180px}
 .sheet hr{border:0;border-top:2px dashed var(--line);margin:14px 0}
+.pin4::placeholder{font-size:15px;letter-spacing:0}
 </style>
 </head>
 <body>
@@ -316,7 +317,7 @@ function verifyModal(r, tok) {
   const m = modal(`<div class="eyebrow">ล็อกอินครั้งแรก · LINE: ${esc(r.lineName)}</div><h2>ยืนยันตัวตน</h2>
     <p class="muted small">เลือกชื่อของท่าน${r.firstAdmin ? '' : ' แล้วใส่เลขบัตรประชาชน 4 ตัวท้ายของท่าน'} · ทำครั้งเดียว ครั้งต่อไปเข้าได้เลย · เฉพาะบุคลากรโรงเรียน</p>
     <form id="vF"><select id="vK" required style="width:100%;margin:6px 0"><option value="">— เลือกชื่อ —</option>${r.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
-    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เลข</p>' : '<input id="vP" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เลขบัตร ปชช. 4 ตัวท้าย" required style="width:100%;margin:6px 0;font-size:20px;letter-spacing:6px;text-align:center">'}
+    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เลข</p>' : '<label for="vP" class="small" style="display:block;margin-top:6px">เลขบัตรประชาชน 4 ตัวท้าย</label><input id="vP" class="pin4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 ตัวท้าย" required style="width:100%;margin:4px 0 6px;font-size:20px;letter-spacing:6px;text-align:center">'}
     <div id="vE"></div><button class="btn pri" id="vB">ยืนยัน</button></form>`);
   m.querySelector('#vF').onsubmit = async e => {
     e.preventDefault();
@@ -587,7 +588,7 @@ function renderDay(d) {
       cells = inC + outC;
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
-      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key); return l ? ' · 🎫 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
+      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key && !x.returned); return l ? ' · 🎫 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
       ${cells}${hr ? `<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>`
         : AUTH.me && !viewAs() && p.key === AUTH.me.key && !future ? `<button class="more" data-req="${esc(p.key)}" title="ขอแก้เวลา" aria-label="ขอแก้เวลาของฉัน">✎</button>` : '<span></span>'}
       ${ed ? editor(p) : ''}</div>`;
@@ -684,7 +685,8 @@ function spareBar(d, hr) {
   if (!sp || (!sp.loans.length && !sp.pending.length)) return '';
   const opts = d.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('');
   return `<div class="daybar" style="flex-wrap:wrap;gap:6px 14px;align-items:flex-start"><span>🎫 <b>บัตรสำรองวันนี้</b></span>
-    ${sp.loans.map(l => `<span class="small">${esc(l.spareName)} → <b>${esc(l.teacherName)}</b> <span class="muted">(${esc(/บอท/.test(l.note) ? 'แจ้งผ่านบอท' : 'ฝ่ายบุคคล')})</span></span>`).join('')}
+    ${sp.loans.filter(l => !l.returned).map(l => `<span class="small">${esc(l.spareName)} → <b>${esc(l.teacherName)}</b> <span class="muted">(${esc(/บอท/.test(l.note) ? 'แจ้งผ่านบอท' : 'ฝ่ายบุคคล')})</span></span>`).join('')}
+    ${sp.loans.filter(l => l.returned).map(l => `<span class="small muted" style="opacity:.7">${esc(l.spareName)} · ${esc(l.teacherName)} · คืนแล้ว</span>`).join('')}
     ${sp.pending.map((x, i) => `<span class="small">${esc(x.spareName)} แตะ ${x.times.map(esc).join(', ')} · <span class="chip x">ยังไม่ระบุผู้ยืม</span>
       ${hr ? `<select id="spd${i}" style="max-width:200px"><option value="">— ใครยืม (ดูจากสมุด) —</option>${opts}</select><button class="btn pri sm" data-spd="${i}">บันทึก</button>` : ''}</span>`).join('')}</div>`;
 }
