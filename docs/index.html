@@ -1249,7 +1249,7 @@ function usersBox(r) {
       ${u.status === 'ใช้งาน' ? `<button class="btn sm" data-st="${esc(u.uid)}|ระงับ">ระงับ</button>` : `<button class="btn sm pri" data-st="${esc(u.uid)}|ใช้งาน">${u.status === 'ล็อก' ? 'ปลดล็อก' : 'เปิดใช้งาน'}</button>`}
       <button class="linkbtn" data-del="${esc(u.uid)}">ลบ</button></div></div>`).join('') || '<p class="muted small">ยังไม่มีใครล็อกอิน</p>';
   const ph = r.phones.map(x => `<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1">${x.set ? '✅' : '⬜'} ${esc(x.name)}</span>
-    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'มีแล้ว · พิมพ์เพื่อเปลี่ยน' : '4 ตัวท้าย'}" maxlength="13" style="width:140px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
+    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'มีแล้ว (ใส่ใหม่=เปลี่ยน)' : '4 ตัวท้าย'}" title="${x.set ? 'มีเลข 4 ตัวท้ายแล้ว — พิมพ์ใหม่แล้วกดบันทึกเพื่อเปลี่ยน' : 'เลขบัตรประชาชน 4 ตัวท้าย'}" maxlength="13" style="width:190px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
   return `<section data-sec="users"><div class="eyebrow">ผู้ใช้ LINE (${r.users.length}) · เปลี่ยนบทบาท ระงับ ปลดล็อก</div>${users}</section>
     <section data-sec="pin"><div class="eyebrow">เลขยืนยันตัวตนครั้งแรก (บัตร ปชช. 4 ตัวท้าย) · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</div>
     <p class="muted small">เก็บแค่ 4 ตัวท้ายแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</section>`;
