@@ -55,8 +55,8 @@ const DEV_HEADER = ['เครื่อง', 'อัปเดตล่าสุ�
                     'เวลาตอบกลับเฉลี่ย (ms)', 'อ่านบัตรพลาด (ช่วงล่าสุด)'];
 
 // คอลัมน์ชีตบุคคล (เริ่ม 0)
-const P = { UID: 0, CODE: 1, NAME: 2, TYPE: 3, GROUP: 4, ACTIVE: 5, PAIR: 6, EXEMPT: 7, UID2: 8, ON: 9, LEAVE: 10 };
-const PEOPLE_HEADER = ['UID บัตร', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'UID 2', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน'];
+const P = { UID: 0, UID2: 1, CODE: 2, NAME: 3, TYPE: 4, GROUP: 5, ACTIVE: 6, PAIR: 7, EXEMPT: 8, ON: 9, LEAVE: 10 };
+const PEOPLE_HEADER = ['UID บัตร', 'UID 2', 'รหัส', 'ชื่อที่แสดง', 'ประเภท', 'ตำแหน่ง/ชั้น', 'ใช้งาน', 'รอผูกบัตร', 'ยกเว้นลงเวลา', 'เข้างานเฉพาะคน', 'เลิกงานเฉพาะคน'];
 const SH_WT = 'เวลางาน';                  // เวลางานรายวัน (ทับเวลาปกติในแท็บตั้งค่า เฉพาะวันนั้น)
 const WT_HEADER = ['วันที่', 'ตรงเวลาถึง', 'เลิกงาน', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const FORGOT_LIMIT = 3;                   // ลืมบัตรเกินกี่ครั้งต่อเดือน → แจ้งในสรุปตอนเย็น
@@ -105,12 +105,12 @@ function setup() {
   if (p.getLastRow() === 0) p.appendRow(PEOPLE_HEADER);
   p.getRange(1, 1, 1, PEOPLE_HEADER.length).setValues([PEOPLE_HEADER]).setFontWeight('bold').setBackground('#e2e8f0');
   p.setFrozenRows(1);
-  p.getRange('A:A').setNumberFormat('@');
+  p.getRange('A:B').setNumberFormat('@');
   const n = Math.max(p.getLastRow() - 1, 1);
   p.getRange(2, P.ACTIVE + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.PAIR + 1, n, 1).insertCheckboxes();
   p.getRange(2, P.EXEMPT + 1, n, 1).insertCheckboxes();
-  p.getRange(1, P.UID2 + 1, n + 1, 3).setNumberFormat('@');
+  p.getRange(1, P.ON + 1, n + 1, 2).setNumberFormat('@');
 
   let l = ss.getSheetByName(SH_LOG) || ss.insertSheet(SH_LOG);
   if (l.getLastRow() === 0) l.appendRow(LOG_HEADER);
