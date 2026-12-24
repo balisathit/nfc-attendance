@@ -128,7 +128,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .linkbtn{font:inherit;font-size:14px;background:none;border:0;color:var(--red);text-decoration:underline;cursor:pointer;padding:0 4px}
 /* รายวันแบบแถวเดียว (2.3) */
 .list{background:#fff;border:var(--bw) solid var(--ink);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden;margin-bottom:16px}
-.lh,.r1{display:grid;grid-template-columns:30px minmax(0,1fr) 78px 78px 38px;gap:6px;align-items:center;padding:7px 10px}
+.lh,.r1{display:grid;grid-template-columns:42px minmax(0,1fr) 78px 78px 38px;gap:6px;align-items:center;padding:7px 10px}
 .lh{font-size:12.5px;font-weight:600;color:var(--mute);background:var(--soft);border-bottom:2px solid var(--ink)}
 .r1{border-bottom:1.5px dashed var(--line);min-height:46px}.r1:last-child{border-bottom:0}
 .r1.ed{background:#fffafc}
@@ -600,7 +600,7 @@ function renderDay(d) {
     <div class="st">ลา <b style="color:#3b6cc4">${c.lv}</b></div><div class="st">ไปราชการ <b style="color:#7a4fc4">${c.du}</b></div>
     <div class="st">ออกงานแล้ว <b>${c.out}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
   </div>
-  <div class="list"><div class="lh">${sh('day', '#', '#', 'span')}${sh('day', 'name', 'ชื่อ', 'span')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
+  <div class="list"><div class="lh">${sh('day', '#', 'ลำดับ', 'span', 'text-align:center')}${sh('day', 'name', 'ชื่อ', 'span')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
     ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
   ${hr ? '' : calCard()}
   <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span>${hr ? '<span>⋯ ลา / แก้เวลา</span>' : ''}</div>`;
@@ -729,7 +729,7 @@ function renderMonth(d) {
     <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td><td class="num">${p.offDay || 0}</td></tr>`).join('');
   return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta"><b>รายงานประจำเดือน</b> ${thMonth(d.month)} · วันทำงาน ${d.workdays ?? d.schoolDays} วัน${d.holidays ? ' (หักวันหยุด ' + d.holidays + ')' : ''}</span></div>
-  <div class="card"><div class="scroll"><table class="t"><thead><tr>${sh('month', '#', '#')}${sh('month', 'name', 'ชื่อ')}${sh('month', 'present', 'มา', 'num')}${sh('month', 'late', 'สาย', 'num')}${sh('month', 'afterNoon', 'หลังเที่ยง', 'num')}${sh('month', 'early', 'กลับก่อน', 'num')}
+  <div class="card"><div class="scroll"><table class="t"><thead><tr>${sh('month', '#', 'ลำดับ')}${sh('month', 'name', 'ชื่อ')}${sh('month', 'present', 'มา', 'num')}${sh('month', 'late', 'สาย', 'num')}${sh('month', 'afterNoon', 'หลังเที่ยง', 'num')}${sh('month', 'early', 'กลับก่อน', 'num')}
     ${sh('month', 'sick', 'ลาป่วย', 'num')}${sh('month', 'personal', 'ลากิจ', 'num')}${sh('month', 'other', 'ลาอื่น', 'num')}${sh('month', 'duty', 'ไปราชการ', 'num')}${sh('month', 'absent', 'ขาด', 'num')}${sh('month', 'offDay', 'มาวันหยุด', 'num')}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted small" style="margin:10px 0 0">นับเป็นวัน (ครึ่งวัน = 0.5) · "ขาด" = วันทำงานที่ไม่ได้แตะบัตรเข้า และไม่มีบันทึกลา/ไปราชการ · เริ่มนับตั้งแต่วันแรกที่ใช้ระบบ · นับเฉพาะวันทำงาน มาวันหยุดแยกไว้ช่องสุดท้าย</p></div>`;
 }
