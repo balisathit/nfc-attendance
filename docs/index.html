@@ -343,6 +343,28 @@ function setMode(open, tt) {
   p.classList.toggle('live', !open);
 }
 
+/* ---------- จัดเรียงเมื่อกดหัวตาราง ----------
+ * กดครั้งแรก = น้อยไปมาก (ชื่อ ก–ฮ / เวลาเช้าก่อน) · กดซ้ำ = กลับด้าน · กด # = ลำดับเดิมตามแท็บบุคคล
+ * ช่องว่าง (ยังไม่มา) อยู่ท้ายเสมอ · จำการเรียงแยกตามหน้า */
+S.sort = {};
+function sortList(list, page, get) {
+  const st = S.sort[page];
+  const arr = list.map((x, i) => Object.assign({ _o: i }, x));
+  if (!st || st.k === '#' || !get[st.k]) return arr;
+  const f = get[st.k], dir = st.d;
+  return arr.sort((a, b) => {
+    const x = f(a), y = f(b);
+    const ex = x === '' || x == null, ey = y === '' || y == null;
+    if (ex || ey) return ex === ey ? a._o - b._o : ex ? 1 : -1;
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y), 'th');
+    return (c || a._o - b._o) * (c ? dir : 1);
+  });
+}
+function sh(page, k, label, cls, style) {
+  const st = S.sort[page], on = st && st.k === k && k !== '#';
+  return `<${cls === 'span' ? 'span' : 'th'} data-sort="${page}|${k}" class="${cls === 'span' ? '' : cls || ''} sortable${on ? ' on' : ''}" style="cursor:pointer;user-select:none;${style || ''}" title="กดเพื่อเรียง">${label}${on ? (st.d > 0 ? ' ▲' : ' ▼') : ''}</${cls === 'span' ? 'span' : 'th'}>`;
+}
+
 /* ---------- เมนู ---------- */
 function nav() {
   if (!pages().some(p => p[0] === S.page)) S.page = 'day';
@@ -544,7 +566,12 @@ function renderDay(d) {
     : d.forcedWork ? `<div class="daybar"><span>🛠 ${esc(d.dayLabel)} — นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
     : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span><button class="addlv" id="workSet">ตั้งเป็นวันทำงาน</button></div>`
     : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></div>`;
-  const rows = d.people.map((p, i) => {
+  const rows = sortList(d.people, 'day', {
+    name: p => p.name,
+    in: p => p.in,
+    out: p => p.out,
+  }).map((p) => {
+    const i = p._o;
     const ed = S.edit === p.key;
     const mk = (on, k) => on ? `<sup title="${k === 'x' ? 'ยกเว้นลงเวลา' : 'ฝ่ายบุคคลแก้เวลา'}">${k === 'x' ? '★' : '✎'}</sup>` : '';
     let cells;
@@ -573,7 +600,7 @@ function renderDay(d) {
     <div class="st">ลา <b style="color:#3b6cc4">${c.lv}</b></div><div class="st">ไปราชการ <b style="color:#7a4fc4">${c.du}</b></div>
     <div class="st">ออกงานแล้ว <b>${c.out}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
   </div>
-  <div class="list"><div class="lh"><span>#</span><span>ชื่อ</span><span style="text-align:center">เข้า</span><span style="text-align:center">ออก</span><span></span></div>
+  <div class="list"><div class="lh">${sh('day', '#', '#', 'span')}${sh('day', 'name', 'ชื่อ', 'span')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
     ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
   ${hr ? '' : calCard()}
   <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span>${hr ? '<span>⋯ ลา / แก้เวลา</span>' : ''}</div>`;
@@ -693,21 +720,24 @@ function editor(p) {
 /* ================= รายเดือน ================= */
 function renderMonth(d) {
   const n = v => v ? fmt(v) : '0';
-  const rows = d.people.map((p, i) => `<tr><td>${i + 1}</td><td class="nmc"><b>${esc(p.name)}</b>${p.exempt ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
+  const MG = { name: p => p.name, present: p => p.present, late: p => p.late, afterNoon: p => p.afterNoon, early: p => p.early || 0,
+    sick: p => p.sick || 0, personal: p => p.personal || 0, other: p => (p.maternity || 0) + (p.otherLeave || 0), duty: p => p.duty || 0,
+    absent: p => p.absent || 0, offDay: p => p.offDay || 0 };
+  const rows = sortList(d.people, 'month', MG).map(p => `<tr><td>${p._o + 1}</td><td class="nmc"><b>${esc(p.name)}</b>${p.exempt ? ' <span class="chip o" title="ยกเว้นลงเวลา">★ ยกเว้น</span>' : ''}<div class="muted small">${esc(p.group)}</div></td>
     <td class="num">${p.present}</td><td class="num">${p.late ? `<span class="chip l">${p.late}</span>` : 0}</td><td class="num">${p.afterNoon ? `<span class="chip a">${p.afterNoon}</span>` : 0}</td>
     <td class="num">${p.early || 0}</td>${p.masked ? `<td class="num muted" colspan="2" title="การลาของคนอื่นแสดงเป็นยอดรวม">ลารวม</td><td class="num">${n(p.otherLeave)}</td>` : `<td class="num">${n(p.sick)}</td><td class="num">${n(p.personal)}</td><td class="num">${n((p.maternity || 0) + (p.otherLeave || 0))}</td>`}
     <td class="num">${n(p.duty)}</td><td class="num">${p.absent ? `<span class="chip x">${fmt(p.absent)}</span>` : 0}</td><td class="num">${p.offDay || 0}</td></tr>`).join('');
   return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta"><b>รายงานประจำเดือน</b> ${thMonth(d.month)} · วันทำงาน ${d.workdays ?? d.schoolDays} วัน${d.holidays ? ' (หักวันหยุด ' + d.holidays + ')' : ''}</span></div>
-  <div class="card"><div class="scroll"><table class="t"><thead><tr><th>#</th><th>ชื่อ</th><th class="num">มา</th><th class="num">สาย</th><th class="num">หลังเที่ยง</th><th class="num">กลับก่อน</th>
-    <th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลาอื่น</th><th class="num">ไปราชการ</th><th class="num">ขาด</th><th class="num" title="แตะบัตรในวันที่ไม่ใช่วันทำงาน ไม่นับรวมช่อง มา">มาวันหยุด</th></tr></thead><tbody>${rows}</tbody></table></div>
+  <div class="card"><div class="scroll"><table class="t"><thead><tr>${sh('month', '#', '#')}${sh('month', 'name', 'ชื่อ')}${sh('month', 'present', 'มา', 'num')}${sh('month', 'late', 'สาย', 'num')}${sh('month', 'afterNoon', 'หลังเที่ยง', 'num')}${sh('month', 'early', 'กลับก่อน', 'num')}
+    ${sh('month', 'sick', 'ลาป่วย', 'num')}${sh('month', 'personal', 'ลากิจ', 'num')}${sh('month', 'other', 'ลาอื่น', 'num')}${sh('month', 'duty', 'ไปราชการ', 'num')}${sh('month', 'absent', 'ขาด', 'num')}${sh('month', 'offDay', 'มาวันหยุด', 'num')}</tr></thead><tbody>${rows}</tbody></table></div>
     <p class="muted small" style="margin:10px 0 0">นับเป็นวัน (ครึ่งวัน = 0.5) · "ขาด" = วันทำงานที่ไม่ได้แตะบัตรเข้า และไม่มีบันทึกลา/ไปราชการ · เริ่มนับตั้งแต่วันแรกที่ใช้ระบบ · นับเฉพาะวันทำงาน มาวันหยุดแยกไว้ช่องสุดท้าย</p></div>`;
 }
 
 /* ================= สอนสวนดอก ================= */
 function renderSuandok(d) {
   const chip = (t, n) => t ? `<span class="tc ${n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a'}" style="display:inline-block;min-width:58px">${esc(t)}</span>` : '<span class="tc x" style="display:inline-block;min-width:58px">ไม่แตะ</span>';
-  const sum = d.summary.map(x => `<tr><td class="nmc"><b>${esc(x.name)}</b></td><td class="num">${x.days}</td><td class="num">${x.came}</td>
+  const sum = sortList(d.summary, 'sd', { name: x => x.name, days: x => x.days, came: x => x.came, late: x => x.late, early: x => x.early, missing: x => x.missing }).map(x => `<tr><td class="nmc"><b>${esc(x.name)}</b></td><td class="num">${x.days}</td><td class="num">${x.came}</td>
     <td class="num">${x.late ? `<span class="chip l">${x.late}</span>` : 0}</td><td class="num">${x.early}</td><td class="num">${x.missing ? `<span class="chip x">${x.missing}</span>` : 0}</td></tr>`).join('');
   const days = d.days.map(day => `<div class="card"><div class="eyebrow">ชุดตาราง ${esc(day.set)}${day.note ? ' · ' + esc(day.note) : ''}</div><h2>${thDate(day.date)}</h2>
     ${day.date > today() ? '<p class="muted small">ยังไม่ถึงวัน</p>' : ''}
@@ -716,7 +746,7 @@ function renderSuandok(d) {
   return `<div class="bar"><span class="meta"><b>สอนสวนดอก</b> · งานวันหยุด แยกจากงานปกติ · ตรงเวลาถึง ${esc(d.tin)} · เลิก ${esc(d.tout)}</span><button class="btn sm" id="reload">รีเฟรช</button></div>
   ${d.unmatched.length ? `<div class="daybar hol"><span>ชื่อในตารางสอนที่จับคู่กับรายชื่อครูไม่ได้: ${d.unmatched.map(esc).join(', ')}</span></div>` : ''}
   <div class="card"><div class="eyebrow">ตั้งแต่ ${thShort(d.from)} · นับเฉพาะวันที่ผ่านมาแล้ว</div><h2>สรุปรายคน</h2>
-    <div class="scroll"><table class="t"><thead><tr><th>ชื่อ</th><th class="num">วันที่ต้องสอน</th><th class="num">มา</th><th class="num">สาย</th><th class="num">กลับก่อน</th><th class="num">ไม่แตะ</th></tr></thead><tbody>${sum || '<tr><td colspan="6" class="empty">ยังไม่มีวันเรียน</td></tr>'}</tbody></table></div>
+    <div class="scroll"><table class="t"><thead><tr>${sh('sd', 'name', 'ชื่อ')}${sh('sd', 'days', 'วันที่ต้องสอน', 'num')}${sh('sd', 'came', 'มา', 'num')}${sh('sd', 'late', 'สาย', 'num')}${sh('sd', 'early', 'กลับก่อน', 'num')}${sh('sd', 'missing', 'ไม่แตะ', 'num')}</tr></thead><tbody>${sum || '<tr><td colspan="6" class="empty">ยังไม่มีวันเรียน</td></tr>'}</tbody></table></div>
     <p class="muted small" style="margin:10px 0 0">วันเรียน ตารางสอน และการสลับสอน ดึงจากชีตห้องเรียนออนไลน์ · ตั้งเวลาเข้า-ออกที่แท็บตั้งค่า (SUANDOK_IN / SUANDOK_OUT)</p></div>
   ${days}`;
 }
@@ -784,6 +814,13 @@ function bindPage() {
   if ($('pickM')) $('pickM').onchange = e => { if (e.target.value) { S.month = e.target.value; load(); } };
   if ($('toToday')) $('toToday').onclick = () => { S.date = today(); S.edit = null; load(); };
   if ($('reload')) $('reload').onclick = () => load({ fresh: true });
+  document.querySelectorAll('[data-sort]').forEach(h => h.onclick = () => {
+    const [pg, k] = h.dataset.sort.split('|'), cur = S.sort[pg];
+    // ตัวเลข (มา/สาย/ขาด…) กดครั้งแรกเรียงมากไปน้อย · ชื่อ/เวลา น้อยไปมาก
+    const first = pg !== 'day' && k !== 'name' ? -1 : 1;
+    S.sort[pg] = k === '#' ? null : { k, d: cur && cur.k === k ? -cur.d : first };
+    render();
+  });
   // รายวัน: เปิด/ปิดช่องแก้ไข (ติ๊กมา/แก้เวลา · ลา)
   document.querySelectorAll('[data-ed]').forEach(b => b.onclick = () => {
     if (S.edit === b.dataset.ed) { S.edit = null; return render(); }
