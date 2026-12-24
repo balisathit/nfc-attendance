@@ -172,6 +172,10 @@ footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(-
 .pin4::placeholder{font-size:15px;letter-spacing:0}
 #updPill{position:fixed;top:10px;right:10px;z-index:50;display:none;align-items:center;gap:6px;background:#fff;border:1.5px solid #222;border-radius:999px;padding:4px 10px;font-size:12px;box-shadow:0 2px 0 #222}
 #updPill.on{display:flex}#updPill .spin{width:12px;height:12px}
+.thd{position:relative;display:inline-flex;align-items:center}
+.thd-t{display:inline-flex;align-items:center;gap:6px;min-width:150px;padding:10px 14px;border:var(--bw) solid var(--ink);border-radius:12px;background:#fff;font:inherit;pointer-events:none}
+.thd-t::after{content:'📅';font-size:14px;margin-left:auto}
+.thd input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0}
 </style>
 </head>
 <body>
@@ -590,6 +594,26 @@ function login(err) {
   bindFooter();
 }
 
+/* ช่องเลือกวันที่/เดือน: แสดงแบบไทย (24 ธ.ค. 2569 / ธันวาคม 2569) ทุกเครื่อง
+ * (เบราว์เซอร์บางตัวแสดงตามภาษาเครื่อง เช่น 12/24/2026) — ช่องจริงโปร่งใสอยู่ด้านบน กดแล้วเปิดปฏิทินเดิม */
+const TH_SM = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+function thDateText(inp) {
+  const v = inp.value;
+  if (!v) return 'เลือกวันที่';
+  const [y, m, d] = v.split('-').map(Number);
+  return inp.type === 'month' ? `${TH_MON[m - 1]} ${y + 543}` : `${d} ${TH_SM[m - 1]} ${y + 543}`;
+}
+function thaiDates(root) {
+  root.querySelectorAll('input[type=date],input[type=month]').forEach(inp => {
+    if (inp.closest('.thd')) return;
+    const w = document.createElement('span'); w.className = 'thd';
+    const t = document.createElement('span'); t.className = 'thd-t'; t.textContent = thDateText(inp);
+    inp.parentNode.insertBefore(w, inp); w.appendChild(t); w.appendChild(inp);
+    const upd = () => { t.textContent = thDateText(inp); };
+    inp.addEventListener('input', upd); inp.addEventListener('change', upd);
+    inp.addEventListener('click', () => { try { inp.showPicker(); } catch (e) {} });
+  });
+}
 function render() {
   const d = S.data;
   let h = '';
@@ -602,6 +626,7 @@ function render() {
   else h = renderHol(d);
   if (viewAs()) h = `<div class="asbar"><span>👀 กำลังดูในมุมมองของ <b>${esc(ROLE_NAME[viewAs()])}</b> · ดูอย่างเดียว</span><button id="asOff">ออก</button></div>` + h;
   app.innerHTML = h + footer();
+  thaiDates(app);
   if (document.getElementById('asOff')) document.getElementById('asOff').onclick = () => { store('nfc_as', ''); MEM.clear(); nav(); load({ fresh: true }); };
   bindPage();
   if (S.page === 'admin' && document.getElementById('admBody')) adminPanel(document.getElementById('admBody'), () => '');
