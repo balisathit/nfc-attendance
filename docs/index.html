@@ -778,17 +778,28 @@ function renderCards(d) {
   const timeUi = p => S.ptEdit === p.key ? `<div class="editor" style="grid-column:1/-1"><div class="small"><b>เวลาเฉพาะคน · ${esc(p.name)}</b> · ว่าง = ใช้เวลาเดียวกับทุกคน · ยังต้องแตะบัตรจริง แต่ตัดสินตรงเวลา/กลับก่อน ตามเวลานี้</div>
       <div class="row"><label class="small">ตรงเวลาถึง <input type="time" id="ptOn" value="${esc(p.on)}"></label><label class="small">เลิกงาน <input type="time" id="ptLeave" value="${esc(p.leave)}"></label>
       <button class="btn pri sm" id="ptSave" ${S.busy ? 'disabled' : ''}>บันทึก</button><button class="btn sm" id="ptCancel">ยกเลิก</button>${p.on || p.leave ? '<button class="linkbtn" id="ptClear">ล้าง</button>' : ''}</div></div>` : '';
+  // แท็บย่อย: บัตร (ผูก/เปลี่ยน) · ข้อมูลบุคคล (ชื่อเล่น เวลาเฉพาะคน ยกเว้น) · บัตรสำรอง
+  const ct = ['bind', 'person', 'spare'].indexOf(S.cardTab) >= 0 ? S.cardTab : 'bind';
+  const who = p => `<div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span></div>`;
+  const rowBind = p => `<div class="crow">${who(p)}<div class="acts">${slotUi(p, 1)} ${p.spare ? '' : slotUi(p, 2)}</div></div>`;
   const row = p => `<div class="crow"><div><b>${esc(p.name)}</b> <span class="muted small">${esc(p.code)}${p.group && !p.spare ? ' · ' + esc(p.group) : ''}</span>
       ${p.on || p.leave ? `<span class="chip l" title="เวลาเฉพาะคน">⏱ ${esc(p.on || '–')}–${esc(p.leave || '–')}</span>` : ''}
       ${p.spare ? '' : S.nkEdit === p.key ? `<span class="row" style="display:inline-flex;gap:4px;margin-top:4px"><input id="nkV" value="${esc(p.nick || '')}" placeholder="ชื่อเล่น คั่นด้วย , เช่น ครูแหม่ม, แหม่ม" style="width:220px"><button class="btn pri sm" id="nkSave">บันทึก</button><button class="btn sm" id="nkCancel">ยกเลิก</button></span>`
         : `<button class="linkbtn" data-nk="${esc(p.key)}" title="ชื่อเล่น — บอท MONDAY ใช้หาตัวคน">${p.nick ? '🏷 ' + esc(p.nick) : '+ ชื่อเล่น'}</button>`}</div>
-    <div class="acts">${slotUi(p, 1)} ${p.spare ? '' : slotUi(p, 2)}
-      ${p.spare ? '' : `<button class="linkbtn" data-pt="${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
+    <div class="acts">
+      ${p.spare ? '' : `<button class="linkbtn" data-pt=""${esc(p.key)}">เวลาเฉพาะคน</button><label class="ex" title="ไม่ต้องแตะบัตร ขึ้นว่ามาตรงเวลาและออกตรงเวลาทุกวันทำงาน (ลา/ไปราชการ ยังติ๊กทับได้)"><input type="checkbox" data-ex="${esc(p.key)}" ${p.exempt ? 'checked' : ''}>ยกเว้น</label>`}</div>${timeUi(p)}</div>`;
   const loaned = d.loans.filter(l => !l.returned);
   const freeSp = sp.filter(p => p.card && !loaned.some(l => l.spareKey === p.key));
   const freeT = tch.filter(p => !loaned.some(l => l.teacherKey === p.key));
   const mm = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
-  return `${waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
+  const tabs = `<div class="seg" style="margin:0 0 14px;flex-wrap:wrap">${[['bind', '🪪 บัตร'], ['person', '👤 ข้อมูลบุคคล'], ['spare', '🔁 บัตรสำรอง' + ((d.pending || []).length ? ' (' + d.pending.length + ')' : '')]]
+    .map(([k, t]) => `<button data-ct="${k}" class="${ct === k ? 'on' : ''}">${t}</button>`).join('')}</div>`;
+  const wait = waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : '';
+  if (ct === 'bind') return tabs + wait + `<div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิก" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
+    ${tch.map(rowBind).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+  if (ct === 'person') return tabs + `<div class="card"><div class="eyebrow">ชื่อเล่น = บอท MONDAY ใช้หาตัวคน · เวลาเฉพาะคน = ตัดสินตรงเวลา/กลับก่อนตามเวลานี้ · ยกเว้น = ไม่ต้องแตะบัตร ขึ้นมาตรงเวลาทุกวันทำงาน</div><h2>ข้อมูลบุคคล</h2>
+    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+  return tabs + `${waiting ? `<div class="wait"><span>⏳ รอแตะ${d.pairSlot === 2 ? 'บัตรที่ 2 (สติกเกอร์)' : 'บัตร'}ของ <b>${esc(waiting.name)}</b> ที่เครื่องลงเวลา · เหลือ ${mm(d.pairLeft)} นาที</span><button class="btn sm" id="pairCancel">ยกเลิก</button></div>` : ''}
   ${(d.pending || []).length ? `<div class="card"><div class="eyebrow">ครูหยิบบัตรสำรองจากกล่องไปแตะเอง · ดูชื่อจากใบยืม แล้วเลือกครู</div><h2>รอระบุผู้ยืม · ${d.pending.length} รายการ</h2>
     ${d.pending.map((x, i) => `<div class="crow"><div><b>${esc(x.spareName)}</b> · ${thShort(x.date)} <span class="muted small">แตะ ${x.times.map(esc).join(', ')}</span></div>
       <div class="acts"><select id="pd${i}"><option value="">— ครูที่ยืม —</option>${tch.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
@@ -801,9 +812,7 @@ function renderCards(d) {
     ${d.loans.length ? d.loans.map(l => `<div class="crow"><div><b>${esc(l.spareName)}</b> → ${esc(l.teacherName)}${l.note ? ` <span class="muted small">· ${esc(l.note)}</span>` : ''}</div>
       <div class="acts">${l.returned ? '<span class="chip o">คืนแล้ว</span>' : `<span class="chip l">ยืมอยู่</span><button class="btn sm" data-ret="${esc(l.spareKey)}">คืนแล้ว</button>`}</div></div>`).join('') : '<div class="empty">วันนี้ยังไม่มีการยืม</div>'}</div>
   <div class="card"><div class="eyebrow">บัตรเปล่าไว้ให้ยืมตอนครูลืมบัตร</div><h2>บัตรสำรอง</h2>
-    ${sp.map(row).join('') || '<div class="empty">ยังไม่มี</div>'}<div style="margin-top:10px"><button class="btn sm" id="spAdd">+ เพิ่มบัตรสำรอง</button></div></div>
-  <div class="card"><div class="eyebrow">กด "ผูกบัตร" แล้วให้เจ้าของแตะบัตรใหม่ที่เครื่องภายใน 10 นาที · บัตรหายกด "ยกเลิกบัตร" ประวัติเดิมยังอยู่</div><h2>ผูกบัตร · ${tch.filter(p => p.card).length}/${tch.length} คนมีบัตร</h2>
-    ${tch.map(row).join('') || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>`;
+    ${sp.map(rowBind).join('') || '<div class="empty">ยังไม่มี</div>'}<div style="margin-top:10px"><button class="btn sm" id="spAdd">+ เพิ่มบัตรสำรอง</button></div></div>`;
 }
 
 /* ================= ปุ่มต่าง ๆ ================= */
@@ -814,6 +823,7 @@ function bindPage() {
   if ($('pickM')) $('pickM').onchange = e => { if (e.target.value) { S.month = e.target.value; load(); } };
   if ($('toToday')) $('toToday').onclick = () => { S.date = today(); S.edit = null; load(); };
   if ($('reload')) $('reload').onclick = () => load({ fresh: true });
+  document.querySelectorAll('[data-ct]').forEach(b => b.onclick = () => { S.cardTab = b.dataset.ct; S.nkEdit = null; S.ptEdit = null; render(); window.scrollTo(0, 0); });
   document.querySelectorAll('[data-sort]').forEach(h => h.onclick = () => {
     const [pg, k] = h.dataset.sort.split('|'), cur = S.sort[pg];
     // ตัวเลข (มา/สาย/ขาด…) กดครั้งแรกเรียงมากไปน้อย · ชื่อ/เวลา น้อยไปมาก
