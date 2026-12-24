@@ -240,7 +240,12 @@ function botCommand_(cmd, u) {
     if (personKey_(t) !== u.key) botNeed_(u, HR_ROLES);
     date = date || today;
     const taken = loansOf_(date, rows).find(l => l.spareKey === personKey_(sp) && !l.returned);
-    if (taken) throw new Error(sp[P.NAME] + ' ' + (taken.teacherKey === personKey_(t) ? 'บันทึกเป็นของท่านไว้แล้ว' : 'ถูกยืมไปแล้วโดย ' + taken.teacherName) + ' (' + thDate_(date) + ')');
+    if (taken && taken.teacherKey === personKey_(t)) return '🎫 ' + sp[P.NAME] + ' บันทึกเป็นของ ' + t[P.NAME] + ' ไว้แล้ว (' + thDate_(date) + ')';
+    if (taken) {
+      const busy = loansOf_(date, rows).filter(l => !l.returned).map(l => l.spareKey);
+      const free = spares.filter(r => normUid_(r[P.UID]) && busy.indexOf(personKey_(r)) < 0).map(r => r[P.NAME]);
+      throw new Error(sp[P.NAME] + ' ถูกยืมไปแล้วโดย ' + taken.teacherName + ' วันนี้\n' + (free.length ? 'ใบที่ยังว่าง: ' + free.join(', ') : 'บัตรสำรองถูกยืมหมดแล้ว ติดต่อฝ่ายบุคคล'));
+    }
     setLoan_({ __internal: true, spareKey: personKey_(sp), teacherKey: personKey_(t), date, note: 'แจ้งผ่านบอท' + (personKey_(t) === u.key ? '' : ' โดย ' + u.name) });
     return '🎫 ' + t[P.NAME] + ' ยืม' + sp[P.NAME] + ' · ' + thDate_(date) + '\nการแตะบัตรสำรองวันนั้นจะนับเป็นของ ' + t[P.NAME] + '\nสั่งโดย ' + u.name;
   }
