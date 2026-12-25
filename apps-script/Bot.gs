@@ -18,7 +18,7 @@ function botInfo_() {
   try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   const s = settings_();
   return { token: !!PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN'), webhook: url ? url + '?k=' + botHook_() : '',
-           morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION') } };
+           morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION'), MONDAY_PUSH_DEVICE: String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() !== 'FALSE' } };
 }
 function botFlag_(k) { return String(settings_()[k] || '').trim().toUpperCase() === 'TRUE'; }
 function botApi_(path, body) {
@@ -29,13 +29,54 @@ function botApi_(path, body) {
 }
 const botMsg_ = t => ({ type: 'text', text: String(t).slice(0, 4900) });
 function botReply_(replyToken, text) { try { botApi_('reply', { replyToken, messages: [botMsg_(text)] }); } catch (e) {} }
-function botPush_(to, text) { try { botApi_('push', { to, messages: [botMsg_(text)] }); } catch (e) {} }
-function botPushRoles_(roles, text) {
-  try { users_().list.filter(u => u.status === 'ใช้งาน' && roles.indexOf(u.role) >= 0).forEach(u => botPush_(u.uid, text)); } catch (e) {}
+
+/* โควตาข้อความ LINE OA (นับเฉพาะที่บอทส่งเอง · การตอบกลับไม่นับ) — ถามยอดจาก LINE แล้วเก็บแคช 20 นาที
+ * ใช้ถึง QUOTA_STOP (90%) → หยุดส่งเองอัตโนมัติ เหลือไว้เฉพาะเรื่องด่วน (เครื่องสแกนเงียบ) */
+const QUOTA_STOP = 0.9;
+function lineQuota_(fresh) {
+  const c = CacheService.getScriptCache();
+  if (!fresh) { const h = c.get('lquota'); if (h) return JSON.parse(h); }
+  const tok = PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN');
+  if (!tok) return null;
+  const get = path => { const r = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/' + path, { muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + tok } });
+    return r.getResponseCode() === 200 ? JSON.parse(r.getContentText() || '{}') : null; };
+  const q = get('quota'), u = get('quota/consumption');
+  if (!q || !u) return null;
+  const pr = PropertiesService.getScriptProperties(), mk = 'qheld:' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+  const o = { limit: q.type === 'limited' ? Number(q.value) || 0 : 0, used: Number(u.totalUsage) || 0, held: Number(pr.getProperty(mk) || 0), at: nowText_() };
+  o.stop = !!(o.limit && o.used >= o.limit * QUOTA_STOP);
+  c.put('lquota', JSON.stringify(o), 1200);
+  return o;
+}
+function botPush_(to, text, urgent) {
+  try {
+    const q = lineQuota_();
+    if (q && q.limit && (q.used >= q.limit || (!urgent && q.stop))) {   // ใกล้หมด → ไม่ส่ง (นับไว้ให้แอดมินเห็น)
+      const pr = PropertiesService.getScriptProperties(), mk = 'qheld:' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM');
+      pr.setProperty(mk, String(Number(pr.getProperty(mk) || 0) + 1));
+      return false;
+    }
+    const r = botApi_('push', { to, messages: [botMsg_(text)] });
+    if (q && r && r.getResponseCode() === 200) { q.used++; q.stop = !!(q.limit && q.used >= q.limit * QUOTA_STOP); CacheService.getScriptCache().put('lquota', JSON.stringify(q), 1200); }
+    return true;
+  } catch (e) { return false; }
+}
+function botPushRoles_(roles, text, urgent) {
+  try { users_().list.filter(u => u.status === 'ใช้งาน' && roles.indexOf(u.role) >= 0).forEach(u => botPush_(u.uid, text, urgent)); } catch (e) {}
 }
 
 function doPost(e) {
   VIEWER_ = undefined;
+  // หน้าเว็บส่งคำขอแบบ POST (รหัส/session อยู่ในเนื้อคำขอ ไม่อยู่ในลิงก์) → ใช้ตัวจัดการเดียวกับ GET
+  if (e && e.parameter && !e.parameter.k && e.postData && e.postData.contents) {
+    let body = null;
+    try { body = JSON.parse(e.postData.contents); } catch (x) {}
+    if (body && typeof body === 'object' && !body.events && body.action) {
+      const prm = {};
+      Object.keys(body).forEach(k => { if (body[k] != null) prm[k] = String(body[k]); });
+      return doGet({ parameter: prm });
+    }
+  }
   const out = ContentService.createTextOutput('OK');
   try {
     if (!e || !e.parameter || e.parameter.k !== botHook_()) return out;
@@ -72,7 +113,8 @@ function botEvent_(ev) {
 }
 
 // ---------- แยกคำ ----------
-function botDate_(s) {
+// fwd = วันที่แบบ d/m ไม่ใส่ปี ที่ย้อนไปเกิน 60 วัน → ถือเป็นปีหน้า (ใช้กับการลา เช่น "ลากิจ 4/1" ตอนปลายธันวา)
+function botDate_(s, fwd) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   if (/วันนี้/.test(s)) return today;
   if (/เมื่อวาน/.test(s)) return addDays_(today, -1);
@@ -84,8 +126,9 @@ function botDate_(s) {
   let y = m[3] ? Number(m[3]) : Number(today.slice(0, 4));
   if (y < 100) y += 2500;              // 69 → 2569
   if (y > 2400) y -= 543;              // พ.ศ. → ค.ศ.
-  const iso = y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
-  return isoDate_(iso);
+  let iso = isoDate_(y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2));
+  if (iso && fwd && !m[3] && iso < addDays_(today, -60)) iso = isoDate_((y + 1) + iso.slice(4));
+  return iso;
 }
 function botShort_(iso) { return +iso.slice(8) + '/' + +iso.slice(5, 7); }
 // ช่วงวันที่: "วันนี้" "พรุ่งนี้" "25/12" "5-7 ม.ค." "5 ม.ค. - 7 ม.ค." "5/1-7/1" → { from, to }
@@ -106,7 +149,7 @@ function botRange_(s) {
   if (m) return { from: mk(m[1], m[2], m[3]), to: mk(m[4], m[5], m[6] || m[3]), used: m[0] };
   m = /(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
   if (m) { const d = mk(m[1], mon(m[2]), m[3]); return { from: d, to: d, used: m[0] }; }
-  const one = botDate_(s);
+  const one = botDate_(s, true);
   if (one) { const u = (/วันนี้|เมื่อวาน|พรุ่งนี้/.exec(s) || /\d{4}-\d{2}-\d{2}/.exec(s) || /\d{1,2}\/\d{1,2}(?:\/\d{2,4})?/.exec(s) || [''])[0]; return { from: one, to: one, used: u }; }
   return { from: today, to: today, used: '' };
 }
@@ -144,6 +187,7 @@ const BOT_CMDS = ['ลิงก์', 'ลิงค์', 'ช่วยเหล�
   'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
   'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา'];
 function botCommand_(cmd, u) {
+  cmd = String(cmd).split(/(\s+)/).map(w => cellSafe_(w)).join('');   // กันข้อความกลายเป็นสูตรในชีต
   // แยกคำสั่งที่พิมพ์ติดกัน เช่น "เวลางานวันนี้ กลับ15.30" → เวลางาน | วันนี้ กลับ 15.30
   cmd = cmd.replace(/([ก-๙])(\d)/g, '$1 $2').replace(/(\d)([ก-๙])/g, '$1 $2');
   const low = cmd.toLowerCase();
@@ -188,12 +232,21 @@ function botCommand_(cmd, u) {
     catch (e) { return '❌ ' + e.message; }
     bump_(); act_('setLeave', { __via: 'MONDAY', key: u.key, ltype: LT[head], from: rg.from, to: rg.to, part, note, by: u.name }, r);
     return '📝 ลงแล้ว: ' + LT[head] + (part !== 'เต็มวัน' ? ' (' + part + ')' : '') + '\n' + thDate_(r.from) + (r.to !== r.from ? ' – ' + thDate_(r.to) : '') + ' · ' + r.days + ' วันทำงาน' +
-      (note ? '\nเหตุผล: ' + note : '') + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '') + '\n\nยกเลิก: ?ยกเลิกลา ' + (r.from === r.to ? botShort_(r.from) : botShort_(r.from) + '-' + botShort_(r.to)) +
+      (note ? '\nเหตุผล: ' + note : '') + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '') + '\n\nยกเลิก: พิมพ์ ยกเลิกลา ' + (r.from === r.to ? botShort_(r.from) : botShort_(r.from) + '-' + botShort_(r.to)) +
       '\n(ใบลากระดาษยังยื่นตามระเบียบโรงเรียน)';
   }
   if (head === 'ยกเลิกลา') {
     if (!u.key) return 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ';
-    const rg = botRange_(rest.join(' '));
+    let rg = botRange_(rest.join(' '));
+    if (!rg.used) {                                                // ไม่ใส่วัน → ดูรายการลาที่ยังไม่ถึงวัน
+      const isHr = HR_ROLES.indexOf(u.role) >= 0;
+      const up = upcomingLeave_(u.key, isHr ? today : addDays_(today, 1));
+      const fmt = g => g.type + (g.part !== 'เต็มวัน' ? ' (' + g.part + ')' : '') + ' ' + thDate_(g.from) + (g.to !== g.from ? ' – ' + thDate_(g.to) : '');
+      const cmd = g => '?ยกเลิกลา ' + (g.from === g.to ? botShort_(g.from) : botShort_(g.from) + '-' + botShort_(g.to));
+      if (!up.length) return 'ไม่มีการลาที่ยังไม่ถึงวันครับ' + (isHr ? '' : '\n(วันที่ผ่านมาแล้ว ยกเลิกได้ที่ฝ่ายบุคคล)');
+      if (up.length > 1) return 'มีการลาที่ยังไม่ถึงวัน ' + up.length + ' รายการ — พิมพ์วันที่จะยกเลิก\n\n' + up.slice(0, 8).map(g => '• ' + fmt(g) + '\n   ' + cmd(g)).join('\n');
+      rg = { from: up[0].from, to: up[0].to, used: 'auto' };
+    }
     try { clearLeave_({ action: 'clearLeave', key: u.key, from: rg.from, to: rg.to }); }
     catch (e) { return '❌ ' + e.message; }
     bump_(); act_('clearLeave', { __via: 'MONDAY', key: u.key, from: rg.from, to: rg.to, by: u.name }, {});

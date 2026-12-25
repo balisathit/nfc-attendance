@@ -442,8 +442,13 @@ function deleteRows_(sh, match) {
 
 /* ========================= Router =========================
  * ไฟล์ในโปรเจกต์: Code.gs (ระบบหลัก) · Login.gs (ล็อกอิน LINE/บทบาท/คำขอแก้เวลา) · Bot.gs (บอท MONDAY, doPost) */
+/* กันข้อความกลายเป็นสูตรในชีต: ค่าที่ผู้ใช้พิมพ์ขึ้นต้นด้วย = + @ หรือ - (ที่ไม่ใช่ตัวเลข) → เติม ' นำหน้า ให้ชีตเก็บเป็นข้อความ */
+function cellSafe_(v) { return typeof v === 'string' && (/^[=+@]/.test(v) || /^-(?!\d+(\.\d+)?$)./.test(v)) ? "'" + v : v; }
+const RAW_KEYS = { action: 1, sess: 1, idToken: 1, pw: 1, hpw: 1, apw: 1, ho: 1, key: 1, k: 1, as: 1 };
+const DEVICE_ACTS = { ping: 1, people: 1, tap: 1, status: 1, event: 1, admin: 1 };
 function doGet(e) {
-  const p = (e && e.parameter) || {};
+  const p = Object.assign({}, (e && e.parameter) || {});
+  if (!DEVICE_ACTS[p.action]) Object.keys(p).forEach(k => { if (!RAW_KEYS[k]) p[k] = cellSafe_(p[k]); });
   VIEWER_ = undefined;
   try {
     switch (p.action) {
@@ -494,6 +499,7 @@ function doGet(e) {
       case 'claim': return json_(claim_(p));
       case 'whoami': return json_(whoami_(p));
       case 'logout': return json_(logout_(p));
+      case 'logoutAll': return json_(logoutAll_(p));
       case 'requestEdit': return write_(requestEdit_, p);
       case 'requests': return json_(requests_(p));
       case 'decideRequest': return write_(decideRequest_, p);
@@ -515,7 +521,8 @@ const ACT_LABEL = {
   setHoliday: 'ตั้งวันพิเศษ', clearHoliday: 'ยกเลิกวันพิเศษ', setWorkTime: 'ตั้งเวลางานรายวัน', clearWorkTime: 'ยกเลิกเวลางานรายวัน',
   setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
   requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา',
-  setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค'
+  setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค',
+  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง'
 };
 function act_(action, p, r) {
   const label = ACT_LABEL[action];
@@ -558,6 +565,8 @@ function adminAct_(p, r) {
     else if (op === 'setuser') { what = 'จัดการผู้ใช้ LINE'; const u = users_().list.find(x => x.uid === String(p.uid || ''));
       who = u ? u.name || u.key : ''; d = p.del === '1' ? 'ลบผู้ใช้' : [p.role ? 'บทบาท ' + (ROLE[p.role] || p.role) : '', p.status ? 'สถานะ ' + p.status : ''].filter(x => x).join(' · '); }
     else if (op === 'setphone') { what = 'ตั้งเลขยืนยันตัวตน'; const x = peopleRows_().rows.find(v => personKey_(v) === String(p.key || '')); who = x ? String(x[P.NAME]) : ''; d = p.value ? 'เปลี่ยนเลข 4 ตัวท้าย' : 'ล้าง'; }
+    else if (op === 'backupnow') { what = 'สำรองข้อมูลตอนนี้'; }
+    else if (op === 'kick') { what = 'ให้ออกจากระบบทุกเครื่อง'; const u = users_().list.find(x => x.uid === String(p.uid || '')); who = u ? u.name || u.key : ''; }
     else if (op === 'setbot') { what = 'ตั้งโทเคน MONDAY'; }
     else if (op === 'botflag') { what = 'ตั้งค่า MONDAY'; d = p.key + ' = ' + (p.value === 'TRUE' ? 'เปิด' : 'ปิด'); }
     else if (op === 'logflag') { what = 'ตั้งค่าหน้า Log'; d = p.value === 'TRUE' ? 'เปิดให้ฝ่ายบุคคล/ผู้บริหารดู' : 'ปิด (แอดมินดูได้คนเดียว)'; }
@@ -872,17 +881,63 @@ function migrateLeaveNames() {
 }
 function authorize() {
   try { migrateLeaveNames(); } catch (e) {}
+  try { DriveApp.getRootFolder().getName(); } catch (e) {}          // ขอสิทธิ์ Drive (สำรองข้อมูลทุกคืน)
   try { UrlFetchApp.fetch('https://api.line.me/oauth2/v2.1/verify', { muteHttpExceptions: true }); } catch (e) {}
   hashPhones_();
   SpreadsheetApp.openById(String(settings_().SUANDOK_SHEET_ID || '1G5WzCqBNI-D4l1aJl0-3jmPv3LMYqokQ80_hN66QPW8').trim()).getName();
   Logger.log('อนุญาตแล้ว');
 }
 
+const TRIGGERS = ['dailySummary', 'keepWarm', 'backupNightly'];
 function installTriggers() {
-  ScriptApp.getProjectTriggers().filter(t => ['dailySummary', 'keepWarm'].indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.getProjectTriggers().filter(t => TRIGGERS.indexOf(t.getHandlerFunction()) >= 0).forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('dailySummary').timeBased().everyDays(1).atHour(17).nearMinute(0).inTimezone(TZ).create();
   ScriptApp.newTrigger('keepWarm').timeBased().everyMinutes(5).create();
-  Logger.log('ตั้งสรุปประจำวัน 17:00 + อุ่นเครื่องทุก 5 นาทีแล้ว');
+  ScriptApp.newTrigger('backupNightly').timeBased().everyDays(1).atHour(2).nearMinute(0).inTimezone(TZ).create();
+  Logger.log('ตั้งสรุปประจำวัน 17:00 + อุ่นเครื่องทุก 5 นาที + สำรองข้อมูลทุกคืน 02:00 แล้ว');
+}
+
+/* ========================= สำรองข้อมูลทุกคืน =========================
+ * คัดลอกทั้งไฟล์ชีตไปโฟลเดอร์ "สำรองข้อมูล ระบบลงเวลา NFC" ใน Drive ของเจ้าของสคริปต์ · เก็บล่าสุด BACKUP_KEEP ชุด (เก่ากว่านั้นย้ายไปถังขยะ) */
+const BACKUP_KEEP = 30, BACKUP_FOLDER_NAME = 'สำรองข้อมูล ระบบลงเวลา NFC';
+function backupFolder_() {
+  const pr = PropertiesService.getScriptProperties();
+  let f = null;
+  try { const id = pr.getProperty('BACKUP_FOLDER'); if (id) { f = DriveApp.getFolderById(id); if (f.isTrashed()) f = null; } } catch (e) { f = null; }
+  if (!f) { f = DriveApp.createFolder(BACKUP_FOLDER_NAME); pr.setProperty('BACKUP_FOLDER', f.getId()); }
+  return f;
+}
+function backupNightly() {
+  const pr = PropertiesService.getScriptProperties();
+  try {
+    const ss = SpreadsheetApp.getActiveSpreadsheet(), folder = backupFolder_();
+    const name = 'สำรอง ' + ss.getName() + ' ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HHmm');
+    DriveApp.getFileById(ss.getId()).makeCopy(name, folder);
+    const files = [], it = folder.getFiles();
+    while (it.hasNext()) files.push(it.next());
+    files.sort((a, b) => b.getDateCreated().getTime() - a.getDateCreated().getTime());
+    files.slice(BACKUP_KEEP).forEach(f => { try { f.setTrashed(true); } catch (e) {} });
+    pr.setProperty('BACKUP_LAST', JSON.stringify({ at: nowText_(), ok: true, n: Math.min(files.length, BACKUP_KEEP) }));
+    return { ok: true, name };
+  } catch (e) {
+    pr.setProperty('BACKUP_LAST', JSON.stringify({ at: nowText_(), ok: false, err: String(e.message || e).slice(0, 200) }));
+    throw e;
+  }
+}
+/* สุขภาพระบบ (หน้าแอดมิน): ทริกเกอร์ · สำรองข้อมูลล่าสุด · โควตา LINE · ขนาดชีต · รหัสสำรองถูกพักไหม */
+function health_() {
+  const pr = PropertiesService.getScriptProperties();
+  let trig = [];
+  try { trig = ScriptApp.getProjectTriggers().map(t => t.getHandlerFunction()); } catch (e) {}
+  let bk = null; try { bk = JSON.parse(pr.getProperty('BACKUP_LAST') || 'null'); } catch (e) {}
+  let folderUrl = ''; try { const id = pr.getProperty('BACKUP_FOLDER'); if (id) folderUrl = 'https://drive.google.com/drive/folders/' + id; } catch (e) {}
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let cells = 0; const big = [];
+  ss.getSheets().forEach(sh => { const c = sh.getMaxRows() * sh.getMaxColumns(); cells += c; big.push({ name: sh.getName(), rows: sh.getLastRow() }); });
+  big.sort((a, b) => b.rows - a.rows);
+  let quota = null; try { quota = lineQuota_(); } catch (e) {}
+  return { triggers: TRIGGERS.map(n => ({ name: n, on: trig.indexOf(n) >= 0 })), backup: bk, backupUrl: folderUrl, cells, cellLimit: 10000000,
+           sheets: big.slice(0, 5), quota, pwLocked: pwLocked_(), devDown: devDownList_() };
 }
 
 /* สรุปตอนเช้า: ส่งครั้งเดียวต่อวัน (ทำงานจาก keepWarm ทุก 5 นาที เมื่อถึง MORNING_TIME)
@@ -945,10 +1000,37 @@ function keepWarm() {
   const now = new Date(), hm = Utilities.formatDate(now, TZ, 'HH:mm');
   if (hm < '06:30' || hm > '18:30') return;
   try { morningSummary_(); } catch (e) {}
+  try { deviceWatch_(now); } catch (e) {}
   VIEWER_ = { role: 'admin', key: '', name: 'ระบบ', via: 'sys' };
   const date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), c = CacheService.getScriptCache();
   [[{ action: 'day', type: 'teacher', date }, day_], [{ action: 'month', type: 'teacher', month: date.slice(0, 7) }, month_], [{ action: 'cards' }, cards_]].forEach(([p, fn]) => {
     try { const k = cacheKey_(p); if (!c.get(k)) { const s = JSON.stringify(fn(Object.assign({ pw: settings_().TEACHER_PASSWORD, __internal: true }, p))); if (s.length < 95000) c.put(k, s, CACHE_SEC); } } catch (e) {}
+  });
+}
+
+/* เครื่องสแกนเงียบ (ไม่ส่งสถานะเกิน DEV_SILENT_MIN นาที · เครื่องส่งทุก 10 นาที) → LINE ถึงแอดมิน 1 ครั้งต่อเหตุการณ์ + แจ้งเมื่อกลับมา
+ * ตรวจเฉพาะวันทำงาน 07:00–16:45 (นอกเวลานั้นอาจปิดเครื่องตามปกติ) · ปิดได้ที่สวิตช์ MONDAY_PUSH_DEVICE */
+const DEV_SILENT_MIN = 30;
+function devDownList_() {
+  const pr = PropertiesService.getScriptProperties().getProperties();
+  return Object.keys(pr).filter(k => k.indexOf('devdown:') === 0).map(k => ({ name: k.slice(8), since: pr[k] }));
+}
+function deviceWatch_(now) {
+  now = now || new Date();
+  if (String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() === 'FALSE') return;
+  const pr = PropertiesService.getScriptProperties(), hm = Utilities.formatDate(now, TZ, 'HH:mm'), date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd');
+  devices_().forEach(d => {
+    const k = 'devdown:' + d.name, down = pr.getProperty(k), mins = d.at ? Math.round((now.getTime() - d.at) / 60000) : 9999;
+    if (down && mins < DEV_SILENT_MIN) {
+      pr.deleteProperty(k);
+      botPushRoles_(['admin'], '✅ เครื่อง ' + d.name + ' กลับมาออนไลน์แล้ว (ส่งสถานะล่าสุด ' + d.atText + ' · สัญญาณ ' + (d.level || '-') + ')', true);
+      return;
+    }
+    if (down || mins < DEV_SILENT_MIN || !d.at || hm < '07:00' || hm > '16:45') return;
+    const hmap = readHolidays_(date, date);
+    if (!dayInfo_(date, hmap).work) return;
+    pr.setProperty(k, nowText_());
+    botPushRoles_(['admin'], '⚠️ เครื่อง ' + d.name + ' เงียบไป ' + mins + ' นาที\nส่งสถานะล่าสุด ' + d.atText + '\nอาจไฟดับ / WiFi หลุด / เครื่องค้าง — ลองดูที่เครื่อง\n(กลับมาเมื่อไรจะแจ้งอีกครั้ง)', true);
   });
 }
 
@@ -1439,13 +1521,26 @@ function clearLeave_(p) {
     if (Object.keys(old).some(id => id.slice(11) === key && !old[id].self)) throw new Error('รายการนี้ฝ่ายบุคคลลงไว้ ยกเลิกได้ที่ฝ่ายบุคคล');
   }
   const lock = LockService.getScriptLock();
+  let n = 0;
   lock.waitLock(20000);
   try {
-    deleteRows_(ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B'), r => { const d = dstr_(r[0]); return d >= from && d <= to && String(r[1]).trim() === key; });
+    n = deleteRows_(ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B'), r => { const d = dstr_(r[0]); return d >= from && d <= to && String(r[1]).trim() === key; });
   } finally { lock.releaseLock(); }
-  return { ok: true };
+  if (!n) throw new Error('ไม่พบการลาในวันที่เลือก (' + from + (to !== from ? ' ถึง ' + to : '') + ')');
+  return { ok: true, n };
 }
 
+// การลาที่ยังไม่ถึงวันของคนหนึ่ง (รวมวันติดกันประเภทเดียวกันเป็น 1 รายการ) — ใช้กับบอท "ยกเลิกลา" ไม่ใส่วัน
+function upcomingLeave_(key, fromDay) {
+  const lv = readLeave_(fromDay, addDays_(fromDay, 200));
+  const out = [];
+  Object.keys(lv).filter(id => id.slice(11) === key).sort().forEach(id => {
+    const d = id.slice(0, 10), x = lv[id], g = out[out.length - 1];
+    if (g && g.type === x.type && g.part === x.part && g.at === x.at) g.to = d;
+    else out.push({ from: d, to: d, type: x.type, part: x.part, self: x.self });
+  });
+  return out;
+}
 // วันลาของฉัน (ทุกคนที่ล็อกอิน) · ฝ่ายบุคคล/ผู้บริหาร/แอดมิน ส่ง all=1 ได้ยอดทุกคน
 function myLeave_(p) {
   checkType_(Object.assign({}, p, { type: 'teacher' }));
@@ -2091,7 +2186,7 @@ function checkAdmin_(p) {
   const u = sessUser_(String(p.sess || ''));
   if (u && u.role === 'admin') return set;
   if (!set.ADMIN_PASSWORD) throw new Error('ยังไม่ได้ตั้ง ADMIN_PASSWORD ในชีต "ตั้งค่า"');
-  if (String(p.apw || '') !== set.ADMIN_PASSWORD) throw new Error('รหัสผู้ดูแลระบบไม่ถูกต้อง');
+  if (!pwOk_(p.apw, set.ADMIN_PASSWORD, p)) throw new Error('รหัสผู้ดูแลระบบไม่ถูกต้อง');
   return set;
 }
 // เครื่องสแกน: IP ล่าสุดจากแท็บสถานะเครื่อง (เครื่องส่งมาเองทุกรอบ แม้ IP เปลี่ยนหลังรีสตาร์ท)
@@ -2138,6 +2233,14 @@ function admin_(p) {
         sh.getRange(u.row, 10).setValue((me ? me.name : 'แอดมิน') + ' ' + nowText_());
       }
       dropSessions_(u.uid);
+    } else if (op === 'backupnow') {
+      lock.releaseLock();
+      backupNightly();
+      lock.waitLock(20000);
+    } else if (op === 'kick') {
+      const u = users_().list.find(x => x.uid === String(p.uid || ''));
+      if (!u) throw new Error('ไม่พบผู้ใช้');
+      dropSessions_(u.uid);
     } else if (op === 'setphone') {
       const { sh, rows } = peopleRows_();
       const i = rowOf_(p.key, rows);
@@ -2151,7 +2254,7 @@ function admin_(p) {
     } else if (op === 'logflag') {               // เปิด/ปิดหน้า Log ให้ฝ่ายบุคคล+ผู้บริหาร (แอดมินดูได้เสมอ)
       setSetting_('LOG_FOR_HR', p.value === 'TRUE' ? 'TRUE' : 'FALSE');
     } else if (op === 'botflag') {
-      if (['MONDAY_GROUP', 'MONDAY_PUSH_MORNING', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
+      if (['MONDAY_GROUP', 'MONDAY_PUSH_MORNING', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION', 'MONDAY_PUSH_DEVICE'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
       setSetting_(p.key, p.value === 'TRUE' ? 'TRUE' : 'FALSE');
     } else if (op === 'morningtime') {
       const v = String(p.value || '').trim();
@@ -2159,7 +2262,7 @@ function admin_(p) {
       setSetting_('MORNING_TIME', v);
     } else if (op === 'setpw') {
       const v = String(p.value || '').trim();
-      if (v.length < 4) throw new Error('รหัสต้องยาวอย่างน้อย 4 ตัวอักษร');
+      if (v.length < 8) throw new Error('รหัสต้องยาวอย่างน้อย 8 ตัวอักษร (กันการเดา)');
       if (p.which === 'view') setSetting_('TEACHER_PASSWORD', v);
       else if (p.which === 'hr') setSetting_('HR_PASSWORD', v);
       else throw new Error('ไม่รู้จักรหัสที่ต้องการตั้ง');
@@ -2169,6 +2272,6 @@ function admin_(p) {
   return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD,
            testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(), logHr: String(s2.LOG_FOR_HR).toUpperCase() === 'TRUE',
            line: isLineOn_(), users: isLineOn_() ? users_().list.map(u => ({ uid: u.uid, lineName: u.lineName, key: u.key, name: u.name, role: u.role, status: u.status, wrong: u.wrong, at: u.at, last: u.last })) : [],
-           bot: botInfo_(),
+           bot: botInfo_(), health: (() => { try { return health_(); } catch (e) { return { err: String(e.message || e) }; } })(),
            phones: peopleRows_().rows.filter(isStaff_).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), set: !!String(r[P.PHONE] || '').trim() })) };
 }

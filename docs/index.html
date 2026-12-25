@@ -401,8 +401,10 @@ function meModal() {
     ${isAd ? `<div class="eyebrow" style="margin-top:12px">ดูในมุมมองของ… (ดูอย่างเดียว)</div><div class="row" style="flex-wrap:wrap;gap:6px">
       ${['teacher', 'mega', 'exec', 'hr'].map(r => `<button class="btn sm ${viewAs() === r ? 'pri' : ''}" data-as="${r}">${ROLE_NAME[r]}</button>`).join('')}
       ${viewAs() ? '<button class="btn sm" data-as="">ออกจากมุมมอง</button>' : ''}</div>` : ''}
-    <div class="row" style="margin-top:12px"><button class="btn" id="loBtn">ออกจากระบบ</button></div>`);
+    <div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap"><button class="btn" id="loBtn">ออกจากระบบ</button><button class="btn sm" id="loAll">ออกจากทุกเครื่อง</button></div>
+    <p class="muted small">"ออกจากทุกเครื่อง" ใช้เมื่อมือถือหายหรือเคยล็อกอินในเครื่องคนอื่น</p>`);
   m.querySelector('#loBtn').onclick = () => { m.remove(); logout(); };
+  m.querySelector('#loAll').onclick = async () => { if (!confirm('ออกจากระบบทุกเครื่องที่ล็อกอินด้วย LINE นี้?')) return; try { await api({ action: 'logoutAll' }); } catch (e) {} m.remove(); logout(); };
   m.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { store('nfc_as', b.dataset.as); m.remove(); MEM.clear(); S.edit = null; nav(); load({ fresh: true }); });
 }
 function verifyModal(r, tok) {
@@ -426,8 +428,15 @@ async function api(params) {
   if (sess()) base.sess = sess();
   if (viewAs()) base.as = viewAs();
   params = Object.assign(base, params);
-  const r = await fetch(`${SCRIPT_URL}?${new URLSearchParams(params)}`);
-  const j = await r.json();
+  // ส่งแบบ POST: รหัส/session อยู่ในเนื้อคำขอ ไม่ติดในลิงก์/ประวัติเบราว์เซอร์ (text/plain = ไม่ต้อง preflight)
+  const body = {}; Object.keys(params).forEach(k => { if (params[k] != null) body[k] = String(params[k]); });
+  let j = null;
+  if (!api.noPost) {
+    const r = await fetch(SCRIPT_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' });
+    const t = await r.text();
+    if (t.trim()[0] === '{') j = JSON.parse(t); else api.noPost = true;   // เซิร์ฟเวอร์รุ่นเก่ายังไม่รับ POST (ตอบ "OK") → ใช้ GET แทน
+  }
+  if (!j) j = await (await fetch(`${SCRIPT_URL}?${new URLSearchParams(body)}`)).json();
   if (!j.ok) throw new Error(j.error || 'โหลดข้อมูลไม่สำเร็จ');
   if ('open' in j) setMode(j.open, 'testTime' in j ? j.testTime : undefined);
   return j;
@@ -1397,7 +1406,7 @@ function adminPanel(body, getApw) {
     body.innerHTML = '<p><span class="spin"></span>กำลังดำเนินการ…</p>';
     try {
       const r = await api(Object.assign({ action: 'admin', apw: getApw() }, extra));
-      const AT = [['mode', '⚙ โหมดและรหัส'], ['users', '👤 ผู้ใช้ LINE' + (r.line ? ' (' + r.users.length + ')' : '')], ['pin', '🔢 เลขยืนยันตัวตน'], ['bot', '🕘 บอท MONDAY'], ['dev', '📟 เครื่องสแกน']];
+      const AT = [['mode', '⚙ โหมดและรหัส'], ['users', '👤 ผู้ใช้ LINE' + (r.line ? ' (' + r.users.length + ')' : '')], ['pin', '🔢 เลขยืนยันตัวตน'], ['bot', '🕘 บอท MONDAY'], ['dev', '📟 เครื่องสแกน'], ['health', '🩺 สุขภาพระบบ']];
       const at = AT.some(a => a[0] === S.admTab) ? S.admTab : 'mode';
       body.innerHTML = `<div class="seg" style="margin:4px 0 14px;flex-wrap:wrap">${AT.map(([k, t]) => `<button data-at="${k}" class="${at === k ? 'on' : ''}">${t}</button>`).join('')}</div>
         <section data-sec="mode">
@@ -1414,6 +1423,7 @@ function adminPanel(body, getApw) {
         <p class="muted small">รหัสดูรายงาน ฝ่ายบุคคล และผู้ดูแล ใช้เป็นทางสำรองตอนฉุกเฉิน · ปกติใช้ล็อกอิน LINE</p></section>
         <section data-sec="dev">${devBox(r) || '<p class="muted">ยังไม่มีเครื่องส่งสถานะเข้ามา</p>'}</section>
         <section data-sec="bot">${botBox(r)}</section>
+        <section data-sec="health">${healthBox(r)}</section>
         ${usersBox(r)}`;
       const show = k => {
         S.admTab = k;
@@ -1430,6 +1440,7 @@ function adminPanel(body, getApw) {
       if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.stale(); load({ fresh: true }); });
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
+      if (g('bkNow')) g('bkNow').onclick = () => call({ op: 'backupnow' }).then(() => toast('สำรองข้อมูลแล้ว ✓'));
       if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { MEM.clear(); load({ fresh: true }); });
     } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
@@ -1442,7 +1453,7 @@ function usersBox(r) {
   const users = r.users.map(u => `<div style="padding:6px 0;border-bottom:1px solid var(--line)">
     <div><b>${esc(u.name || '-')}</b> <span class="muted small">LINE: ${esc(u.lineName)} · ใช้ล่าสุด ${esc(String(u.last).slice(5))}</span> ${st(u)}</div>
     <div class="row" style="margin-top:4px;flex-wrap:wrap;gap:6px"><select data-role="${esc(u.uid)}">${Object.keys(ROLE_NAME).map(k => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${ROLE_NAME[k]}</option>`).join('')}</select>
-      ${u.status === 'ใช้งาน' ? `<button class="btn sm" data-st="${esc(u.uid)}|ระงับ">ระงับ</button>` : `<button class="btn sm pri" data-st="${esc(u.uid)}|ใช้งาน">${u.status === 'ล็อก' ? 'ปลดล็อก' : 'เปิดใช้งาน'}</button>`}
+      ${u.status === 'ใช้งาน' ? `<button class="btn sm" data-kick="${esc(u.uid)}" title="ให้ออกจากระบบทุกเครื่อง (เช่น มือถือหาย)">ออกทุกเครื่อง</button> ` : ''}${u.status === 'ใช้งาน' ? `<button class="btn sm" data-st="${esc(u.uid)}|ระงับ">ระงับ</button>` : `<button class="btn sm pri" data-st="${esc(u.uid)}|ใช้งาน">${u.status === 'ล็อก' ? 'ปลดล็อก' : 'เปิดใช้งาน'}</button>`}
       <button class="linkbtn" data-del="${esc(u.uid)}">ลบ</button></div></div>`).join('') || '<p class="muted small">ยังไม่มีใครล็อกอิน</p>';
   const ph = r.phones.map(x => `<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1">${x.set ? '✅' : '⬜'} ${esc(x.name)}</span>
     <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'มีแล้ว (ใส่ใหม่=เปลี่ยน)' : '4 ตัวท้าย'}" title="${x.set ? 'มีเลข 4 ตัวท้ายแล้ว — พิมพ์ใหม่แล้วกดบันทึกเพื่อเปลี่ยน' : 'เลขบัตรประชาชน 4 ตัวท้าย'}" maxlength="13" style="width:190px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
@@ -1464,7 +1475,37 @@ function botBox(r) {
     <div class="muted small" style="margin:6px 0 2px">ส่งข้อความเอง (ใช้โควตาข้อความฟรีของ OA ต่อเดือน)</div>
     ${sw('MONDAY_PUSH_MORNING', 'สรุปตอนเช้า (รายชื่อยังไม่มา / มาสาย / ลา) → ฝ่ายบุคคล ผู้บริหาร แอดมิน · คนละ 1 ข้อความ')}
     <div class="row" style="margin:0 0 6px 26px"><span class="small">ส่งเวลา</span><input type="time" id="mTime" value="${esc(b.morningTime || '09:00')}" style="width:120px"><button class="btn sm" id="mTimeSave">บันทึกเวลา</button><span class="muted small">เฉพาะวันทำงาน (ไม่ส่งวันหยุด/วันพระ/วันกิจกรรม)</span></div>
-    ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น 17:00 (รายชื่อ + กลับก่อน) → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}</div>`;
+    ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น 17:00 (รายชื่อ + กลับก่อน) → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}
+    ${sw('MONDAY_PUSH_DEVICE', 'เครื่องสแกนเงียบเกิน 30 นาที (วันทำงาน 07:00–16:45) → แอดมิน · แจ้งอีกครั้งเมื่อกลับมา · ส่งได้แม้โควตาใกล้หมด')}</div>
+    ${quotaLine(r.health && r.health.quota)}`;
+}
+function quotaLine(q) {
+  if (!q) return '<p class="muted small" style="margin-top:8px">โควตาข้อความ: ยังอ่านไม่ได้ (ตั้งโทเคน MONDAY ก่อน)</p>';
+  if (!q.limit) return `<p class="small" style="margin-top:8px">โควตาข้อความเดือนนี้: ใช้ไป <b>${q.used}</b> (ไม่จำกัด)</p>`;
+  const pc = Math.round(q.used / q.limit * 100), col = q.stop ? 'var(--red)' : pc >= 70 ? 'var(--gold)' : 'var(--green)';
+  return `<div style="margin-top:10px"><div class="small">โควตาข้อความที่บอทส่งเองเดือนนี้: <b>${q.used} / ${q.limit}</b> (${pc}%) · การตอบกลับไม่นับ</div>
+    <div style="height:10px;border:2px solid var(--ink);border-radius:6px;margin:4px 0;overflow:hidden"><div style="height:100%;width:${Math.min(100, pc)}%;background:${col}"></div></div>
+    <div class="muted small">${q.stop ? '⛔ ใช้ถึง 90% แล้ว — หยุดส่งเองอัตโนมัติ เหลือไว้แจ้งเครื่องสแกนเงียบ' : 'ใช้ถึง 90% ระบบจะหยุดส่งเองอัตโนมัติ (เหลือไว้เรื่องด่วน)'}${q.held ? ' · เดือนนี้งดส่งไป ' + q.held + ' ข้อความ' : ''} · อัปเดต ${esc(String(q.at || '').slice(11, 16))}</div></div>`;
+}
+// สุขภาพระบบ: ทริกเกอร์ · สำรองข้อมูล · โควตา · ขนาดชีต · รหัสสำรองถูกพัก · เครื่องเงียบ
+function healthBox(r) {
+  const h = r.health;
+  if (!h || h.err) return `<p class="muted small">อ่านสุขภาพระบบไม่ได้${h && h.err ? ': ' + esc(h.err) : ''}</p>`;
+  const ok = (b, t) => `<div class="small" style="padding:3px 0">${b ? '✅' : '⚠️'} ${t}</div>`;
+  const TN = { dailySummary: 'สรุปประจำวัน 17:00', keepWarm: 'อุ่นเครื่อง + สรุปเช้า + เฝ้าเครื่องสแกน (ทุก 5 นาที)', backupNightly: 'สำรองข้อมูลทุกคืน 02:00' };
+  const bk = h.backup;
+  const pc = Math.round(h.cells / h.cellLimit * 100);
+  return `<div class="eyebrow">ทริกเกอร์ (งานอัตโนมัติ)</div>${h.triggers.map(t => ok(t.on, esc(TN[t.name] || t.name) + (t.on ? '' : ' — <b>ยังไม่ได้ตั้ง</b> · รัน installTriggers ใน Apps Script'))).join('')}
+    <hr><div class="eyebrow">สำรองข้อมูล</div>
+    ${bk ? ok(bk.ok, bk.ok ? 'สำรองล่าสุด ' + esc(bk.at) + ' · เก็บไว้ ' + (bk.n || 0) + ' ชุด (สูงสุด 30)' : 'สำรองล่าสุดไม่สำเร็จ ' + esc(bk.at) + ' · ' + esc(bk.err || '')) : ok(false, 'ยังไม่เคยสำรอง')}
+    <div class="row" style="gap:8px;margin-top:4px"><button class="btn sm" id="bkNow">สำรองตอนนี้</button>${h.backupUrl ? `<a class="btn sm" href="${esc(h.backupUrl)}" target="_blank" rel="noopener">เปิดโฟลเดอร์สำรอง</a>` : ''}</div>
+    <hr><div class="eyebrow">ขนาดชีต</div>
+    ${ok(pc < 60, 'ใช้ไป ' + h.cells.toLocaleString() + ' ช่อง จาก 10 ล้าน (' + pc + '%)' + (pc >= 60 ? ' — ควรปิดปีข้อมูล' : ''))}
+    <div class="muted small">แท็บใหญ่สุด: ${h.sheets.map(x => esc(x.name) + ' ' + x.rows.toLocaleString() + ' แถว').join(' · ')}</div>
+    <hr><div class="eyebrow">อื่น ๆ</div>
+    ${ok(!h.pwLocked, h.pwLocked ? 'รหัสสำรองถูกพัก 15 นาที (มีคนใส่รหัสผิดหลายครั้ง) · ล็อกอิน LINE ใช้ได้ปกติ' : 'รหัสสำรองใช้ได้ปกติ')}
+    ${ok(!h.devDown.length, h.devDown.length ? 'เครื่องเงียบ: ' + h.devDown.map(d => esc(d.name) + ' ตั้งแต่ ' + esc(String(d.since).slice(11, 16))).join(', ') : 'เครื่องสแกนส่งสถานะปกติ')}
+    ${quotaLine(h.quota)}`;
 }
 function bindUsers(body, call) {
   const t = body.querySelector('#botTokSave');
@@ -1476,6 +1517,7 @@ function bindUsers(body, call) {
   body.querySelectorAll('[data-bf]').forEach(x => x.onchange = () => call({ op: 'botflag', key: x.dataset.bf, value: x.checked ? 'TRUE' : 'FALSE' }));
   body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));
   body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [uid, status] = b.dataset.st.split('|'); call({ op: 'setuser', uid, status }); });
+  body.querySelectorAll('[data-kick]').forEach(b => b.onclick = () => confirm('ให้ผู้ใช้นี้ออกจากระบบทุกเครื่อง? (ล็อกอิน LINE ใหม่ได้ ไม่ต้องยืนยันตัวตนซ้ำ)') && call({ op: 'kick', uid: b.dataset.kick }));
   body.querySelectorAll('[data-del]').forEach(b => b.onclick = () => confirm('ลบผู้ใช้นี้? เขาต้องยืนยันตัวตนใหม่') && call({ op: 'setuser', uid: b.dataset.del, del: '1' }));
   body.querySelectorAll('[data-phs]').forEach(b => b.onclick = () => { const v = body.querySelector(`[data-ph="${b.dataset.phs}"]`).value.trim(); if (v) call({ op: 'setphone', key: b.dataset.phs, value: v }); });
 }

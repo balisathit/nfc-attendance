@@ -85,6 +85,26 @@ function sessUser_(tok) {
   c.put(ck, u ? JSON.stringify(u) : 'x', 120);
   return u;
 }
+/* กันเดารหัสสำรอง: ใส่รหัสผิด (คนละค่ากัน) เกิน PW_TRIES ครั้งใน 15 นาที → พักรหัสสำรองทั้งหมด 15 นาที (ล็อกอิน LINE ยังใช้ได้)
+ * นับเฉพาะค่าที่ผิดแล้ว "ไม่ซ้ำ" — หน้าเว็บที่จำรหัสเก่าไว้แล้วส่งซ้ำ ๆ จะไม่ทำให้ล็อก · ไม่เก็บรหัสที่ใส่ (เก็บแค่ค่า hash) */
+const PW_TRIES = 10, PW_WIN = 900;
+function pwLocked_() { return CacheService.getScriptCache().get('pwlock') === '1'; }
+function pwOk_(given, real, p) {
+  given = String(given || '');
+  if (!given || !real) return false;
+  if (p && p.__internal) return given === String(real);
+  if (pwLocked_()) throw new Error('ใส่รหัสผิดหลายครั้ง ระบบพักการใช้รหัสสำรอง 15 นาที · ใช้ล็อกอิน LINE ได้ตามปกติ');
+  if (given === String(real)) return true;
+  const c = CacheService.getScriptCache();
+  const h = 'pwx:' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pinSalt_() + '|pw|' + given, Utilities.Charset.UTF_8)).slice(0, 24);
+  if (!c.get(h)) {
+    c.put(h, '1', PW_WIN);
+    const n = Number(c.get('pwfail') || 0) + 1;
+    c.put('pwfail', String(n), PW_WIN);
+    if (n >= PW_TRIES) { c.put('pwlock', '1', PW_WIN); try { act_('pwlock', { __via: 'หน้าเว็บ', by: 'ระบบ' }, { ok: true }); } catch (e) {} }
+  }
+  return false;
+}
 // ผู้ใช้ของคำขอนี้: { role, key, name, via: line|pw, viewAs }
 let VIEWER_ = undefined;
 function viewer_(p) {
@@ -93,9 +113,9 @@ function viewer_(p) {
   let v = null;
   const u = sessUser_(String(p.sess || ''));
   if (u) v = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
-  else if (set.ADMIN_PASSWORD && String(p.apw || '') === set.ADMIN_PASSWORD) v = { role: 'admin', key: '', name: 'แอดมิน (รหัส)', via: 'pw' };
-  else if (set.HR_PASSWORD && String(p.hpw || '') === set.HR_PASSWORD) v = { role: 'hr', key: '', name: 'ฝ่ายบุคคล (รหัส)', via: 'pw' };
-  else if (set.TEACHER_PASSWORD && String(p.pw || '') === set.TEACHER_PASSWORD) v = { role: 'teacher', key: '', name: '', via: 'pw' };
+  else if (pwOk_(p.apw, set.ADMIN_PASSWORD, p)) v = { role: 'admin', key: '', name: 'แอดมิน (รหัส)', via: 'pw' };
+  else if (pwOk_(p.hpw, set.HR_PASSWORD, p)) v = { role: 'hr', key: '', name: 'ฝ่ายบุคคล (รหัส)', via: 'pw' };
+  else if (pwOk_(p.pw, set.TEACHER_PASSWORD, p)) v = { role: 'teacher', key: '', name: '', via: 'pw' };
   // แอดมิน "ดูในมุมมองของ…" (ดูอย่างเดียว)
   if (v && v.role === 'admin' && ROLE_TH[p.as] && p.as !== 'admin') v = Object.assign({}, v, { role: p.as, viewAs: true });
   VIEWER_ = v;
@@ -201,6 +221,14 @@ function whoami_(p) {
   const u = sessUser_(String(p.sess || ''));
   const v = viewer_(p);
   return { ok: true, me: u ? me_(u) : null, role: v ? v.role : '', viewAs: !!(v && v.viewAs), line: isLineOn_(), open: isOpen_() };
+}
+// ออกจากระบบทุกเครื่อง (ของตัวเอง) — เช่น มือถือหาย ให้กดจากอีกเครื่อง
+function logoutAll_(p) {
+  const u = sessUser_(String(p.sess || ''));
+  if (!u) throw new Error('ยังไม่ได้เข้าสู่ระบบ');
+  dropSessions_(u.uid);
+  act_('logoutAll', { __via: 'หน้าเว็บ', by: u.name }, { ok: true });
+  return { ok: true };
 }
 function logout_(p) {
   const t = String(p.sess || '');
