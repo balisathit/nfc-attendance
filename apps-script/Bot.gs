@@ -38,7 +38,7 @@ const RM_KINDS = ['teacher', 'hr', 'mine'], RM_ALIAS = { hr: 'nfc-hr', mine: 'nf
 function rmDef_(kind) {
   const liffId = String(settings_().LIFF_ID || '').trim(), site = liffId ? 'https://liff.line.me/' + liffId : 'https://balisathit.github.io/nfc-attendance/';
   const ACTS = { teacher: ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null, 'ช่วยเหลือ'],
-                 hr: ['สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครลา', 'คำขอค้าง', null, 'ช่วยเหลือ'],
+                 hr: ['สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครลา', 'คำขอลา', null, 'ช่วยเหลือ'],
                  mine: ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'ยกเลิกลา', 'วันหยุด'] };
   const tabs = kind !== 'teacher', top = tabs ? 250 : 0;
   const W = [0, 833, 1667, 2500], H = [top, top + Math.round((1686 - top) / 2), 1686];
@@ -305,7 +305,7 @@ let EARLY_REQ_ON = false;   // แจ้งขอกลับก่อนผ่�
 const BOT_CMDS = ['ลิงก์', 'ลิงค์', 'ช่วยเหลือ', 'help', 'monday', 'คำสั่ง', 'เวลาฉัน', 'ยกเลิกเวลางาน', 'เวลางาน', 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่สแกน',
   'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
   'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา',
-  'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง',
+  'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง', 'คำขอลา',
   'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง'];
 function botCommand_(cmd, u) {
   cmd = String(cmd).split(/(\s+)/).map(w => cellSafe_(w)).join('');   // กันข้อความกลายเป็นสูตรในชีต
@@ -336,7 +336,7 @@ function botCommand_(cmd, u) {
     if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้');
     if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
     if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ลาแทน ชื่อ ลาป่วย [วันที่] · ?ไปราชการ ชื่อ 5-7 ม.ค. อบรม',
-      '?ค่าปรับเดือนนี้ · ?คำขอค้าง · ?อนุมัติ 3 · ?ไม่อนุมัติ 3 เหตุผล', '?วันกิจกรรม 23/12 ชื่องาน · ?ยกเลิกวันกิจกรรม 23/12', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
+      '?คำขอลา — อนุมัติคำขอลา/แก้เวลา · ?อนุมัติ L3 · ?ไม่อนุมัติ L3 เหตุผล', '?ค่าปรับเดือนนี้', '?วันกิจกรรม 23/12 ชื่องาน · ?ยกเลิกวันกิจกรรม 23/12', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
     if (u.role === 'admin') L.push('?สถานะเครื่อง');
     L.push('', 'วันที่: วันนี้ / เมื่อวาน / 25/12 · ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส · บทบาทท่าน: ' + ROLE_TH[u.role]);
     return { text: L.join('\n'), quick: ['เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'ลิงก์'].concat(BOT_SEE.indexOf(u.role) >= 0 ? ['สรุปวันนี้', 'ใครลา'] : []) };
@@ -356,8 +356,9 @@ function botCommand_(cmd, u) {
     try { r = setLeave_({ action: 'setLeave', key: u.key, ltype: LT[head], from: rg.from, to: rg.to, part, note, __via: 'MONDAY' }); }
     catch (e) { return '❌ ' + e.message; }
     bump_(); act_('setLeave', { __via: 'MONDAY', key: u.key, ltype: LT[head], from: rg.from, to: rg.to, part, note, by: u.name }, r);
-    return '📝 ลงแล้ว: ' + LT[head] + (part !== 'เต็มวัน' ? ' (' + part + ')' : '') + '\n' + thDate_(r.from) + (r.to !== r.from ? ' – ' + thDate_(r.to) : '') + ' · ' + r.days + ' วันทำงาน' +
+    return (r.pending ? '📝 ส่งคำขอลาแล้ว (' + r.req + ' · ⏳ รออนุมัติ): ' : '📝 ลงแล้ว: ') + LT[head] + (part !== 'เต็มวัน' ? ' (' + part + ')' : '') + '\n' + thDate_(r.from) + (r.to !== r.from ? ' – ' + thDate_(r.to) : '') + ' · ' + r.days + ' วันทำงาน' +
       (note ? '\nเหตุผล: ' + note : '') + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '') + '\n\nยกเลิก: พิมพ์ ยกเลิกลา ' + (r.from === r.to ? botShort_(r.from) : botShort_(r.from) + '-' + botShort_(r.to)) +
+      (r.pending ? '\nระบบนับเป็นลาไปก่อน ฝ่ายบุคคล/ผู้บริหารจะอนุมัติ · ผลแจ้งเมื่อท่านทักบอทครั้งถัดไป' : '') +
       '\n(ใบลากระดาษยังยื่นตามระเบียบโรงเรียน)';
   }
   if (head === 'ยกเลิกลา') {
@@ -579,7 +580,7 @@ function botCommand_(cmd, u) {
     const via = l => l.self ? 'ลงเอง' + (l.via ? ' ผ่าน ' + l.via : '') : (l.by ? 'ลงโดย ' + l.by : '');
     return '📝 ลา/ไปราชการ ' + thDate_(date) + ' · ' + lv.length + ' คน\n' +
       (lv.map((x, i) => (i + 1) + '. ' + x.name + ' · ' + x.leave.type + (x.leave.part !== 'เต็มวัน' ? ' ' + x.leave.part : '') +
-        (x.leave.note ? ' · ' + x.leave.note : '') + (via(x.leave) ? '\n   (' + via(x.leave) + ')' : '') + (x.leave.warn ? '\n   ⚠ ' + x.leave.warn : '')).join('\n') || 'ไม่มีใครลา');
+        (x.leave.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ ' + x.leave.req : '') + (x.leave.note ? ' · ' + x.leave.note : '') + (via(x.leave) ? '\n   (' + via(x.leave) + ')' : '') + (x.leave.warn ? '\n   ⚠ ' + x.leave.warn : '')).join('\n') || 'ไม่มีใครลา');
   }
 
   if (/^ใครกลับก่อน/.test(head)) {
@@ -637,24 +638,37 @@ function botCommand_(cmd, u) {
       '\n\nรายละเอียดรายวัน: เว็บ หน้า "ประจำเดือน" → 💰';
   }
 
-  if (/^คำขอ(ค้าง)?$/.test(head)) {
+  if (/^คำขอ(ลา|ค้าง)?$/.test(head)) {
     botNeed_(u, HR_ROLES);
-    const list = readReq_().list.filter(x => x.status === 'รอพิจารณา');
-    if (!list.length) return '✅ ไม่มีคำขอแก้เวลาค้าง';
-    return { text: '📥 คำขอแก้เวลารอพิจารณา ' + list.length + ' รายการ\n\n' + list.slice(0, 10).map(x => '#' + x.id + ' ' + x.name + ' · ' + thDate_(x.date) +
-      '\n   เข้า ' + (x.tin || '–') + ' ออก ' + (x.tout || '–') + (x.reason ? ' · ' + x.reason : '')).join('\n') + '\n\nพิมพ์ อนุมัติ <เลขที่> หรือ ไม่อนุมัติ <เลขที่> เหตุผล',
-      quick: list.slice(0, 4).map(x => 'อนุมัติ ' + x.id) };
+    const L = pendingLeave_(), R = readReq_().list.filter(x => x.status === 'รอพิจารณา');
+    if (!L.length && !R.length) return '✅ ไม่มีคำขอลาหรือคำขอแก้เวลาที่รออนุมัติ';
+    const fd = x => thDate_(x.from) + (x.to !== x.from ? ' – ' + thDate_(x.to) + ' (' + x.days + ' วัน)' : '');
+    const t = (L.length ? '⏳ คำขอลารออนุมัติ ' + L.length + ' รายการ\n\n' + L.slice(0, 10).map(x => x.id + ' · ' + x.name + '\n   ' + x.type + (x.part !== 'เต็มวัน' ? ' ' + x.part : '') + ' ' + fd(x) +
+        (x.note ? '\n   เหตุผล: ' + x.note : '') + (x.via ? '\n   ผ่าน ' + x.via + (x.at ? ' ' + x.at.slice(5, 16) : '') : '') + (x.warn ? '\n   ⚠ ' + x.warn : '')).join('\n\n') : '') +
+      (R.length ? (L.length ? '\n\n' : '') + '📥 คำขอแก้เวลา ' + R.length + ' รายการ\n' + R.slice(0, 8).map(x => '#' + x.id + ' ' + x.name + ' · ' + thDate_(x.date) +
+        '\n   เข้า ' + (x.tin || '–') + ' ออก ' + (x.tout || '–') + (x.reason ? ' · ' + x.reason : '')).join('\n') : '') +
+      '\n\nกดปุ่มด้านล่าง หรือพิมพ์ อนุมัติ <เลขที่> / ไม่อนุมัติ <เลขที่> เหตุผล';
+    return { text: t, quick: L.slice(0, 6).map(x => 'อนุมัติ ' + x.id).concat(L.slice(0, 3).map(x => 'ไม่อนุมัติ ' + x.id), R.slice(0, 3).map(x => 'อนุมัติ ' + x.id)) };
   }
   if (head === 'อนุมัติ' || head === 'ไม่อนุมัติ') {
     botNeed_(u, HR_ROLES);
     const id = String(rest[0] || '').replace(/^#/, '');
-    if (!id) return 'ระบุเลขที่คำขอ เช่น ' + head + ' 3 · ดูรายการ: คำขอค้าง';
+    if (!id) return 'ระบุเลขที่คำขอ เช่น ' + head + ' L3 · ดูรายการ: คำขอลา';
+    const note = rest.slice(1).join(' ');
+    if (/^L\d+$/i.test(id) || /^\?/.test(id)) {
+      const dp = { action: 'decideLeave', id, ok: head === 'อนุมัติ' ? '1' : '0', note, by: u.name, __via: 'MONDAY' };
+      let r; try { r = decideLeave_(dp); } catch (e) { return '❌ ' + e.message; }
+      bump_(); act_('decideLeave', dp, r);
+      const left = pendingLeave_().length;
+      return (r.approved ? '✅ อนุมัติ' : '❌ ไม่อนุมัติ (ลบออกแล้ว)') + ' คำขอ ' + r.id + ' ของ ' + r.name + '\n' + r.type + (r.part !== 'เต็มวัน' ? ' ' + r.part : '') + ' ' + thDate_(r.from) + (r.to !== r.from ? ' – ' + thDate_(r.to) : '') +
+        (note ? '\nหมายเหตุ: ' + note : '') + '\nโดย ' + u.name + (left ? '\n\nยังรออีก ' + left + ' รายการ' : '\n\nไม่มีคำขอลาค้างแล้ว 👍');
+    }
     const all = readReq_().list.filter(q => q.id.toLowerCase() === id.toLowerCase());
     const x = all.find(q => q.status === 'รอพิจารณา') || all[0];
-    if (!x) return 'ไม่พบคำขอ #' + id;
-    const dp = { action: 'decideRequest', id: x.id, ok: head === 'อนุมัติ' ? '1' : '0', note: rest.slice(1).join(' '), by: u.name, __via: 'MONDAY' };
+    if (!x) return 'ไม่พบคำขอ ' + id;
+    const dp = { action: 'decideRequest', id: x.id, ok: head === 'อนุมัติ' ? '1' : '0', note, by: u.name, __via: 'MONDAY' };
     decideRequest_(dp); bump_(); act_('decideRequest', dp, {});
-    return (head === 'อนุมัติ' ? '✅ อนุมัติ' : '❌ ไม่อนุมัติ') + ' คำขอ #' + x.id + ' ของ ' + x.name + ' (' + thDate_(x.date) + ')' + (dp.note ? '\nหมายเหตุ: ' + dp.note : '') + '\nโดย ' + u.name;
+    return (head === 'อนุมัติ' ? '✅ อนุมัติ' : '❌ ไม่อนุมัติ') + ' คำขอแก้เวลา #' + x.id + ' ของ ' + x.name + ' (' + thDate_(x.date) + ')' + (note ? '\nหมายเหตุ: ' + note : '') + '\nโดย ' + u.name;
   }
 
   if (head === 'วันกิจกรรม' || head === 'ยกเลิกวันกิจกรรม') {

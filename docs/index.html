@@ -781,7 +781,7 @@ function renderDay(d) {
     const mk = (on, k) => on ? `<sup title="${k === 'x' ? 'ยกเว้นลงเวลา' : k === 'a' ? 'วันกิจกรรม · นับว่ามา' : 'ฝ่ายบุคคลแก้เวลา'}">${k === 'x' ? '★' : k === 'a' ? '🎉' : '✎'}</sup>` : '';
     let cells;
     if (p.leave && !p.in) {
-      cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc(lvWho(p.leave) + (p.leave.note ? ' · ' + p.leave.note : ''))}">${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}${p.leave.warn ? '<sup title="' + esc(p.leave.warn) + '">⚠</sup>' : ''}</div>`;
+      cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc(lvWho(p.leave) + (p.leave.note ? ' · ' + p.leave.note : ''))}">${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}${p.leave.warn ? '<sup title="' + esc(p.leave.warn) + '">⚠</sup>' : ''}${p.leave.status === 'รออนุมัติ' ? '<sup title="รออนุมัติ ' + esc(p.leave.req || '') + '">⏳</sup>' : ''}</div>`;
     } else {
       const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.act, 'a') || mk(p.manual && p.manual.in, 'm')}</div>`
         : p.offDuty ? `<div class="tc none" title="วันนี้ไม่มีเวร (${esc(p.sched)})">ไม่มีเวร</div>`
@@ -1057,7 +1057,7 @@ function renderLeave(d) {
   const f = S.lvForm || (S.lvForm = { type: 'ลาป่วย', part: 'เต็มวัน', from: t, to: t, note: '' });
   const hr = isHr();
   const bar = (v, max) => `<div style="background:#eee;border-radius:9px;height:9px;overflow:hidden;margin-top:4px"><div style="width:${Math.min(100, v / max * 100)}%;height:100%;background:${v > max ? 'var(--red)' : 'var(--pd)'}"></div></div>`;
-  const form = !AUTH.me && lineOn() ? '<div class="card"><p>เข้าสู่ระบบด้วย LINE ก่อนแจ้งลา</p></div>' : !me ? '' : `<div class="card"><div class="eyebrow">มีผลทันที ไม่ต้องรออนุมัติ · ฝ่ายบุคคลเห็นในสรุปเช้า · ใบลากระดาษยังยื่นตามระเบียบโรงเรียน</div><h2>📝 แจ้งลา</h2>
+  const form = !AUTH.me && lineOn() ? '<div class="card"><p>เข้าสู่ระบบด้วย LINE ก่อนแจ้งลา</p></div>' : !me ? '' : `<div class="card"><div class="eyebrow">แจ้งแล้วขึ้น "รออนุมัติ" (นับเป็นลาไปก่อน ไม่ขึ้นขาด) · ฝ่ายบุคคล/ผู้บริหารอนุมัติในเว็บหรือ MONDAY · ใบลากระดาษยังยื่นตามระเบียบโรงเรียน</div><h2>📝 แจ้งลา</h2>
     <div class="choices">${(d.selfTypes || []).map(x => `<button class="${f.type === x ? 'on' : ''}" data-lft="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="choices">${(d.parts || []).map(x => `<button class="${f.part === x ? 'on' : ''}" data-lfp="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="row"><label class="small">ตั้งแต่ <input type="date" id="lfFrom" value="${esc(f.from)}" min="${esc(d.backLimit || '')}"></label><label class="small">ถึง <input type="date" id="lfTo" value="${esc(f.to)}" min="${esc(f.from)}"></label></div>
@@ -1068,14 +1068,21 @@ function renderLeave(d) {
     <div class="stats"><div class="st">ลาป่วย <b>${fmt(tot['ลาป่วย'])}/${q.sick}</b>${bar(tot['ลาป่วย'], q.sick)}</div><div class="st">ลากิจ + กิจพิเศษ <b>${fmt(me.biz)}/${q.biz}</b>${bar(me.biz, q.biz)}</div>
       <div class="st">ลากิจ <b>${fmt(tot['ลากิจ'])}</b></div><div class="st">ลากิจพิเศษ <b>${fmt(tot['ลากิจพิเศษ'])}</b></div>${tot['ลาคลอด'] ? `<div class="st">ลาคลอด <b>${fmt(tot['ลาคลอด'])}</b></div>` : ''}${tot['ไปราชการ'] ? `<div class="st">ไปราชการ <b>${fmt(tot['ไปราชการ'])}</b></div>` : ''}</div>
     ${me.groups.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รายละเอียด</th><th></th></tr></thead><tbody>${me.groups.map(g => `<tr><td style="white-space:nowrap">${thShort(g.from)}${g.to !== g.from ? ' – ' + thShort(g.to) : ''}${g.n > 1 ? ` <span class="muted small">(${g.n} วัน)</span>` : ''}</td>
-      <td><b>${esc(g.type)}</b>${g.part !== 'เต็มวัน' ? ' · ' + esc(g.part) : ''}</td><td class="muted small">${esc(g.note || '')}${g.note ? ' · ' : ''}${esc(lvWho(g))}${g.warn ? ' · ⚠ ' + esc(g.warn) : ''}</td>
+      <td><b>${esc(g.type)}</b>${g.part !== 'เต็มวัน' ? ' · ' + esc(g.part) : ''}${g.status === 'รออนุมัติ' ? ' <span class="chip l">⏳ รออนุมัติ</span>' : ''}</td><td class="muted small">${esc(g.note || '')}${g.note ? ' · ' : ''}${esc(lvWho(g))}${g.warn ? ' · ⚠ ' + esc(g.warn) : ''}</td>
       <td class="num">${g.self && g.from > t ? `<button class="linkbtn" data-lvc="${g.from}|${g.to}">ยกเลิก</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">ยังไม่มีการลาในปีนี้</div>'}</div>` : '';
   const all = hr && d.all ? `<div class="card"><div class="eyebrow">ฝ่ายบุคคล · ผู้บริหาร · ปีการศึกษา ${y ? esc(y.year) : '-'}</div><h2>ยอดลาทุกคน</h2>
     <div class="scroll"><table class="t"><thead><tr><th>ชื่อ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลากิจพิเศษ</th><th class="num">กิจ+พิเศษ</th><th class="num">ลาคลอด</th><th class="num">ไปราชการ</th></tr></thead><tbody>
     ${d.all.map(o => `<tr><td class="nmc"><b>${esc(o.name)}</b></td><td class="num">${o.tot['ลาป่วย'] > q.sick ? `<span class="chip x">${fmt(o.tot['ลาป่วย'])}</span>` : fmt(o.tot['ลาป่วย'])}</td><td class="num">${fmt(o.tot['ลากิจ'])}</td><td class="num">${fmt(o.tot['ลากิจพิเศษ'])}</td>
       <td class="num">${o.biz > q.biz ? `<span class="chip x">${fmt(o.biz)}</span>` : fmt(o.biz)}</td><td class="num">${fmt(o.tot['ลาคลอด'])}</td><td class="num">${fmt(o.tot['ไปราชการ'])}</td></tr>`).join('')}</tbody></table></div>
     <p class="muted small" style="margin:8px 0 0">โควตาต่อปีการศึกษา: ลากิจ+ลากิจพิเศษ ${q.biz} วันทำการ · ลาป่วย ${q.sick} วันทำการ · ลงลาให้คนอื่น/ไปราชการ ใช้ปุ่ม ⋯ ในหน้ารายวัน (เลือก "ถึงวันที่" ได้)</p></div>` : '';
-  return form + sum + all;
+  const pd = hr && d.pending ? `<div class="card"><div class="eyebrow">ฝ่ายบุคคล · ผู้บริหาร · แอดมิน — คนไหนอนุมัติก็ได้ · ไม่อนุมัติ = ลบออก</div><h2>⏳ คำขอลารออนุมัติ (${d.pending.length})</h2>
+    ${d.pending.length ? d.pending.map(x => `<div style="border-top:1.5px dashed var(--line);padding:10px 0">
+      <div><b>${esc(x.name)}</b> <span class="muted small">${esc(x.id)}</span></div>
+      <div><b>${esc(x.type)}</b>${x.part !== 'เต็มวัน' ? ' · ' + esc(x.part) : ''} · ${thShort(x.from)}${x.to !== x.from ? ' – ' + thShort(x.to) + ' (' + x.days + ' วัน)' : ''}</div>
+      <div class="muted small">${esc(x.note || '')}${x.note ? ' · ' : ''}ผ่าน ${esc(x.via || 'หน้าเว็บ')} ${esc((x.at || '').slice(5, 16))}${x.warn ? '<br>⚠ ' + esc(x.warn) : ''}</div>
+      <div class="row" style="gap:8px;margin-top:6px"><button class="btn sm pri" data-lvok="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>✅ อนุมัติ</button><button class="btn sm" data-lvno="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>ไม่อนุมัติ</button></div></div>`).join('')
+      : '<div class="empty">ไม่มีคำขอลาที่รออนุมัติ 👍</div>'}</div>` : '';
+  return pd + form + sum + all;
 }
 function renderHol(d) {
   const t = today();
@@ -1282,8 +1289,10 @@ function bindPage() {
     if (!me) return;
     if (!confirm(f.type + (f.part !== 'เต็มวัน' ? ' (' + f.part + ')' : '') + '\n' + thDate(f.from) + (f.to !== f.from ? ' – ' + thDate(f.to) : '') + '\n\nยืนยันแจ้งลา?')) return;
     const r = await write({ action: 'setLeave', key: me.key, ltype: f.type, part: f.part, from: f.from, to: f.to, note: f.note });
-    if (r && r.ok) { toast('แจ้งลาแล้ว ' + r.days + ' วันทำงาน' + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '')); S.lvForm.note = ''; }
+    if (r && r.ok) { toast((r.pending ? 'ส่งคำขอลาแล้ว (' + r.req + ' · รออนุมัติ) ' : 'แจ้งลาแล้ว ') + r.days + ' วันทำงาน' + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '')); S.lvForm.note = ''; }
   };
+  document.querySelectorAll('[data-lvok]').forEach(b => b.onclick = () => write({ action: 'decideLeave', id: b.dataset.lvok, ok: '1' }));
+  document.querySelectorAll('[data-lvno]').forEach(b => b.onclick = () => { const n = prompt('ไม่อนุมัติคำขอ ' + b.dataset.lvno + ' — การลานี้จะถูกลบออก\nเหตุผล (ไม่ใส่ก็ได้)', ''); if (n !== null) write({ action: 'decideLeave', id: b.dataset.lvno, ok: '0', note: n.trim() }); });
   document.querySelectorAll('[data-lvc]').forEach(b => b.onclick = () => { const [from, to] = b.dataset.lvc.split('|'); if (confirm('ยกเลิกการลา ' + thDate(from) + (to !== from ? ' – ' + thDate(to) : '') + ' ?')) write({ action: 'clearLeave', key: S.data.me.key, from, to }); });
   if ($('tQuick')) $('tQuick').onclick = () => { keep(); S.draft.tin = S.data.onTime || '08:30'; S.draft.tout = S.date < today() ? (S.data.leaveTime || '16:30') : S.draft.tout; if (!S.draft.note) S.draft.note = 'ฝ่ายบุคคลรับรองว่ามา'; render(); };
   if ($('tSave')) $('tSave').onclick = () => {

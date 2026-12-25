@@ -65,7 +65,8 @@ const SH_ADJ = 'ปรับปรุงเวลา';
 const ADJ_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'เวลาเข้า', 'เวลาออก', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const IN_GAP_MIN = 10;                     // แตะออกได้เมื่อห่างจากเวลาเข้าอย่างน้อยเท่านี้ (นาที)
 const PAIR_MIN = 10;                       // "รอผูกบัตร" ที่ตั้งจากหน้าเว็บ หมดอายุใน 10 นาที
-const LEAVE_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'ประเภท', 'ช่วง', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก', 'ช่องทาง', 'ลงเอง', 'คำเตือน'];
+const LEAVE_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'ประเภท', 'ช่วง', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก', 'ช่องทาง', 'ลงเอง', 'คำเตือน', 'สถานะ', 'เลขที่คำขอ', 'พิจารณาโดย', 'พิจารณาเมื่อ'];
+const LEAVE_PENDING = 'รออนุมัติ';   // ครูลงเอง → รออนุมัติ (นับเป็นลาไปก่อน ไม่ขึ้นขาด) · ฝ่ายบุคคล/ผู้บริหาร/แอดมินลง → อนุมัติเลย · ไม่อนุมัติ = ลบออก
 const HOL_HEADER = ['วันที่', 'ชื่อวันหยุด', 'บันทึกโดย', 'เวลาบันทึก'];
 const LEAVE_TYPES = ['ลาป่วย', 'ลากิจ', 'ลากิจพิเศษ', 'ลาคลอด', 'ไปราชการ'];   // ไปราชการ/อบรม ไม่นับเป็นลาและไม่นับเป็นขาด
 const LEAVE_OLD = { 'ลาอื่นๆ': 'ลากิจพิเศษ' };             // ชื่อเดิมในชีต → ชื่อตามระเบียบ 2561
@@ -302,7 +303,8 @@ function readLeave_(fromStr, toStr) {
     const ty = LEAVE_OLD[String(r[3]).trim()] || String(r[3]).trim();
     out[d + '|' + String(r[1]).trim()] = { type: ty, part: String(r[4] || 'เต็มวัน'), note: String(r[5] || ''), by: String(r[6] || ''),
       at: r[7] instanceof Date ? Utilities.formatDate(r[7], TZ, 'yyyy-MM-dd HH:mm') : String(r[7] || '').slice(0, 16),
-      via: String(r[8] || ''), self: r[9] === true || String(r[9]).toUpperCase() === 'TRUE', warn: String(r[10] || '') };
+      via: String(r[8] || ''), self: r[9] === true || String(r[9]).toUpperCase() === 'TRUE', warn: String(r[10] || ''),
+      status: String(r[11] || '').trim() || 'อนุมัติ', req: String(r[12] || ''), decidedBy: String(r[13] || '') };
   });
   return out;
 }
@@ -469,6 +471,8 @@ function doGet(e) {
       case 'setLeave': return write_(setLeave_, p);
       case 'clearLeave': return write_(clearLeave_, p);
       case 'myLeave': return json_(myLeave_(p));
+      case 'pendingLeave': return json_(pendingLeaveApi_(p));
+      case 'decideLeave': return write_(decideLeave_, p);
       case 'academic': return json_(academic_(p));
       case 'setAcademic': return write_(setAcademic_, p);
       case 'delAcademic': return write_(delAcademic_, p);
@@ -523,7 +527,7 @@ const ACT_LABEL = {
   setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
   requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา',
   setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค', setHolidays: 'วางวันหยุดหลายวัน',
-  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง', setEarly: 'แจ้งขอกลับก่อน', clearEarly: 'ยกเลิกแจ้งกลับก่อน'
+  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง', decideLeave: 'พิจารณาคำขอลา', setEarly: 'แจ้งขอกลับก่อน', clearEarly: 'ยกเลิกแจ้งกลับก่อน'
 };
 function act_(action, p, r) {
   const label = ACT_LABEL[action];
@@ -533,8 +537,9 @@ function act_(action, p, r) {
     const D = x => x ? thDate_(x) : '';
     let who = '', d = '';
     switch (action) {
-      case 'setLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : '') + ' · ' + (LEAVE_OLD[p.ltype] || p.ltype || '') + ' ' + (p.part || '') + (p.note ? ' · ' + p.note : '') + (r && r.warn && r.warn.length ? ' · ⚠ ' + r.warn.join(' / ') : ''); break;
+      case 'setLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : '') + ' · ' + (LEAVE_OLD[p.ltype] || p.ltype || '') + ' ' + (p.part || '') + (p.note ? ' · ' + p.note : '') + (r && r.warn && r.warn.length ? ' · ⚠ ' + r.warn.join(' / ') : '') + (r && r.pending ? ' · รออนุมัติ ' + r.req : ''); break;
       case 'clearLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : ''); break;
+      case 'decideLeave': who = r && r.name || ''; d = 'คำขอ ' + (r && r.id || p.id) + ' · ' + (r ? r.type + (r.part !== 'เต็มวัน' ? ' ' + r.part : '') + ' ' + D(r.from) + (r.to !== r.from ? '–' + D(r.to) : '') : '') + ' · ' + (p.ok === '1' ? '✅ อนุมัติ' : '❌ ไม่อนุมัติ (ลบออก)') + (p.note ? ' · ' + p.note : ''); break;
       case 'setEarly': who = nm(p.key); d = D(p.date) + ' · ' + (p.time || '') + (p.note ? ' · ' + p.note : ''); break;
       case 'clearEarly': who = nm(p.key); d = D(p.date); break;
       case 'clearAdjust': who = nm(p.key); d = D(p.date); break;
@@ -882,7 +887,7 @@ function migrateLeaveNames() {
   let n = 0;
   v.forEach(r => { if (LEAVE_OLD[String(r[0]).trim()]) { r[0] = LEAVE_OLD[String(r[0]).trim()]; n++; } });
   if (n) rg.setValues(v);
-  if (sh.getRange(1, 9).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
+  if (sh.getRange(1, 12).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
   return n;
 }
 function authorize() {
@@ -1064,9 +1069,17 @@ function attendText_(d, date, when) {
     list('❌ ยังไม่มา', miss, nm) +
     list('⏰ มาสาย', late, x => nm(x) + ' ' + x.in) +
     list('📝 ลา/ไปราชการ', lv, x => nm(x) + ' · ' + (x.leave.type || 'ลา') + (x.leave.part && x.leave.part !== 'เต็มวัน' ? ' ' + x.leave.part : '') +
-      (x.leave.self ? ' · ลงเอง' + (x.leave.via ? ' ผ่าน ' + x.leave.via : '') + (x.leave.at ? ' ' + x.leave.at.slice(11, 16) : '') : '')) +
+      (x.leave.self ? ' · ลงเอง' + (x.leave.via ? ' ผ่าน ' + x.leave.via : '') + (x.leave.at ? ' ' + x.leave.at.slice(11, 16) : '') : '') + (x.leave.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ' : '')) +
+    (when === 'morning' ? pendingText_() : '') +
     (when === 'morning' ? recentLeaveText_(date) : '') +
     (when === 'evening' ? list('🏃 กลับก่อน', early, x => nm(x) + ' ' + x.out + (x.earlyReq ? ' (แจ้งไว้ ' + x.earlyReq + ')' : '')) : '');
+}
+// สรุปเช้า: คำขอลาที่ยังรออนุมัติทั้งหมด (กด "คำขอลา" ในเมนู MONDAY เพื่ออนุมัติ)
+function pendingText_() {
+  let L = []; try { L = pendingLeave_(); } catch (e) {}
+  if (!L.length) return '';
+  return '\n\n⏳ คำขอลารออนุมัติ (' + L.length + ')\n' + L.slice(0, 10).map(x => '• ' + x.id + ' ' + x.name + ' · ' + x.type + (x.part !== 'เต็มวัน' ? ' ' + x.part : '') + ' ' + thDate_(x.from) + (x.to !== x.from ? '–' + thDate_(x.to) : '')).join('\n') +
+    (L.length > 10 ? '\n…' : '') + '\nอนุมัติ: กด "คำขอลา" ในเมนู MONDAY';
 }
 // อุ่นเครื่องทุก 5 นาที (06:30–18:30): คำนวณหน้ารายวัน/รายเดือน/บัตรของวันนี้เตรียมไว้ในแคช
 // → คนเปิดเว็บได้คำตอบจากแคช ไม่ต้องรอคำนวณ และ Apps Script ไม่หลับ
@@ -1570,19 +1583,58 @@ function setLeave_(p) {
   const via = p.__via || 'หน้าเว็บ';
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
-  let warn = [];
+  let warn = [], pending = false, req = '';
   try {
     const sh = ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
-    if (sh.getRange(1, 9).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
+    if (sh.getRange(1, 12).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
     const set = {}; dates.forEach(d => { set[d] = 1; });
     deleteRows_(sh, r => set[dstr_(r[0])] && String(r[1]).trim() === key);     // 1 คน 1 รายการต่อวัน
     const now = nowText_();
-    const rows = dates.map(d => [d, key, person[P.NAME], ltype, part, String(p.note || '').slice(0, 200), String(ac.by || p.by || '').slice(0, 60), now, via, ac.self && !ac.hr, '']);
+    pending = !ac.hr;
+    if (pending) { const pr = PropertiesService.getScriptProperties(); req = 'L' + (Number(pr.getProperty('LEAVE_SEQ') || 0) + 1); pr.setProperty('LEAVE_SEQ', req.slice(1)); }
+    const rows = dates.map(d => [d, key, person[P.NAME], ltype, part, String(p.note || '').slice(0, 200), String(ac.by || p.by || '').slice(0, 60), now, via, ac.self && !ac.hr, '',
+                                 pending ? LEAVE_PENDING : 'อนุมัติ', req, pending ? '' : String(ac.by || p.by || '').slice(0, 60), pending ? '' : now]);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, LEAVE_HEADER.length).setValues(rows);
     warn = leaveWarnings_(person, key, ltype, dates, part);
     if (warn.length) sh.getRange(sh.getLastRow() - rows.length + 1, 11, rows.length, 1).setValues(rows.map(() => [warn.join(' · ')]));
   } finally { lock.releaseLock(); }
-  return { ok: true, days: dates.length, from: dates[0], to: dates[dates.length - 1], warn };
+  return { ok: true, days: dates.length, from: dates[0], to: dates[dates.length - 1], warn, pending, req };
+}
+
+/* ========================= คำขอลา (รออนุมัติ) ========================= */
+// รายการที่รออนุมัติทั้งหมด รวมวันของคำขอเดียวกันเป็น 1 รายการ
+function pendingLeave_() {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LEAVE), g = {};
+  if (!sh || sh.getLastRow() < 2) return [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_HEADER.length).getValues().forEach(r => {
+    if (String(r[11] || '').trim() !== LEAVE_PENDING) return;
+    const d = dstr_(r[0]), id = String(r[12] || '') || ('?' + String(r[1]).trim() + d), x = g[id];
+    if (x) { if (d < x.from) x.from = d; if (d > x.to) x.to = d; x.days++; return; }
+    g[id] = { id, key: String(r[1]).trim(), name: String(r[2]), type: LEAVE_OLD[String(r[3]).trim()] || String(r[3]).trim(), part: String(r[4] || 'เต็มวัน'), note: String(r[5] || ''),
+              from: d, to: d, days: 1, via: String(r[8] || ''), warn: String(r[10] || ''),
+              at: r[7] instanceof Date ? Utilities.formatDate(r[7], TZ, 'yyyy-MM-dd HH:mm') : String(r[7] || '').slice(0, 16) };
+  });
+  return Object.keys(g).map(k => g[k]).sort((a, b) => a.from.localeCompare(b.from));
+}
+function pendingLeaveApi_(p) { checkHr_(p); return { ok: true, list: pendingLeave_() }; }
+// อนุมัติ = เปลี่ยนสถานะ · ไม่อนุมัติ = ลบออก (บันทึกใน Log · ครูเห็นตอนทักบอทครั้งถัดไป / ในหน้าวันลา)
+function decideLeave_(p) {
+  checkHr_(p);
+  const id = String(p.id || '').trim().toUpperCase(), ok = p.ok === '1';
+  if (!id) throw new Error('ระบุเลขที่คำขอ');
+  const x = pendingLeave_().find(q => q.id.toUpperCase() === id);
+  if (!x) throw new Error('ไม่พบคำขอ ' + id + ' ที่รออนุมัติ (อาจพิจารณาไปแล้ว)');
+  const by = String(p.by || (VIEWER_ && VIEWER_.name) || '').slice(0, 60), now = nowText_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
+    const vals = sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_HEADER.length).getValues();
+    const match = r => String(r[11] || '').trim() === LEAVE_PENDING && (String(r[12] || '').toUpperCase() === id || ('?' + String(r[1]).trim() + dstr_(r[0])).toUpperCase() === id);
+    if (ok) vals.forEach((r, i) => { if (match(r)) sh.getRange(i + 2, 12, 1, 4).setValues([['อนุมัติ', r[12], by, now]]); });
+    else deleteRows_(sh, match);
+  } finally { lock.releaseLock(); }
+  return { ok: true, id: x.id, name: x.name, key: x.key, type: x.type, part: x.part, from: x.from, to: x.to, days: x.days, approved: ok };
 }
 
 function clearLeave_(p) {
@@ -1671,14 +1723,15 @@ function myLeave_(p) {
     const groups = [];
     items.forEach(x => {
       const g = groups[groups.length - 1];
-      if (g && g.type === x.type && g.part === x.part && g.at === x.at && g.via === x.via) { g.to = x.date; g.n++; }
-      else groups.push({ from: x.date, to: x.date, n: 1, type: x.type, part: x.part, note: x.note, by: x.by, at: x.at, via: x.via, self: x.self, warn: x.warn });
+      if (g && g.type === x.type && g.part === x.part && g.at === x.at && g.via === x.via && g.status === x.status) { g.to = x.date; g.n++; }
+      else groups.push({ from: x.date, to: x.date, n: 1, type: x.type, part: x.part, note: x.note, by: x.by, at: x.at, via: x.via, self: x.self, warn: x.warn, status: x.status, req: x.req, decidedBy: x.decidedBy });
     });
     return { key, name: String(r[P.NAME]), tot, biz: tot['ลากิจ'] + tot['ลากิจพิเศษ'], groups: groups.reverse() };
   };
   const meRow = v && v.key ? rows.find(r => personKey_(r) === v.key) : null;
   const out = { ok: true, year: ly, quota: LEAVE_QUOTA, max: LEAVE_MAX, back: LEAVE_BACK, today, selfTypes: LEAVE_SELF, types: LEAVE_TYPES, parts: LEAVE_PARTS,
                 me: meRow ? mk(meRow) : null, backLimit: meRow ? leaveBackLimit_(meRow, today) : '' };
+  if (v && HR_ROLES.indexOf(v.role) >= 0 && !v.viewAs) out.pending = pendingLeave_();
   if (p.all === '1' && v && HR_ROLES.indexOf(v.role) >= 0) out.all = rows.map(mk).map(o => ({ key: o.key, name: o.name, tot: o.tot, biz: o.biz, n: o.groups.length }));
   return out;
 }
