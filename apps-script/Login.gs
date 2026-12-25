@@ -285,7 +285,7 @@ function decideRequest_(p) {
   let x;
   try {
     const r = readReq_();
-    x = r.list.find(q => q.id === String(p.id || ''));
+    x = r.list.find(q => q.id === String(p.id || '') && q.status === 'รอพิจารณา') || r.list.find(q => q.id === String(p.id || ''));
     if (!x) throw new Error('ไม่พบคำขอ');
     if (x.status !== 'รอพิจารณา') throw new Error('คำขอนี้พิจารณาไปแล้ว');
     const ok = p.ok === '1';

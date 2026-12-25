@@ -780,7 +780,8 @@ function renderDay(d) {
       const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.act, 'a') || mk(p.manual && p.manual.in, 'm')}</div>`
         : p.offDuty ? `<div class="tc none" title="วันนี้ไม่มีเวร (${esc(p.sched)})">ไม่มีเวร</div>`
         : future || !d.workday ? `<div class="tc none">—</div>` : `<div class="tc x">${past ? 'ไม่มา' : 'ยังไม่มา'}</div>`;
-      const outC = p.out ? `<div class="tc ${CLS(p.outNote)}" title="${esc(p.outNote)}">${esc(p.out)}${mk(p.manual && p.manual.out, 'm')}</div>` : (p.in ? `<div class="tc none">–</div>` : '<div></div>');
+      const er = p.earlyReq ? ' · แจ้งกลับก่อนไว้ ' + p.earlyReq : '';
+      const outC = p.out ? `<div class="tc ${CLS(p.outNote)}" title="${esc(p.outNote + er)}">${esc(p.out)}${mk(p.manual && p.manual.out, 'm')}${p.earlyReq ? '<sup title="แจ้งกลับก่อนไว้ ' + esc(p.earlyReq) + '">✋</sup>' : ''}</div>` : (p.in ? `<div class="tc none" title="${esc(er.slice(3))}">${p.earlyReq ? '✋' + esc(p.earlyReq) : '–'}</div>` : '<div></div>');
       cells = inC + outC;
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>

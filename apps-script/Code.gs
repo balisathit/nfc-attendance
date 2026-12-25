@@ -522,7 +522,7 @@ const ACT_LABEL = {
   setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
   requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา',
   setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค',
-  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง'
+  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง', setEarly: 'แจ้งขอกลับก่อน', clearEarly: 'ยกเลิกแจ้งกลับก่อน'
 };
 function act_(action, p, r) {
   const label = ACT_LABEL[action];
@@ -534,6 +534,8 @@ function act_(action, p, r) {
     switch (action) {
       case 'setLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : '') + ' · ' + (LEAVE_OLD[p.ltype] || p.ltype || '') + ' ' + (p.part || '') + (p.note ? ' · ' + p.note : '') + (r && r.warn && r.warn.length ? ' · ⚠ ' + r.warn.join(' / ') : ''); break;
       case 'clearLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : ''); break;
+      case 'setEarly': who = nm(p.key); d = D(p.date) + ' · ' + (p.time || '') + (p.note ? ' · ' + p.note : ''); break;
+      case 'clearEarly': who = nm(p.key); d = D(p.date); break;
       case 'clearAdjust': who = nm(p.key); d = D(p.date); break;
       case 'setAcademic': d = (p.ayType || '') + ' ' + D(p.from) + '–' + D(p.to) + (p.note ? ' · ' + p.note : ''); break;
       case 'delAcademic': d = 'ลบรายการแถว ' + (p.row || ''); break;
@@ -992,7 +994,7 @@ function attendText_(d, date, when) {
     list('📝 ลา/ไปราชการ', lv, x => nm(x) + ' · ' + (x.leave.type || 'ลา') + (x.leave.part && x.leave.part !== 'เต็มวัน' ? ' ' + x.leave.part : '') +
       (x.leave.self ? ' · ลงเอง' + (x.leave.via ? ' ผ่าน ' + x.leave.via : '') + (x.leave.at ? ' ' + x.leave.at.slice(11, 16) : '') : '')) +
     (when === 'morning' ? recentLeaveText_(date) : '') +
-    (when === 'evening' ? list('🏃 กลับก่อน', early, x => nm(x) + ' ' + x.out) : '');
+    (when === 'evening' ? list('🏃 กลับก่อน', early, x => nm(x) + ' ' + x.out + (x.earlyReq ? ' (แจ้งไว้ ' + x.earlyReq + ')' : '')) : '');
 }
 // อุ่นเครื่องทุก 5 นาที (06:30–18:30): คำนวณหน้ารายวัน/รายเดือน/บัตรของวันนี้เตรียมไว้ในแคช
 // → คนเปิดเว็บได้คำตอบจากแคช ไม่ต้องรอคำนวณ และ Apps Script ไม่หลับ
@@ -1317,15 +1319,17 @@ function day_(p) {
   const wt = readWT_(date, date);
   const att = attendance_(date, date, rows, { workdays: di.work ? [date] : [], leave, wt });
   const t0 = timesFor_(null, date, wt);
+  const ereq = wantTeacher ? readEarly_(date, date) : {};
   const people = rows.map(r => {
     const key = personKey_(r);
     const x = att.rec[key][date] || {};
+    const er = ereq[date + '|' + key];
     const t = timesFor_(r, date, wt);
     return { key, code: String(r[P.CODE] || ''), name: r[P.NAME], group: r[P.GROUP], hide: isHide_(r), exempt: isExempt_(r), grp: grp_(r),
              onTime: t.on, leaveTime: t.leave, own: !!(hm_(r[P.ON]) || hm_(r[P.LEAVE]) || String(r[P.SCHED] || '').trim()),
              sched: schedText_(parseSched_(r[P.SCHED])), offDuty: di.work && !scheduled_(r, date),
              in: x.in || '', inNote: x.inNote || '', out: x.out || '', outNote: x.outNote || '',
-             manual: x.manual || null, leave: leave[date + '|' + key] || null, act: !!x.actFill };
+             manual: x.manual || null, leave: leave[date + '|' + key] || null, act: !!x.actFill, earlyReq: er ? er.time : '' };
   });
   const hol = isHoliday_(hmap[date]) ? hmap[date] : '';
   return { ok: true, type, date, open: isOpen_(), holiday: hol, brk: isBreak_(hmap[date]), workday: di.work, dayLabel: di.label,
@@ -1528,6 +1532,44 @@ function clearLeave_(p) {
   } finally { lock.releaseLock(); }
   if (!n) throw new Error('ไม่พบการลาในวันที่เลือก (' + from + (to !== from ? ' ถึง ' + to : '') + ')');
   return { ok: true, n };
+}
+
+/* ========================= แจ้งขอกลับก่อน (ผ่านบอท) =========================
+ * ครูแจ้งล่วงหน้าว่าจะกลับก่อนกี่โมง + เหตุผล → ฝ่ายบุคคลเห็นในสรุปเย็น / หน้ารายวัน · การนับครั้งยังนับจากเวลาแตะออกจริง (earlyCounts_)
+ * สมุดขออนุญาตกลับก่อน (ระเบียบข้อ 5) ยังเป็นระบบกระดาษ */
+const SH_EARLY = 'ขอกลับก่อน';
+const EARLY_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'เวลา', 'เหตุผล', 'แจ้งโดย', 'ช่องทาง', 'แจ้งเมื่อ'];
+function readEarly_(fromStr, toStr) {
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EARLY), out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, EARLY_HEADER.length).getValues().forEach(r => {
+    const d = dstr_(r[0]);
+    if (d < fromStr || d > toStr || !r[1]) return;
+    out[d + '|' + String(r[1]).trim()] = { time: hm_(r[3]) || String(r[3] || ''), note: String(r[4] || ''), by: String(r[5] || ''), via: String(r[6] || ''),
+      at: r[7] instanceof Date ? Utilities.formatDate(r[7], TZ, 'yyyy-MM-dd HH:mm') : String(r[7] || '').slice(0, 16) };
+  });
+  return out;
+}
+function setEarly_(p) {
+  const key = String(p.key || '').trim(), date = isoDate_(p.date), time = hm_(p.time);
+  if (!key || !date || !time) throw new Error('ข้อมูลไม่ครบ (วันที่ / เวลา)');
+  const r = peopleRows_().rows.find(x => personKey_(x) === key);
+  if (!r) throw new Error('ไม่พบรายชื่อ');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = ensureSheet_(SH_EARLY, EARLY_HEADER, 'A:B');
+    deleteRows_(sh, x => dstr_(x[0]) === date && String(x[1]).trim() === key);
+    sh.appendRow([date, key, String(r[P.NAME]), time, String(p.note || '').slice(0, 200), String(p.by || '').slice(0, 60), String(p.via || 'หน้าเว็บ'), nowText_()]);
+  } finally { lock.releaseLock(); }
+  const month = date.slice(0, 7), all = readEarly_(month + '-01', month + '-31');
+  return { ok: true, n: Object.keys(all).filter(k => k.slice(11) === key).length };
+}
+function clearEarly_(p) {
+  const key = String(p.key || '').trim(), date = isoDate_(p.date);
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EARLY);
+  if (!sh) return { ok: true, n: 0 };
+  return { ok: true, n: deleteRows_(sh, x => dstr_(x[0]) === date && String(x[1]).trim() === key) };
 }
 
 // การลาที่ยังไม่ถึงวันของคนหนึ่ง (รวมวันติดกันประเภทเดียวกันเป็น 1 รายการ) — ใช้กับบอท "ยกเลิกลา" ไม่ใส่วัน
