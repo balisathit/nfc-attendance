@@ -96,6 +96,8 @@ const DEFAULT_SETTINGS = [
   ['LIFF_ID', '', 'ล็อกอิน LINE: LIFF ID ของแอปที่ชี้มาหน้าเว็บรายงาน · ว่าง = ยังไม่เปิดล็อกอิน LINE'],
   ['ADMIN_LINE_IDS', '', 'LINE userId ของแอดมินคนแรก (คั่นด้วย ,) · ล็อกอินครั้งแรกได้บทบาทแอดมินทันที ไม่ต้องใส่เลขยืนยัน'],
   ['MONDAY_GROUP', 'FALSE', 'บอท MONDAY: ใช้ในกลุ่มไลน์ได้ (TRUE/FALSE) · ในกลุ่มตอบเฉพาะคนที่ล็อกอินเว็บแล้ว ตามบทบาทของคนที่พิมพ์'],
+  ['MONDAY_PUSH_MORNING', 'TRUE', 'บอท MONDAY: ส่งสรุปตอนเช้า (รายชื่อยังไม่มา/มาสาย/ลา) ให้ฝ่ายบุคคล ผู้บริหาร แอดมิน คนละ 1 ข้อความ (TRUE/FALSE)'],
+  ['MORNING_TIME', '09:00', 'บอท MONDAY: เวลาส่งสรุปตอนเช้า (HH:mm) · เฉพาะวันทำงาน'],
   ['MONDAY_PUSH_SUMMARY', 'FALSE', 'บอท MONDAY: ส่งสรุปตอนเย็นให้ฝ่ายบุคคล ผู้บริหาร แอดมิน (TRUE/FALSE)'],
   ['MONDAY_PUSH_REQ', 'FALSE', 'บอท MONDAY: แจ้งฝ่ายบุคคลเมื่อมีคำขอแก้เวลาใหม่ (TRUE/FALSE)'],
   ['MONDAY_PUSH_DECISION', 'FALSE', 'บอท MONDAY: แจ้งครูเมื่อคำขอแก้เวลาได้รับการพิจารณา (TRUE/FALSE)'],
@@ -764,11 +766,42 @@ function installTriggers() {
   Logger.log('ตั้งสรุปประจำวัน 17:00 + อุ่นเครื่องทุก 5 นาทีแล้ว');
 }
 
+/* สรุปตอนเช้า: ส่งครั้งเดียวต่อวัน (ทำงานจาก keepWarm ทุก 5 นาที เมื่อถึง MORNING_TIME)
+ * เฉพาะวันทำงานที่ไม่ใช่วันกิจกรรม · คนละ 1 ข้อความถึงฝ่ายบุคคล ผู้บริหาร แอดมิน */
+function morningSummary_(force) {
+  const s = settings_(), now = new Date();
+  const date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), hm = Utilities.formatDate(now, TZ, 'HH:mm');
+  if (!force && (String(s.MONDAY_PUSH_MORNING).toUpperCase() === 'FALSE' || hm < (String(s.MORNING_TIME || '09:00').trim() || '09:00'))) return null;
+  const pr = PropertiesService.getScriptProperties(), k = 'msent:' + date;
+  if (!force && pr.getProperty(k)) return null;
+  const hmap = readHolidays_(date, date), di = dayInfo_(date, hmap);
+  if (!di.work || isActDay_(hmap[date])) { if (!force) pr.setProperty(k, 'skip'); return null; }
+  VIEWER_ = { role: 'admin', key: '', name: 'ระบบ', via: 'sys' };
+  const text = attendText_(day_({ type: 'teacher', date, pw: s.TEACHER_PASSWORD }), date, 'morning');
+  if (!force) { pr.setProperty(k, hm); botPushRoles_(['hr', 'exec', 'admin'], text); }
+  return text;
+}
+// ข้อความสรุปพร้อมรายชื่อ (ไม่นับคนที่ยกเว้นลงเวลา)
+function attendText_(d, date, when) {
+  const ppl = d.people.filter(x => !x.exempt);
+  const nm = x => x.nick ? x.name + ' (' + x.nick + ')' : x.name;
+  const came = ppl.filter(x => x.in), late = came.filter(x => x.inNote && x.inNote !== 'ตรงเวลา');
+  const lv = ppl.filter(x => !x.in && x.leave), miss = ppl.filter(x => !x.in && !x.leave);
+  const early = ppl.filter(x => x.out && x.outNote && x.outNote !== 'ปกติ');
+  const list = (t, a, f) => a.length ? '\n\n' + t + ' (' + a.length + ')\n' + a.map(x => '• ' + f(x)).join('\n') : '';
+  return (when === 'morning' ? '☀️ สรุปเช้า ' : '📋 สรุปเย็น ') + thDate_(date) +
+    '\nมาแล้ว ' + came.length + '/' + ppl.length + ' · สาย ' + late.length + ' · ลา/ราชการ ' + lv.length + ' · ยังไม่มา ' + miss.length +
+    list('❌ ยังไม่มา', miss, nm) +
+    list('⏰ มาสาย', late, x => nm(x) + ' ' + x.in) +
+    list('📝 ลา/ไปราชการ', lv, x => nm(x) + ' · ' + (x.leave.type || 'ลา') + (x.leave.part && x.leave.part !== 'เต็มวัน' ? ' ' + x.leave.part : '')) +
+    (when === 'evening' ? list('🏃 กลับก่อน', early, x => nm(x) + ' ' + x.out) : '');
+}
 // อุ่นเครื่องทุก 5 นาที (06:30–18:30): คำนวณหน้ารายวัน/รายเดือน/บัตรของวันนี้เตรียมไว้ในแคช
 // → คนเปิดเว็บได้คำตอบจากแคช ไม่ต้องรอคำนวณ และ Apps Script ไม่หลับ
 function keepWarm() {
   const now = new Date(), hm = Utilities.formatDate(now, TZ, 'HH:mm');
   if (hm < '06:30' || hm > '18:30') return;
+  try { morningSummary_(); } catch (e) {}
   VIEWER_ = { role: 'admin', key: '', name: 'ระบบ', via: 'sys' };
   const date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), c = CacheService.getScriptCache();
   [[{ action: 'day', type: 'teacher', date }, day_], [{ action: 'month', type: 'teacher', month: date.slice(0, 7) }, month_], [{ action: 'cards' }, cards_]].forEach(([p, fn]) => {
@@ -843,8 +876,8 @@ function dailySummary(dateArg) {
     sh.getRange(r, 15).setNumberFormat('yyyy-mm-dd hh:mm');
   } finally { lock.releaseLock(); }
   Logger.log(summary);
-  if (typeof dateArg !== 'string' && botFlag_('MONDAY_PUSH_SUMMARY'))
-    botPushRoles_(['hr', 'exec', 'admin'], '📋 สรุปลงเวลา ' + thDate_(date) + '\n' + summary.replace(/ · /g, '\n'));
+  if (typeof dateArg !== 'string' && botFlag_('MONDAY_PUSH_SUMMARY') && di.work)
+    botPushRoles_(['hr', 'exec', 'admin'], attendText_(d, date, 'evening'));
   return summary;
 }
 
@@ -1776,8 +1809,12 @@ function admin_(p) {
     } else if (op === 'logflag') {               // เปิด/ปิดหน้า Log ให้ฝ่ายบุคคล+ผู้บริหาร (แอดมินดูได้เสมอ)
       setSetting_('LOG_FOR_HR', p.value === 'TRUE' ? 'TRUE' : 'FALSE');
     } else if (op === 'botflag') {
-      if (['MONDAY_GROUP', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
+      if (['MONDAY_GROUP', 'MONDAY_PUSH_MORNING', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
       setSetting_(p.key, p.value === 'TRUE' ? 'TRUE' : 'FALSE');
+    } else if (op === 'morningtime') {
+      const v = String(p.value || '').trim();
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new Error('ใส่เวลาแบบ 09:00');
+      setSetting_('MORNING_TIME', v);
     } else if (op === 'setpw') {
       const v = String(p.value || '').trim();
       if (v.length < 4) throw new Error('รหัสต้องยาวอย่างน้อย 4 ตัวอักษร');

@@ -1353,7 +1353,9 @@ function botBox(r) {
     <div class="row"><input readonly id="botHook" value="${esc(b.webhook)}" style="flex:1 1 420px;width:100%;font-size:12px"><button class="btn sm" id="botHookCp">คัดลอก</button></div>` : ''}
     <div style="margin-top:8px">${sw('MONDAY_GROUP', 'ใช้ในกลุ่มไลน์ได้ (ตอบตามบทบาทของคนที่พิมพ์ · ต้องล็อกอินเว็บแล้ว)')}
     <div class="muted small" style="margin:6px 0 2px">ส่งข้อความเอง (ใช้โควตาข้อความฟรีของ OA ต่อเดือน)</div>
-    ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}</div>`;
+    ${sw('MONDAY_PUSH_MORNING', 'สรุปตอนเช้า (รายชื่อยังไม่มา / มาสาย / ลา) → ฝ่ายบุคคล ผู้บริหาร แอดมิน · คนละ 1 ข้อความ')}
+    <div class="row" style="margin:0 0 6px 26px"><span class="small">ส่งเวลา</span><input type="time" id="mTime" value="${esc(b.morningTime || '09:00')}" style="width:120px"><button class="btn sm" id="mTimeSave">บันทึกเวลา</button><span class="muted small">เฉพาะวันทำงาน (ไม่ส่งวันหยุด/วันพระ/วันกิจกรรม)</span></div>
+    ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น 17:00 (รายชื่อ + กลับก่อน) → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}</div>`;
 }
 function bindUsers(body, call) {
   const t = body.querySelector('#botTokSave');
@@ -1361,6 +1363,7 @@ function bindUsers(body, call) {
   const cp = body.querySelector('#botHookCp');
   if (cp) cp.onclick = () => { const i = body.querySelector('#botHook'); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } cp.textContent = 'คัดลอกแล้ว'; };
   if (body.querySelector('#lgFlag')) body.querySelector('#lgFlag').onchange = e => call({ op: 'logflag', value: e.target.checked ? 'TRUE' : 'FALSE' }).then(() => { if (AUTH.cfg) AUTH.cfg.logHr = e.target.checked; writeJ('nfc_cfg', AUTH.cfg); nav(); });
+  if (body.querySelector('#mTimeSave')) body.querySelector('#mTimeSave').onclick = () => call({ op: 'morningtime', value: body.querySelector('#mTime').value });
   body.querySelectorAll('[data-bf]').forEach(x => x.onchange = () => call({ op: 'botflag', key: x.dataset.bf, value: x.checked ? 'TRUE' : 'FALSE' }));
   body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));
   body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [uid, status] = b.dataset.st.split('|'); call({ op: 'setuser', uid, status }); });
