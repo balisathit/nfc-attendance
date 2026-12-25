@@ -791,7 +791,7 @@ function renderDay(d) {
     <div class="st">ลา <b style="color:#3b6cc4">${c.lv}</b></div><div class="st">ไปราชการ <b style="color:#7a4fc4">${c.du}</b></div>
     <div class="st">ออกงานแล้ว <b>${c.out}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
   </div>
-  <div class="list"><div class="lh">${sh('day', '#', 'ที่', 'span', 'text-align:center')}${sh('day', 'name', 'ชื่อ', 'span')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
+  <div class="list"><div class="lh">${sh('day', '#', 'ที่', 'span', 'text-align:center')}${sh('day', 'name', 'ชื่อ', 'span', 'text-align:center')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
     ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
   <div class="lgd"><span><i class="chip o" style="padding:0 6px">เขียว</i> ตรงเวลา</span><span><i class="chip l" style="padding:0 6px">เหลือง</i> สาย</span><span><i class="chip a" style="padding:0 6px">ส้ม</i> หลังเที่ยง / กลับก่อน</span><span>✎ ฝ่ายบุคคลแก้</span><span>★ ยกเว้นลงเวลา</span>${hr ? '<span>⋯ ลา / แก้เวลา</span>' : ''}</div>`;
 }
