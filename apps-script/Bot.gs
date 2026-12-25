@@ -87,6 +87,29 @@ function botDate_(s) {
   const iso = y + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2);
   return isoDate_(iso);
 }
+function botShort_(iso) { return +iso.slice(8) + '/' + +iso.slice(5, 7); }
+// ช่วงวันที่: "วันนี้" "พรุ่งนี้" "25/12" "5-7 ม.ค." "5 ม.ค. - 7 ม.ค." "5/1-7/1" → { from, to }
+const TH_MON_BOT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+function botRange_(s) {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const mk = (d, m, y) => {
+    let yy = y ? Number(y) : Number(today.slice(0, 4));
+    if (yy < 100) yy += 2500; if (yy > 2400) yy -= 543;
+    let iso = isoDate_(yy + '-' + ('0' + m).slice(-2) + '-' + ('0' + d).slice(-2));
+    if (iso && !y && iso < addDays_(today, -60)) iso = isoDate_((yy + 1) + iso.slice(4));   // "5 ม.ค." ตอนปลายธันวา = ปีหน้า
+    return iso;
+  };
+  const mon = t => TH_MON_BOT.findIndex(x => x.replace(/\./g, '') === String(t || '').replace(/\./g, '')) + 1;
+  let m = /(\d{1,2})\s*(?:-|ถึง)\s*(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
+  if (m) { const mo = mon(m[3]); return { from: mk(m[1], mo, m[4]), to: mk(m[2], mo, m[4]), used: m[0] }; }
+  m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:-|ถึง)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(s);
+  if (m) return { from: mk(m[1], m[2], m[3]), to: mk(m[4], m[5], m[6] || m[3]), used: m[0] };
+  m = /(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
+  if (m) { const d = mk(m[1], mon(m[2]), m[3]); return { from: d, to: d, used: m[0] }; }
+  const one = botDate_(s);
+  if (one) { const u = (/วันนี้|เมื่อวาน|พรุ่งนี้/.exec(s) || /\d{4}-\d{2}-\d{2}/.exec(s) || /\d{1,2}\/\d{1,2}(?:\/\d{2,4})?/.exec(s) || [''])[0]; return { from: one, to: one, used: u }; }
+  return { from: today, to: today, used: '' };
+}
 function botTime_(s) {
   const m = /^(\d{1,2})[.:](\d{2})$/.exec(s) || /^(\d{1,2})(\d{2})$/.exec(s) || /^(\d{1,2})$/.exec(s);
   if (!m) return '';
@@ -118,7 +141,8 @@ function botNeed_(u, roles) { if (roles.indexOf(u.role) < 0) throw new Error('�
 const BOT_SEE = ['exec', 'hr', 'admin'];
 
 const BOT_CMDS = ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง', 'เวลาฉัน', 'ยกเลิกเวลางาน', 'เวลางาน', 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่สแกน',
-  'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน'];
+  'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
+  'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา'];
 function botCommand_(cmd, u) {
   // แยกคำสั่งที่พิมพ์ติดกัน เช่น "เวลางานวันนี้ กลับ15.30" → เวลางาน | วันนี้ กลับ 15.30
   cmd = cmd.replace(/([ก-๙])(\d)/g, '$1 $2').replace(/(\d)([ก-๙])/g, '$1 $2');
@@ -133,12 +157,49 @@ function botCommand_(cmd, u) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 
   if (!head || ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง'].indexOf(head) >= 0) {
-    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน'];
+    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน',
+      '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
     if (BOT_SEE.indexOf(u.role) >= 0) L.push('?ใครยังไม่สแกนวันนี้', '?ใครมาสาย [วันที่]');
     if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
     if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
     L.push('', 'วันที่: วันนี้ / เมื่อวาน / 25/12 · ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส · บทบาทท่าน: ' + ROLE_TH[u.role]);
     return L.join('\n');
+  }
+
+  // ลงลาของตัวเอง: "ลาป่วย วันนี้" · "ลากิจ 5-7 ม.ค. ไปงานบวช" · "ลาป่วย พรุ่งนี้ ครึ่งเช้า"
+  const LT = { 'ลาป่วย': 'ลาป่วย', 'ลากิจ': 'ลากิจ', 'ลากิจพิเศษ': 'ลากิจพิเศษ', 'ลาคลอด': 'ลาคลอด' };
+  if (LT[head]) {
+    const text = rest.join(' ');
+    const rg = botRange_(text);
+    let part = 'เต็มวัน';
+    if (/ครึ่ง\s*เช้า|(^|\s)เช้า(\s|$)/.test(text)) part = 'ครึ่งเช้า';
+    else if (/ครึ่ง\s*บ่าย|(^|\s)บ่าย(\s|$)/.test(text)) part = 'ครึ่งบ่าย';
+    const note = text.replace(rg.used, ' ').replace(/ครึ่ง\s*(เช้า|บ่าย)|(^|\s)(เช้า|บ่าย)(?=\s|$)|(^|\s)(วันนี้|พรุ่งนี้|เมื่อวาน)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!u.key) return 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ จึงลงลาไม่ได้';
+    let r;
+    try { r = setLeave_({ action: 'setLeave', key: u.key, ltype: LT[head], from: rg.from, to: rg.to, part, note, __via: 'MONDAY' }); }
+    catch (e) { return '❌ ' + e.message; }
+    bump_(); act_('setLeave', { __via: 'MONDAY', key: u.key, ltype: LT[head], from: rg.from, to: rg.to, part, note, by: u.name }, r);
+    return '📝 ลงแล้ว: ' + LT[head] + (part !== 'เต็มวัน' ? ' (' + part + ')' : '') + '\n' + thDate_(r.from) + (r.to !== r.from ? ' – ' + thDate_(r.to) : '') + ' · ' + r.days + ' วันทำงาน' +
+      (note ? '\nเหตุผล: ' + note : '') + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '') + '\n\nยกเลิก: ?ยกเลิกลา ' + (r.from === r.to ? botShort_(r.from) : botShort_(r.from) + '-' + botShort_(r.to)) +
+      '\n(ใบลากระดาษยังยื่นตามระเบียบโรงเรียน)';
+  }
+  if (head === 'ยกเลิกลา') {
+    if (!u.key) return 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ';
+    const rg = botRange_(rest.join(' '));
+    try { clearLeave_({ action: 'clearLeave', key: u.key, from: rg.from, to: rg.to }); }
+    catch (e) { return '❌ ' + e.message; }
+    bump_(); act_('clearLeave', { __via: 'MONDAY', key: u.key, from: rg.from, to: rg.to, by: u.name }, {});
+    return '↩️ ยกเลิกการลา ' + thDate_(rg.from) + (rg.to !== rg.from ? ' – ' + thDate_(rg.to) : '') + ' แล้ว';
+  }
+  if (head === 'วันลาฉัน' || head === 'วันลา') {
+    const m = myLeave_({ action: 'myLeave' });
+    if (!m.me) return 'ไม่พบรายชื่อของท่าน';
+    const t = m.me.tot;
+    return '📊 วันลา ' + u.name + (m.year ? ' · ปีการศึกษา ' + m.year.year : '') +
+      '\nลาป่วย ' + t['ลาป่วย'] + '/' + m.quota.sick + ' วัน\nลากิจ+ลากิจพิเศษ ' + m.me.biz + '/' + m.quota.biz + ' วัน (กิจ ' + t['ลากิจ'] + ' · กิจพิเศษ ' + t['ลากิจพิเศษ'] + ')' +
+      (t['ลาคลอด'] ? '\nลาคลอด ' + t['ลาคลอด'] + ' วัน' : '') + (t['ไปราชการ'] ? '\nไปราชการ ' + t['ไปราชการ'] + ' วัน' : '') +
+      (m.me.groups.length ? '\n\nล่าสุด\n' + m.me.groups.slice(0, 5).map(g => '· ' + g.type + ' ' + thDate_(g.from) + (g.to !== g.from ? '–' + thDate_(g.to) : '') + (g.part !== 'เต็มวัน' ? ' ' + g.part : '')).join('\n') : '');
   }
 
   if (head === 'เวลาฉัน' || head === 'ฉัน') {
@@ -188,7 +249,7 @@ function botCommand_(cmd, u) {
     botNeed_(u, BOT_SEE);
     const d = day_({ action: 'day', type: 'teacher', date: today });
     if (!d.workday) return 'วันนี้ไม่ใช่วันทำงาน' + (d.holiday ? ' (' + d.holiday + ')' : '');
-    const miss = d.people.filter(x => !x.in && !x.leave), lv = d.people.filter(x => !x.in && x.leave);
+    const miss = d.people.filter(x => !x.in && !x.leave && !x.offDuty && !x.exempt), lv = d.people.filter(x => !x.in && x.leave);
     return '🔎 ยังไม่สแกน ' + thDate_(today) + ' · ' + miss.length + ' คน\n' + (miss.map((x, i) => (i + 1) + '. ' + x.name).join('\n') || 'มาครบแล้ว 🎉') +
       (lv.length ? '\n\nลา/ราชการ ' + lv.length + ' คน\n' + lv.map(x => '· ' + x.name + ' (' + x.leave.type + ')').join('\n') : '');
   }
