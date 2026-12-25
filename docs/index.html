@@ -186,7 +186,7 @@ footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(-
 <body>
 <header>
   <div class="hd"><img src="logo.png" alt="ตราโรงเรียน"><div><h1 class="wt">ระบบลงเวลาด้วยบัตร</h1><p class="wt">โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่</p></div></div>
-  <div class="pillrow"><span class="pill" id="modePill">กำลังตรวจสอบ…</span> <span id="mePill"></span></div>
+  <div class="pillrow"><span class="pill" id="modePill">กำลังตรวจสอบ…</span> <span id="mePill"></span> <button class="pill" id="fsBtn" title="ขนาดตัวหนังสือ (เครื่องนี้)">ก ก+</button></div>
 </header>
 <nav class="tabs" id="tabs"></nav>
 <main id="app"></main>
@@ -374,6 +374,12 @@ async function authBoot() {
   const inLine = /\bLine\//i.test(navigator.userAgent);          // เปิดจากลิงก์ในแอป LINE (เช่น บอท MONDAY) → ล็อกอินให้เลย
   if (!AUTH.me && (back || was || inLine)) await lineLogin(back || inLine);   // กลับจากหน้า LINE / sess หมดอายุ → ต่อให้เอง
 }
+/* ขนาดตัวหนังสือ: ปกติ → ใหญ่ → ใหญ่มาก (จำไว้ในเครื่องนี้) */
+const FS = [1, 1.12, 1.25];
+function applyFs() { let i = 0; try { i = +localStorage.getItem('nfc_fs') || 0; } catch (e) {} i = FS[i] ? i : 0; document.body.style.zoom = FS[i] === 1 ? '' : FS[i];
+  const b = document.getElementById('fsBtn'); if (b) b.textContent = ['ก ก+', 'ก ก++', 'ก ปกติ'][i]; return i; }
+function initFs() { applyFs(); const b = document.getElementById('fsBtn'); if (b) b.onclick = () => { const i = (applyFs() + 1) % FS.length; try { localStorage.setItem('nfc_fs', String(i)); } catch (e) {} applyFs(); }; }
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFs); else setTimeout(initFs, 0);
 function headMe() {
   writeJ('nfc_me', AUTH.me && sess() ? { s: sess().slice(-12), me: AUTH.me } : null);
   const el = document.getElementById('mePill');
@@ -484,7 +490,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-25';
+const WEB_VER = '2569-12-26';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -764,7 +770,7 @@ function renderDay(d) {
     : d.holiday ? `<div class="daybar hol"><span>📅 ${esc(d.holiday)} — ไม่นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
     : d.forcedWork ? `<div class="daybar"><span>🛠 ${esc(d.dayLabel)} — นับเป็นวันทำงาน</span><button class="linkbtn" id="holClear">ยกเลิก</button></div>`
     : d.workday === false ? `<div class="daybar hol"><span>${esc(d.dayLabel || 'วันหยุด')} — ไม่นับเป็นวันทำงาน</span><span><button class="addlv" id="workSet">ตั้งเป็นวันทำงาน</button> <button class="addlv" id="actSet">🎉 วันกิจกรรม · มาทุกคน</button></span></div>`
-    : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><span><button class="addlv" id="actSet">🎉 วันกิจกรรม · มาทุกคน</button> <button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></span></div>`;
+    : `<div class="daybar"><span class="muted">${esc(d.dayLabel || 'วันทำงานปกติ')}</span><span><button class="addlv" id="actSet">🎉 วันกิจกรรม · มาทุกคน</button> <button class="addlv" id="devBroken">📟 เครื่องเสีย · นับมาทุกคน</button> <button class="addlv" id="holSet">ตั้งเป็นวันหยุด</button></span></div>`;
   const rows = sortList(d.people, 'day', {
     name: p => p.name,
     in: p => p.in,
@@ -1088,6 +1094,10 @@ function renderHol(d) {
   return ayCard + `<div class="card"><div class="eyebrow">เพิ่มล่วงหน้าได้ · เลือกเป็นช่วงวันได้ (ข้ามวันอาทิตย์ให้เอง) · วันพระให้ตั้งชื่อขึ้นต้นว่า "วันพระ" เพื่อให้วันเสาร์เป็นวันเรียนชดเชย</div><h2>เพิ่มวันหยุด</h2>
     <div class="bar" style="margin:10px 0 0"><label class="small">ตั้งแต่ <input type="date" id="hFrom" value="${t}"></label><label class="small">ถึง <input type="date" id="hTo" value="${t}"></label>
     <input id="hName" placeholder="ชื่อวันหยุด เช่น วันพ่อแห่งชาติ" style="flex:1 1 200px"><button class="btn pri" id="hAdd" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'เพิ่ม'}</button></div></div>
+  <div class="card"><div class="eyebrow">วางหลายวันพร้อมกัน · เช่น วันพระทั้งปีจากปฏิทิน</div>
+    <p class="muted small" style="margin:4px 0 6px">บรรทัดละ 1 วัน (หรือช่วง) · ใส่ชื่อต่อท้ายได้ ไม่ใส่ = ใช้ชื่อด้านล่าง · เช่น <code>3/1/70</code> · <code>11 ม.ค. 70</code> · <code>2570-01-18</code> · <code>12/2/70 วันมาฆบูชา</code> · วันอาทิตย์ข้ามให้เอง · วันที่มีอยู่แล้วจะถูกแทนที่</p>
+    <textarea id="hBulk" rows="6" style="width:100%;font:inherit" placeholder="3/1/70&#10;11/1/70&#10;18/1/70&#10;…"></textarea>
+    <div class="bar" style="margin:6px 0 0"><label class="small">ชื่อเริ่มต้น <input id="hBulkName" value="วันพระ" style="width:160px"></label><button class="btn pri" id="hBulkAdd" ${S.busy ? 'disabled' : ''}>บันทึกทั้งหมด</button></div></div>
   <div class="card"><div class="eyebrow">${up.length} วัน</div><h2>วันหยุดที่จะถึง</h2>${list(up)}</div>
   <div class="card"><div class="eyebrow">${past.length} วัน</div><h2>วันหยุดที่ผ่านมา</h2>${list(past)}</div>`;
 }
@@ -1296,6 +1306,7 @@ function bindPage() {
   if ($('lvClear')) $('lvClear').onclick = () => { if (confirm('ลบรายการลา/ไปราชการของวันนี้?')) write({ action: 'clearLeave', date: S.date, key: S.edit }); };
   // วันหยุด
   if ($('actSet')) $('actSet').onclick = () => { const n = prompt('ชื่อกิจกรรม (ทุกคนที่ไม่ได้ลาจะนับว่ามาตรงเวลา)', 'กิจกรรมโรงเรียน'); if (n && n.trim()) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันกิจกรรม · ' + n.trim() }); };
+  if ($('devBroken')) $('devBroken').onclick = () => { if (confirm('เครื่องสแกนเสียทั้งวัน?\n\nทุกคนที่ไม่ได้ลาจะนับว่ามาตรงเวลา (เหมือนวันกิจกรรม)\nคนที่แตะได้ยังเก็บเวลาจริงไว้ · ลา/ไปราชการ ติ๊กทับได้ตามปกติ\nยกเลิกได้ภายหลัง')) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันกิจกรรม · เครื่องสแกนเสีย (นับว่ามา)' }); };
   if ($('holSet')) $('holSet').onclick = () => { const n = prompt('ชื่อวันหยุด', 'วันหยุด'); if (n) write({ action: 'setHoliday', from: S.date, to: S.date, name: n.trim(), by: who() }); };
   if ($('holClear')) $('holClear').onclick = () => { if (confirm('ยกเลิกรายการของวันนี้ แล้วกลับไปใช้ปฏิทินปกติ?')) write({ action: 'clearHoliday', date: S.date }); };
   if ($('workSet')) $('workSet').onclick = () => { const n = prompt('เหตุผล (เช่น กิจกรรมพิเศษ)', 'กิจกรรมพิเศษ'); if (n !== null) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันทำงาน · ' + (n.trim() || 'พิเศษ'), by: who() }); };
@@ -1304,6 +1315,12 @@ function bindPage() {
     if (!from || !name) return toast('ใส่วันที่และชื่อวันหยุด');
     if (to < from) return toast('วันที่สิ้นสุดต้องไม่ก่อนวันเริ่ม');
     write({ action: 'setHoliday', from, to, name, by: who() });
+  };
+  if ($('hBulkAdd')) $('hBulkAdd').onclick = async () => {
+    const lines = $('hBulk').value.trim(), name = $('hBulkName').value.trim() || 'วันพระ';
+    if (!lines) return toast('วางรายการวันที่ก่อน (บรรทัดละ 1 วัน)');
+    const r = await write({ action: 'setHolidays', lines, name, by: who() });
+    if (r && r.ok) toast('บันทึก ' + r.added + ' วันแล้ว' + (r.bad && r.bad.length ? '\n\nอ่านไม่ได้ ' + r.bad.length + ' บรรทัด:\n' + r.bad.slice(0, 8).join('\n') : ''));
   };
   document.querySelectorAll('[data-holdel]').forEach(b => b.onclick = () => { if (confirm('ลบวันหยุด ' + thDate(b.dataset.holdel) + ' ?')) write({ action: 'clearHoliday', date: b.dataset.holdel }); });
   // บัตร
@@ -1442,6 +1459,18 @@ function adminPanel(body, getApw) {
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
       if (g('bkNow')) g('bkNow').onclick = () => call({ op: 'backupnow' }).then(() => toast('สำรองข้อมูลแล้ว ✓'));
+      if (g('arcDry')) g('arcDry').onclick = async () => {
+        const before = g('arcBefore').value, out = g('arcOut');
+        if (!before) return toast('เลือกวันที่');
+        out.innerHTML = '<p class="small"><span class="spin"></span>กำลังนับ…</p>';
+        try {
+          const r = await api({ action: 'admin', apw: getApw(), op: 'archive', before, dry: '1' }), pv = r.preview;
+          const rows = Object.keys(pv.counts).filter(k => pv.counts[k]).map(k => esc(k) + ' ' + pv.counts[k].toLocaleString() + ' แถว').join(' · ');
+          out.innerHTML = pv.total ? `<p class="small">จะย้าย ${pv.total.toLocaleString()} แถว: ${rows}</p><button class="btn sm" id="arcGo" style="background:var(--redt)">ย้ายข้อมูลก่อน ${esc(thDate(before))}</button>` : '<p class="small">ไม่มีข้อมูลเก่ากว่าวันที่นี้</p>';
+          const go = out.querySelector('#arcGo');
+          if (go) go.onclick = () => confirm('ย้าย ' + pv.total + ' แถว ไปไฟล์เก็บถาวร?\n\nระบบจะสำรองทั้งไฟล์ก่อน · ข้อมูลเดือนที่ย้ายออกจะดูบนเว็บไม่ได้แล้ว') && call({ op: 'archive', before }).then(() => toast('ปิดปีข้อมูลแล้ว ✓'));
+        } catch (e) { out.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
+      };
       if (g('goTest')) g('goTest').onclick = () => call({ op: 'mode', value: 'test' }).then(() => { MEM.clear(); load({ fresh: true }); });
     } catch (e) { body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; }
   };
@@ -1506,7 +1535,13 @@ function healthBox(r) {
     <hr><div class="eyebrow">อื่น ๆ</div>
     ${ok(!h.pwLocked, h.pwLocked ? 'รหัสสำรองถูกพัก 15 นาที (มีคนใส่รหัสผิดหลายครั้ง) · ล็อกอิน LINE ใช้ได้ปกติ' : 'รหัสสำรองใช้ได้ปกติ')}
     ${ok(!h.devDown.length, h.devDown.length ? 'เครื่องเงียบ: ' + h.devDown.map(d => esc(d.name) + ' ตั้งแต่ ' + esc(String(d.since).slice(11, 16))).join(', ') : 'เครื่องสแกนส่งสถานะปกติ')}
-    ${quotaLine(h.quota)}`;
+    ${quotaLine(h.quota)}
+    ${h.yearCheck ? `<hr><div class="eyebrow">เช็กลิสต์ขึ้นปีการศึกษา ${h.yearCheck.year}</div>${h.yearCheck.items.map(x => `<div class="small" style="padding:3px 0">${x.auto ? (x.ok ? '✅' : '⚠️') : '☐'} ${esc(x.t)}</div>`).join('')}<p class="muted small">✅/⚠️ ระบบตรวจให้ · ☐ ต้องดูเอง</p>` : ''}
+    <hr><div class="eyebrow">ปิดปีข้อมูล</div>
+    <p class="muted small" style="margin:2px 0 6px">ย้ายบันทึกเวลา / Log / การแก้เวลา / ยืมบัตร ที่เก่ากว่าวันที่เลือก ไปไว้ไฟล์ "เก็บถาวร" ในโฟลเดอร์สำรอง · ชีตหลักเล็กลง เว็บเร็วขึ้น · การลา วันหยุด บุคคล ผู้ใช้ ยังอยู่ครบ · สำรองทั้งไฟล์ให้ก่อนทุกครั้ง · รายงานเดือนที่ย้ายออกไปจะดูบนเว็บไม่ได้แล้ว (ดูในไฟล์เก็บถาวร)</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><label class="small">ข้อมูลก่อนวันที่ <input type="date" id="arcBefore" value="${esc(h.archiveDefault || '')}"></label><button class="btn sm" id="arcDry">ตรวจจำนวน</button></div>
+    <div id="arcOut"></div>
+    ${h.archive ? `<p class="muted small">ปิดปีล่าสุด ${esc(h.archive.at)} · ก่อน ${esc(h.archive.before)} · ${h.archive.total} แถว · <a href="${esc(h.archive.url)}" target="_blank" rel="noopener">เปิดไฟล์เก็บถาวร</a></p>` : ''}`;
 }
 function bindUsers(body, call) {
   const t = body.querySelector('#botTokSave');

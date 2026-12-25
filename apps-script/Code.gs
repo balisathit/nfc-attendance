@@ -475,6 +475,7 @@ function doGet(e) {
       case 'fines': checkHr_(p); return cached_(p, fines_);
       case 'setHoliday': return write_(setHoliday_, p);
       case 'clearHoliday': return write_(clearHoliday_, p);
+      case 'setHolidays': return write_(setHolidays_, p);
       case 'setAdjust': return write_(setAdjust_, p);
       case 'clearAdjust': return write_(clearAdjust_, p);
       case 'setPair': return write_(setPair_, p);
@@ -521,7 +522,7 @@ const ACT_LABEL = {
   setHoliday: 'ตั้งวันพิเศษ', clearHoliday: 'ยกเลิกวันพิเศษ', setWorkTime: 'ตั้งเวลางานรายวัน', clearWorkTime: 'ยกเลิกเวลางานรายวัน',
   setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
   requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา',
-  setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค',
+  setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค', setHolidays: 'วางวันหยุดหลายวัน',
   pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง', setEarly: 'แจ้งขอกลับก่อน', clearEarly: 'ยกเลิกแจ้งกลับก่อน'
 };
 function act_(action, p, r) {
@@ -542,6 +543,7 @@ function act_(action, p, r) {
       case 'setAdjust': who = nm(p.key); d = D(p.date) + ' · เข้า ' + (p.tin || 'ตามแตะ') + ' ออก ' + (p.tout || 'ตามแตะ') + (p.note ? ' · ' + p.note : ''); break;
       case 'setHoliday': d = String(p.name || 'วันหยุด') + ' · ' + D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : ''); break;
       case 'clearHoliday': case 'clearWorkTime': d = D(p.date); break;
+      case 'setHolidays': d = (r && r.added || 0) + ' วัน · ชื่อเริ่มต้น ' + (p.name || 'วันพระ') + (r && r.bad && r.bad.length ? ' · อ่านไม่ได้ ' + r.bad.length + ' บรรทัด' : ''); break;
       case 'setWorkTime': d = D(p.date) + ' · ตรงเวลาถึง ' + (p.on || '-') + ' เลิก ' + (p.leave || '-') + (p.note ? ' · ' + p.note : ''); break;
       case 'setPair': case 'cancelPair': who = nm(p.key); d = p.slot === '2' ? 'บัตรที่ 2' : ''; break;
       case 'setLoan': who = nm(p.teacherKey); d = nm(p.spareKey) + ' · ' + D(p.date || Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd')); break;
@@ -568,6 +570,7 @@ function adminAct_(p, r) {
       who = u ? u.name || u.key : ''; d = p.del === '1' ? 'ลบผู้ใช้' : [p.role ? 'บทบาท ' + (ROLE[p.role] || p.role) : '', p.status ? 'สถานะ ' + p.status : ''].filter(x => x).join(' · '); }
     else if (op === 'setphone') { what = 'ตั้งเลขยืนยันตัวตน'; const x = peopleRows_().rows.find(v => personKey_(v) === String(p.key || '')); who = x ? String(x[P.NAME]) : ''; d = p.value ? 'เปลี่ยนเลข 4 ตัวท้าย' : 'ล้าง'; }
     else if (op === 'backupnow') { what = 'สำรองข้อมูลตอนนี้'; }
+    else if (op === 'archive') { what = 'ปิดปีข้อมูล'; d = 'ย้ายข้อมูลก่อน ' + (p.before || '') + (p.__archived ? ' · ' + p.__archived.total + ' แถว' : ''); if (p.dry === '1') return; }
     else if (op === 'kick') { what = 'ให้ออกจากระบบทุกเครื่อง'; const u = users_().list.find(x => x.uid === String(p.uid || '')); who = u ? u.name || u.key : ''; }
     else if (op === 'setbot') { what = 'ตั้งโทเคน MONDAY'; }
     else if (op === 'botflag') { what = 'ตั้งค่า MONDAY'; d = p.key + ' = ' + (p.value === 'TRUE' ? 'เปิด' : 'ปิด'); }
@@ -926,6 +929,70 @@ function backupNightly() {
     throw e;
   }
 }
+/* ========================= ปิดปีข้อมูล =========================
+ * ย้ายแถวที่เก่ากว่าวันที่ before ออกไปไว้ไฟล์ "เก็บถาวร …" ในโฟลเดอร์สำรอง (ชีตหลักเล็กลง เว็บเร็วขึ้น)
+ * เก็บไว้ในชีตหลัก: บุคคล ตั้งค่า การลา วันหยุด ปีการศึกษา ผู้ใช้ และคำขอที่ยังรอพิจารณา
+ * สำรองข้อมูลทั้งไฟล์ก่อนย้ายทุกครั้ง · dry = ดูจำนวนอย่างเดียว */
+function archiveSheets_() { return [[SH_LOG, 1], [SH_EVT, 1], [SH_ADJ, 0], [SH_LOAN, 0], [SH_EARLY, 0], [SH_SUM, 0], [SH_WT, 0], ['คำขอแก้เวลา', 4]]; }
+function archive_(before, dry) {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  before = isoDate_(before);
+  if (!before) throw new Error('เลือกวันที่');
+  if (before > addDays_(today, -30)) throw new Error('ย้ายได้เฉพาะข้อมูลที่เก่ากว่า 30 วัน');
+  const ss = SpreadsheetApp.getActiveSpreadsheet(), counts = {};
+  const plan = archiveSheets_().map(([name, col]) => {
+    const sh = ss.getSheetByName(name);
+    if (!sh || sh.getLastRow() < 2) { counts[name] = 0; return null; }
+    const nc = sh.getLastColumn(), vals = sh.getRange(2, 1, sh.getLastRow() - 1, nc).getValues(), old = [], keep = [];
+    vals.forEach(r => { const d = dstr_(r[col]); (d && d < before && !(name === 'คำขอแก้เวลา' && String(r[8]) === 'รอพิจารณา') ? old : keep).push(r); });
+    counts[name] = old.length;
+    return { sh, name, nc, n: vals.length, old, keep };
+  }).filter(x => x && x.old.length);
+  const total = plan.reduce((a, x) => a + x.old.length, 0);
+  if (dry || !total) return { ok: true, dry: !!dry, before, counts, total };
+  backupNightly();                                     // สำรองทั้งไฟล์ก่อนเสมอ
+  const dest = SpreadsheetApp.create('เก็บถาวร ' + ss.getName() + ' (ก่อน ' + before + ')');
+  try { DriveApp.getFileById(dest.getId()).moveTo(backupFolder_()); } catch (e) {}
+  const first = dest.getSheets()[0];
+  plan.forEach(x => {
+    const ds = dest.insertSheet(x.name);
+    ds.getRange(1, 1, 1, x.nc).setValues(x.sh.getRange(1, 1, 1, x.nc).getValues()).setFontWeight('bold');
+    ds.getRange(2, 1, x.old.length, x.nc).setValues(x.old);
+    ds.setFrozenRows(1);
+    x.sh.getRange(2, 1, x.n, x.nc).clearContent();
+    if (x.keep.length) x.sh.getRange(2, 1, x.keep.length, x.nc).setValues(x.keep);
+    const extra = x.sh.getMaxRows() - (x.keep.length + 1) - 50;      // ลดแถวว่างท้ายชีต (เหลือไว้ 50 แถว)
+    if (extra > 0) x.sh.deleteRows(x.keep.length + 52, extra);
+  });
+  try { dest.deleteSheet(first); } catch (e) {}
+  PropertiesService.getScriptProperties().setProperty('ARCHIVE_LAST', JSON.stringify({ at: nowText_(), before, total, url: dest.getUrl() }));
+  return { ok: true, before, counts, total, url: dest.getUrl() };
+}
+/* เช็กลิสต์ขึ้นปีการศึกษาใหม่ (หน้าแอดมิน → สุขภาพระบบ) · ✅ ตรวจให้เองเท่าที่ระบบรู้ · ☐ ต้องดูเอง */
+function yearCheck_() {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const by = Number(today.slice(0, 4)) + (today.slice(5) >= '03-01' ? 1 : 0);   // ปีการศึกษาถัดไป (ค.ศ. ที่เปิดเรียน พ.ค.)
+  const nextStart = by + '-05-16', nextEnd = (by + 1) + '-03-31';
+  const ay = ayRows_();
+  const hasYear = ay.some(a => a.type === 'นับวันลา' && a.from <= nextStart && a.to >= addDays_(nextStart, 30));
+  const hasBreak = ay.some(a => a.type === 'ปิดภาค' && a.to >= today);
+  const hol = readHolidays_(nextStart, nextEnd, true), nHol = Object.keys(hol).length, nPra = Object.keys(hol).filter(d => hol[d].indexOf('วันพระ') === 0).length;
+  let loans = 0; try { loans = loansOf_(today, peopleRows_().rows).filter(l => !l.returned).length; } catch (e) {}
+  let bk = null; try { bk = JSON.parse(PropertiesService.getScriptProperties().getProperty('BACKUP_LAST') || 'null'); } catch (e) {}
+  const yTh = by + 543;
+  return { year: yTh, items: [
+    { t: 'ตั้งช่วงนับวันลา ปีการศึกษา ' + yTh + ' (หน้า วันหยุด)', ok: hasYear, auto: true },
+    { t: 'ตั้งช่วงปิดภาคของครูที่จะถึง (หน้า วันหยุด)', ok: hasBreak, auto: true },
+    { t: 'ใส่วันหยุด/วันพระ ปีการศึกษา ' + yTh + ' (มีแล้ว ' + nHol + ' วัน · วันพระ ' + nPra + ' วัน) — วางทั้งปีได้ที่หน้า วันหยุด', ok: nPra >= 40, auto: true },
+    { t: 'บัตรสำรองคืนครบ' + (loans ? ' (ค้าง ' + loans + ' ใบ)' : ''), ok: !loans, auto: true },
+    { t: 'สำรองข้อมูลภายใน 2 วันที่ผ่านมา', ok: !!(bk && bk.ok && bk.at >= addDays_(today, -2)), auto: true },
+    { t: 'เพิ่มบุคลากรใหม่ / ตั้งพ้นสภาพคนที่ย้ายออก (หน้า บัตร)', ok: false, auto: false },
+    { t: 'ผูกบัตรให้คนใหม่ + ตั้งวันมาทำงานของครูพิเศษ (หน้า บัตร)', ok: false, auto: false },
+    { t: 'ตรวจบทบาทผู้ใช้ LINE (ฝ่ายบุคคล/ผู้บริหาร) ให้ตรงกับคำสั่งปีใหม่', ok: false, auto: false },
+    { t: 'ปิดปีข้อมูลเก่า (ด้านล่าง) เมื่อส่งรายงานปีที่แล้วครบ', ok: false, auto: false }
+  ] };
+}
+
 /* สุขภาพระบบ (หน้าแอดมิน): ทริกเกอร์ · สำรองข้อมูลล่าสุด · โควตา LINE · ขนาดชีต · รหัสสำรองถูกพักไหม */
 function health_() {
   const pr = PropertiesService.getScriptProperties();
@@ -938,8 +1005,12 @@ function health_() {
   ss.getSheets().forEach(sh => { const c = sh.getMaxRows() * sh.getMaxColumns(); cells += c; big.push({ name: sh.getName(), rows: sh.getLastRow() }); });
   big.sort((a, b) => b.rows - a.rows);
   let quota = null; try { quota = lineQuota_(); } catch (e) {}
+  let arc = null; try { arc = JSON.parse(pr.getProperty('ARCHIVE_LAST') || 'null'); } catch (e) {}
+  let yc = null; try { yc = yearCheck_(); } catch (e) {}
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), ly = leaveYear_(today) || defaultLeaveYear_(today);
   return { triggers: TRIGGERS.map(n => ({ name: n, on: trig.indexOf(n) >= 0 })), backup: bk, backupUrl: folderUrl, cells, cellLimit: 10000000,
-           sheets: big.slice(0, 5), quota, pwLocked: pwLocked_(), devDown: devDownList_() };
+           sheets: big.slice(0, 5), quota, pwLocked: pwLocked_(), devDown: devDownList_(), archive: arc, yearCheck: yc,
+           archiveDefault: ly ? ly.from : addDays_(today, -365) };
 }
 
 /* สรุปตอนเช้า: ส่งครั้งเดียวต่อวัน (ทำงานจาก keepWarm ทุก 5 นาที เมื่อถึง MORNING_TIME)
@@ -1690,6 +1761,36 @@ function setHoliday_(p) {
   return { ok: true, added: n };
 }
 
+/* วางหลายวันพร้อมกัน (เช่น วันพระทั้งปี): บรรทัดละ 1 วัน — "3/1/70", "2570-01-03", "3 ม.ค. 70", "5-7 ม.ค. ปิดภาค" + ชื่อ (ไม่ใส่ = ชื่อที่ตั้งไว้)
+ * วันที่ซ้ำกับที่มีอยู่ → แทนที่ · วันอาทิตย์ข้าม (หยุดอยู่แล้ว) */
+function setHolidays_(p) {
+  checkHr_(p);
+  const def = String(p.name || 'วันพระ').trim().slice(0, 100) || 'วันพระ';
+  const lines = String(p.lines || '').split(/\r?\n/).map(x => x.trim()).filter(x => x).slice(0, 300);
+  if (!lines.length) throw new Error('ยังไม่ได้วางรายการวันที่');
+  const items = [], bad = [];
+  lines.forEach(line => {
+    const t = line.replace(/^'/, '').replace(/^(\d{4})-(\d{2})-(\d{2})/, (m, y, mo, d) => (+d) + '/' + (+mo) + '/' + y);
+    const rg = botRange_(t);
+    if (!rg.used || !rg.from || !rg.to || rg.to < rg.from) { bad.push(line); return; }
+    const nm = t.replace(rg.used, ' ').replace(/^[\s·:,–-]+|[\s·:,–-]+$/g, '').replace(/\s+/g, ' ').trim();
+    items.push({ from: rg.from, to: rg.to, name: cellSafe_(nm || def).slice(0, 100) });
+  });
+  if (!items.length) throw new Error('อ่านวันที่ไม่ได้เลย ตัวอย่างที่ใช้ได้: 3/1/70 · 2570-01-03 · 3 ม.ค. 70');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  let n = 0;
+  try {
+    const sh = ensureSheet_(SH_HOL, HOL_HEADER, 'A:A'), days = {};
+    items.forEach(it => { for (let d = it.from; d <= it.to && Object.keys(days).length < 400; d = addDays_(d, 1)) if (dow_(d) !== 0 || it.name.indexOf(WORK_MARK) === 0 || isActDay_(it.name)) days[d] = it.name; });
+    deleteRows_(sh, r => days[dstr_(r[0])] !== undefined);
+    const rows = Object.keys(days).sort().map(d => [d, days[d], String(p.by || '').slice(0, 60), nowText_()]);
+    if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, HOL_HEADER.length).setValues(rows);
+    n = rows.length;
+  } finally { lock.releaseLock(); }
+  return { ok: true, added: n, bad };
+}
+
 function clearHoliday_(p) {
   checkHr_(p);
   const date = isoDate_(p.date);
@@ -2275,6 +2376,12 @@ function admin_(p) {
         sh.getRange(u.row, 10).setValue((me ? me.name : 'แอดมิน') + ' ' + nowText_());
       }
       dropSessions_(u.uid);
+    } else if (op === 'archive') {
+      lock.releaseLock();
+      const ar = archive_(p.before, p.dry === '1');
+      lock.waitLock(20000);
+      if (p.dry === '1') return Object.assign({ ok: true, preview: ar });
+      p.__archived = ar;
     } else if (op === 'backupnow') {
       lock.releaseLock();
       backupNightly();

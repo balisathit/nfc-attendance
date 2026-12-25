@@ -62,22 +62,18 @@ function botNotices_(u) {
     if (x && !x.exempt && !x.offDuty && !x.act && !x.in && !x.leave && hm > x.onTime)
       once('in:' + today, 'ℹ️ วันนี้ยังไม่เห็นท่านแตะบัตรเข้า (ถ้ามาแล้วแต่ลืมแตะ แตะได้เลย / ถ้าลา พิมพ์ ลาป่วย วันนี้)');
   }
-  // 3) มีคนอื่นแก้ข้อมูลของท่าน
-  const seen = st.seen || 0, t0 = now.getTime();
-  if (seen) {
-    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EVT);
-    if (sh && sh.getLastRow() > 1) {
-      const n = Math.min(300, sh.getLastRow() - 1);
-      sh.getRange(sh.getLastRow() - n + 1, 1, n, 7).getValues().forEach(r => {
-        const ts = r[0] instanceof Date ? r[0].getTime() : 0;
-        if (ts <= seen || WEB_DEVS.indexOf(String(r[2])) < 0 || String(r[5]) !== u.name) return;
-        const det = String(r[6] || '');
-        if (det.indexOf('โดย ' + u.name) >= 0) return;
-        out.push('📌 ' + r[3] + ': ' + det.replace(/^\s*·\s*/, '').slice(0, 160));
-      });
-    }
+  // 3) มีคนอื่นแก้ข้อมูลของท่าน — จำเลขแถวล่าสุดของแท็บ log ที่เคยดู (ครั้งแรกเริ่มนับจากตอนนี้)
+  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_EVT), last = sh ? sh.getLastRow() : 0;
+  if (st.row && last > st.row) {
+    const from = Math.max(st.row + 1, last - 299);
+    sh.getRange(from, 1, last - from + 1, 7).getValues().forEach(r => {
+      if (WEB_DEVS.indexOf(String(r[2])) < 0 || String(r[5]) !== u.name) return;
+      const det = String(r[6] || '');
+      if (det.indexOf('โดย ' + u.name) >= 0) return;
+      out.push('📌 ' + r[3] + ': ' + det.replace(/^\s*·\s*/, '').slice(0, 160));
+    });
   }
-  st.seen = t0;
+  st.row = last;
   pr.setProperty(pk, JSON.stringify(st));
   return out.slice(0, 4).join('\n');
 }
