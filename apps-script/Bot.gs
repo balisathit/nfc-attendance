@@ -21,7 +21,7 @@ function botInfo_() {
            morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION'), MONDAY_PUSH_DEVICE: String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() !== 'FALSE' } };
 }
 /* ========================= Rich Menu (แถบปุ่มใต้ช่องพิมพ์ไลน์) =========================
- * 2 ชุด: ครู (ทุกคน · ค่าเริ่มต้น) และฝ่ายบุคคล/ผู้บริหาร/แอดมิน (ผูกรายคน) · 6 ปุ่มใหญ่ 3×2
+ * ครู (ทุกคน · ค่าเริ่มต้น · 6 ปุ่ม) · ฝ่ายบุคคล/ผู้บริหาร/แอดมิน (ผูกรายคน · 2 แท็บ: งานฝ่ายบุคคล / ของฉัน)
  * ภาพอยู่บนเว็บ docs/richmenu/*.png · ติดตั้งจากหน้าแอดมิน → บอท MONDAY → "ติดตั้งเมนู" · การผูกเมนูไม่กินโควตาข้อความ */
 const RM_SITE = 'https://balisathit.github.io/nfc-attendance/richmenu/';
 function lineCall_(method, url, body, ctype) {
@@ -33,26 +33,37 @@ function lineCall_(method, url, body, ctype) {
   if (code >= 300) throw new Error('LINE ตอบ ' + code + ': ' + String(r.getContentText() || '').slice(0, 160));
   try { return JSON.parse(r.getContentText() || '{}'); } catch (e) { return {}; }
 }
+// ชุดเมนู: teacher (หน้าเดียว · ค่าเริ่มต้นทุกคน) · hr + mine = 2 แท็บของฝ่ายบุคคล/ผู้บริหาร/แอดมิน ("งานฝ่ายบุคคล" ขึ้นก่อน · กดแท็บ "ของฉัน" สลับ)
+const RM_KINDS = ['teacher', 'hr', 'mine'], RM_ALIAS = { hr: 'nfc-hr', mine: 'nfc-mine' };
 function rmDef_(kind) {
   const liffId = String(settings_().LIFF_ID || '').trim(), site = liffId ? 'https://liff.line.me/' + liffId : 'https://balisathit.github.io/nfc-attendance/';
-  const acts = kind === 'hr' ? ['สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครลา', 'คำขอค้าง', null, 'ช่วยเหลือ'] : ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null, 'ช่วยเหลือ'];
-  const W = [0, 833, 1667, 2500], H = [0, 843, 1686];
-  return { size: { width: 2500, height: 1686 }, selected: false, name: 'MONDAY ' + kind, chatBarText: 'เมนู MONDAY',
-    areas: acts.map((t, i) => { const c = i % 3, r = Math.floor(i / 3);
-      return { bounds: { x: W[c], y: H[r], width: W[c + 1] - W[c], height: H[r + 1] - H[r] },
-               action: t ? { type: 'message', label: t.slice(0, 20), text: t } : { type: 'uri', label: 'เปิดเว็บ', uri: site } }; }) };
+  const ACTS = { teacher: ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null, 'ช่วยเหลือ'],
+                 hr: ['สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครลา', 'คำขอค้าง', null, 'ช่วยเหลือ'],
+                 mine: ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'ขอกลับก่อน', 'วันหยุด'] };
+  const tabs = kind !== 'teacher', top = tabs ? 250 : 0;
+  const W = [0, 833, 1667, 2500], H = [top, top + Math.round((1686 - top) / 2), 1686];
+  const areas = ACTS[kind].map((t, i) => { const c = i % 3, r = Math.floor(i / 3);
+    return { bounds: { x: W[c], y: H[r], width: W[c + 1] - W[c], height: H[r + 1] - H[r] },
+             action: t ? { type: 'message', label: t.slice(0, 20), text: t } : { type: 'uri', label: 'เปิดเว็บ', uri: site } }; });
+  if (tabs) [['hr', 'งานฝ่ายบุคคล'], ['mine', 'ของฉัน']].forEach(([k, label], i) =>
+    areas.push({ bounds: { x: i * 1250, y: 0, width: 1250, height: 250 }, action: { type: 'richmenuswitch', richMenuAliasId: RM_ALIAS[k], data: 'tab=' + k, label } }));
+  return { size: { width: 2500, height: 1686 }, selected: false, name: 'MONDAY ' + kind, chatBarText: 'เมนู MONDAY', areas };
 }
 function richMenuInstall_() {
   const pr = PropertiesService.getScriptProperties(), API = 'https://api.line.me/v2/bot/richmenu', ids = {};
-  ['teacher', 'hr'].forEach(kind => {
+  RM_KINDS.forEach(kind => {
     const old = pr.getProperty('RM_' + kind);
-    if (old) { try { lineCall_('delete', API + '/' + old); } catch (e) {} }
+    if (old) { try { lineCall_('delete', API + '/' + old); } catch (e) {} pr.deleteProperty('RM_' + kind); }
+  });
+  Object.keys(RM_ALIAS).forEach(k => { try { lineCall_('delete', API + '/alias/' + RM_ALIAS[k]); } catch (e) {} });
+  RM_KINDS.forEach(kind => {
     const id = lineCall_('post', API, rmDef_(kind)).richMenuId;
     const img = UrlFetchApp.fetch(RM_SITE + kind + '.png?v=' + Date.now(), { muteHttpExceptions: true });
     if (img.getResponseCode() !== 200) throw new Error('โหลดภาพเมนูไม่ได้ (' + kind + '.png)');
     lineCall_('post', 'https://api-data.line.me/v2/bot/richmenu/' + id + '/content', img.getBlob().getBytes(), 'image/png');
     pr.setProperty('RM_' + kind, id); ids[kind] = id;
   });
+  Object.keys(RM_ALIAS).forEach(k => lineCall_('post', API + '/alias', { richMenuAliasId: RM_ALIAS[k], richMenuId: ids[k] }));
   lineCall_('post', 'https://api.line.me/v2/bot/user/all/richmenu/' + ids.teacher);
   const hrUids = users_().list.filter(u => u.status === 'ใช้งาน' && HR_ROLES.indexOf(u.role) >= 0).map(u => u.uid);
   for (let i = 0; i < hrUids.length; i += 400) lineCall_('post', API + '/bulk/link', { richMenuId: ids.hr, userIds: hrUids.slice(i, i + 400) });
@@ -70,7 +81,8 @@ function richMenuFor_(uid, role) {
 }
 function richMenuRemove_() {
   const pr = PropertiesService.getScriptProperties();
-  ['teacher', 'hr'].forEach(k => { const id = pr.getProperty('RM_' + k); if (id) { try { lineCall_('delete', 'https://api.line.me/v2/bot/richmenu/' + id); } catch (e) {} pr.deleteProperty('RM_' + k); } });
+  Object.keys(RM_ALIAS).forEach(k => { try { lineCall_('delete', 'https://api.line.me/v2/bot/richmenu/alias/' + RM_ALIAS[k]); } catch (e) {} });
+  RM_KINDS.forEach(k => { const id = pr.getProperty('RM_' + k); if (id) { try { lineCall_('delete', 'https://api.line.me/v2/bot/richmenu/' + id); } catch (e) {} pr.deleteProperty('RM_' + k); } });
   pr.deleteProperty('RM_AT');
   return { ok: true };
 }
