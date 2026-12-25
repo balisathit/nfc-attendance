@@ -210,6 +210,7 @@ function verify_(p) {
     const vals = [L.sub, L.name, key, r[P.NAME], role, 'ใช้งาน', 0, nowText_(), nowText_(), isAdmin ? 'ADMIN_LINE_IDS' : 'ยืนยันด้วยเลขบัตร 4 ตัวท้าย'];
     if (u) sh.getRange(u.row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
     sh.getRange('A:C').setNumberFormat('@');
+    if (role !== 'ครู') { try { richMenuFor_(L.sub, ROLES[role]); } catch (e) {} }
     // ล็อกอินสำเร็จ → ลบเลข 4 ตัวท้ายของคนนี้ทิ้ง (ไม่ต้องใช้อีกแล้ว)
     const pr = peopleRows_(), pi = rowOf_(key, pr.rows);
     pr.sh.getRange(pi + 2, P.PHONE + 1).setValue('');

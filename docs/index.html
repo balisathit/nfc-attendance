@@ -1458,6 +1458,8 @@ function adminPanel(body, getApw) {
       if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.stale(); load({ fresh: true }); });
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
+      if (g('rmOn')) g('rmOn').onclick = () => confirm('ติดตั้งเมนูปุ่มให้ทุกคนในแชท MONDAY?') && call({ op: 'richmenu' }).then(() => toast('ติดตั้งเมนูแล้ว ✓ ปิดแล้วเปิดแชท MONDAY ใหม่เพื่อดู'));
+      if (g('rmOff')) g('rmOff').onclick = () => confirm('ถอดเมนูปุ่มออกจากแชท MONDAY?') && call({ op: 'richmenu', value: 'remove' });
       if (g('bkNow')) g('bkNow').onclick = () => call({ op: 'backupnow' }).then(() => toast('สำรองข้อมูลแล้ว ✓'));
       if (g('arcDry')) g('arcDry').onclick = async () => {
         const before = g('arcBefore').value, out = g('arcOut');
@@ -1507,7 +1509,10 @@ function botBox(r) {
     <div class="row" style="margin:0 0 6px 26px"><span class="small">ส่งเวลา</span><input type="time" id="mTime" value="${esc(b.morningTime || '09:00')}" style="width:120px"><button class="btn sm" id="mTimeSave">บันทึกเวลา</button><span class="muted small">เฉพาะวันทำงาน (ไม่ส่งวันหยุด/วันพระ/วันกิจกรรม)</span></div>
     ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น 17:00 (รายชื่อ + กลับก่อน) → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}
     ${sw('MONDAY_PUSH_DEVICE', 'เครื่องสแกนเงียบเกิน 30 นาที (วันทำงาน 07:00–16:45) → แอดมิน · แจ้งอีกครั้งเมื่อกลับมา · ส่งได้แม้โควตาใกล้หมด')}</div>
-    ${quotaLine(r.health && r.health.quota)}`;
+    ${quotaLine(r.health && r.health.quota)}
+    ${b.token ? `<hr><div class="eyebrow">เมนูปุ่มใต้ช่องพิมพ์ (Rich Menu)</div>
+    <p class="muted small" style="margin:2px 0 6px">ครู: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ · ช่วยเหลือ<br>ฝ่ายบุคคล/ผู้บริหาร/แอดมิน: สรุปวันนี้ · ใครยังไม่มา · ใครลา · คำขอค้าง · เปิดเว็บ · ช่วยเหลือ · ไม่กินโควตาข้อความ</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}`;
 }
 function quotaLine(q) {
   if (!q) return '<p class="muted small" style="margin-top:8px">โควตาข้อความ: ยังอ่านไม่ได้ (ตั้งโทเคน MONDAY ก่อน)</p>';

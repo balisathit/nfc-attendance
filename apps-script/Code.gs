@@ -570,6 +570,7 @@ function adminAct_(p, r) {
       who = u ? u.name || u.key : ''; d = p.del === '1' ? 'ลบผู้ใช้' : [p.role ? 'บทบาท ' + (ROLE[p.role] || p.role) : '', p.status ? 'สถานะ ' + p.status : ''].filter(x => x).join(' · '); }
     else if (op === 'setphone') { what = 'ตั้งเลขยืนยันตัวตน'; const x = peopleRows_().rows.find(v => personKey_(v) === String(p.key || '')); who = x ? String(x[P.NAME]) : ''; d = p.value ? 'เปลี่ยนเลข 4 ตัวท้าย' : 'ล้าง'; }
     else if (op === 'backupnow') { what = 'สำรองข้อมูลตอนนี้'; }
+    else if (op === 'richmenu') { what = 'เมนู MONDAY'; d = p.value === 'remove' ? 'ถอดเมนู' : 'ติดตั้ง/อัปเดตเมนู'; }
     else if (op === 'archive') { what = 'ปิดปีข้อมูล'; d = 'ย้ายข้อมูลก่อน ' + (p.before || '') + (p.__archived ? ' · ' + p.__archived.total + ' แถว' : ''); if (p.dry === '1') return; }
     else if (op === 'kick') { what = 'ให้ออกจากระบบทุกเครื่อง'; const u = users_().list.find(x => x.uid === String(p.uid || '')); who = u ? u.name || u.key : ''; }
     else if (op === 'setbot') { what = 'ตั้งโทเคน MONDAY'; }
@@ -2370,7 +2371,7 @@ function admin_(p) {
       if (!u) throw new Error('ไม่พบผู้ใช้');
       if (p.del === '1') sh.deleteRow(u.row);
       else {
-        if (p.role) { if (!ROLE_TH[p.role]) throw new Error('บทบาทไม่ถูกต้อง'); sh.getRange(u.row, 5).setValue(ROLE_TH[p.role]); }
+        if (p.role) { if (!ROLE_TH[p.role]) throw new Error('บทบาทไม่ถูกต้อง'); sh.getRange(u.row, 5).setValue(ROLE_TH[p.role]); richMenuFor_(u.uid, p.role); }
         if (p.status) { if (['ใช้งาน', 'ระงับ'].indexOf(p.status) < 0) throw new Error('สถานะไม่ถูกต้อง'); sh.getRange(u.row, 6).setValue(p.status); sh.getRange(u.row, 7).setValue(0); }
         const me = viewer_(p);
         sh.getRange(u.row, 10).setValue((me ? me.name : 'แอดมิน') + ' ' + nowText_());
@@ -2382,6 +2383,10 @@ function admin_(p) {
       lock.waitLock(20000);
       if (p.dry === '1') return Object.assign({ ok: true, preview: ar });
       p.__archived = ar;
+    } else if (op === 'richmenu') {
+      lock.releaseLock();
+      if (p.value === 'remove') richMenuRemove_(); else richMenuInstall_();
+      lock.waitLock(20000);
     } else if (op === 'backupnow') {
       lock.releaseLock();
       backupNightly();

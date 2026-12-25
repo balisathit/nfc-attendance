@@ -17,8 +17,62 @@ function botInfo_() {
   let url = '';
   try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   const s = settings_();
-  return { token: !!PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN'), webhook: url ? url + '?k=' + botHook_() : '',
+  return { richMenu: PropertiesService.getScriptProperties().getProperty('RM_AT') || '', token: !!PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN'), webhook: url ? url + '?k=' + botHook_() : '',
            morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION'), MONDAY_PUSH_DEVICE: String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() !== 'FALSE' } };
+}
+/* ========================= Rich Menu (แถบปุ่มใต้ช่องพิมพ์ไลน์) =========================
+ * 2 ชุด: ครู (ทุกคน · ค่าเริ่มต้น) และฝ่ายบุคคล/ผู้บริหาร/แอดมิน (ผูกรายคน) · 6 ปุ่มใหญ่ 3×2
+ * ภาพอยู่บนเว็บ docs/richmenu/*.png · ติดตั้งจากหน้าแอดมิน → บอท MONDAY → "ติดตั้งเมนู" · การผูกเมนูไม่กินโควตาข้อความ */
+const RM_SITE = 'https://balisathit.github.io/nfc-attendance/richmenu/';
+function lineCall_(method, url, body, ctype) {
+  const tok = PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN');
+  if (!tok) throw new Error('ยังไม่ได้ตั้งโทเคน MONDAY');
+  const o = { method, muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + tok } };
+  if (body !== undefined) { o.contentType = ctype || 'application/json'; o.payload = ctype ? body : JSON.stringify(body); }
+  const r = UrlFetchApp.fetch(url, o), code = r.getResponseCode();
+  if (code >= 300) throw new Error('LINE ตอบ ' + code + ': ' + String(r.getContentText() || '').slice(0, 160));
+  try { return JSON.parse(r.getContentText() || '{}'); } catch (e) { return {}; }
+}
+function rmDef_(kind) {
+  const liffId = String(settings_().LIFF_ID || '').trim(), site = liffId ? 'https://liff.line.me/' + liffId : 'https://balisathit.github.io/nfc-attendance/';
+  const acts = kind === 'hr' ? ['สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครลา', 'คำขอค้าง', null, 'ช่วยเหลือ'] : ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null, 'ช่วยเหลือ'];
+  const W = [0, 833, 1667, 2500], H = [0, 843, 1686];
+  return { size: { width: 2500, height: 1686 }, selected: false, name: 'MONDAY ' + kind, chatBarText: 'เมนู MONDAY',
+    areas: acts.map((t, i) => { const c = i % 3, r = Math.floor(i / 3);
+      return { bounds: { x: W[c], y: H[r], width: W[c + 1] - W[c], height: H[r + 1] - H[r] },
+               action: t ? { type: 'message', label: t.slice(0, 20), text: t } : { type: 'uri', label: 'เปิดเว็บ', uri: site } }; }) };
+}
+function richMenuInstall_() {
+  const pr = PropertiesService.getScriptProperties(), API = 'https://api.line.me/v2/bot/richmenu', ids = {};
+  ['teacher', 'hr'].forEach(kind => {
+    const old = pr.getProperty('RM_' + kind);
+    if (old) { try { lineCall_('delete', API + '/' + old); } catch (e) {} }
+    const id = lineCall_('post', API, rmDef_(kind)).richMenuId;
+    const img = UrlFetchApp.fetch(RM_SITE + kind + '.png?v=' + Date.now(), { muteHttpExceptions: true });
+    if (img.getResponseCode() !== 200) throw new Error('โหลดภาพเมนูไม่ได้ (' + kind + '.png)');
+    lineCall_('post', 'https://api-data.line.me/v2/bot/richmenu/' + id + '/content', img.getBlob().getBytes(), 'image/png');
+    pr.setProperty('RM_' + kind, id); ids[kind] = id;
+  });
+  lineCall_('post', 'https://api.line.me/v2/bot/user/all/richmenu/' + ids.teacher);
+  const hrUids = users_().list.filter(u => u.status === 'ใช้งาน' && HR_ROLES.indexOf(u.role) >= 0).map(u => u.uid);
+  for (let i = 0; i < hrUids.length; i += 400) lineCall_('post', API + '/bulk/link', { richMenuId: ids.hr, userIds: hrUids.slice(i, i + 400) });
+  pr.setProperty('RM_AT', nowText_());
+  return { ok: true, hr: hrUids.length };
+}
+// เปลี่ยนบทบาทแล้วเปลี่ยนเมนูตาม (ถ้าติดตั้งเมนูแล้ว)
+function richMenuFor_(uid, role) {
+  const pr = PropertiesService.getScriptProperties(), hr = pr.getProperty('RM_hr');
+  if (!hr || !uid) return;
+  try {
+    if (HR_ROLES.indexOf(role) >= 0) lineCall_('post', 'https://api.line.me/v2/bot/user/' + uid + '/richmenu/' + hr);
+    else lineCall_('delete', 'https://api.line.me/v2/bot/user/' + uid + '/richmenu');
+  } catch (e) {}
+}
+function richMenuRemove_() {
+  const pr = PropertiesService.getScriptProperties();
+  ['teacher', 'hr'].forEach(k => { const id = pr.getProperty('RM_' + k); if (id) { try { lineCall_('delete', 'https://api.line.me/v2/bot/richmenu/' + id); } catch (e) {} pr.deleteProperty('RM_' + k); } });
+  pr.deleteProperty('RM_AT');
+  return { ok: true };
 }
 function botFlag_(k) { return String(settings_()[k] || '').trim().toUpperCase() === 'TRUE'; }
 function botApi_(path, body) {
@@ -238,7 +292,7 @@ const BOT_SEE = ['exec', 'hr', 'admin'];
 const BOT_CMDS = ['ลิงก์', 'ลิงค์', 'ช่วยเหลือ', 'help', 'monday', 'คำสั่ง', 'เวลาฉัน', 'ยกเลิกเวลางาน', 'เวลางาน', 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่สแกน',
   'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
   'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา',
-  'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง',
+  'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง',
   'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง'];
 function botCommand_(cmd, u) {
   cmd = String(cmd).split(/(\s+)/).map(w => cellSafe_(w)).join('');   // กันข้อความกลายเป็นสูตรในชีต
@@ -435,6 +489,10 @@ function botCommand_(cmd, u) {
 
 
   // ========== ครูทุกคน ==========
+  if (head === 'แจ้งลา') {
+    return { text: '📝 แจ้งลา — พิมพ์ หรือกดปุ่มด้านล่าง\n\nตัวอย่าง\n• ลาป่วย วันนี้\n• ลาป่วย พรุ่งนี้ ครึ่งเช้า\n• ลากิจ 5-7 ม.ค. ไปงานบวช\n• ลากิจพิเศษ 12/1 เหตุผล\n• ขอกลับก่อน 14.30 เหตุผล\n\nยกเลิก: ยกเลิกลา · ดูยอด: วันลาฉัน\n(ใบลากระดาษยังยื่นตามระเบียบโรงเรียน)',
+      quick: ['ลาป่วย วันนี้', 'ลาป่วย พรุ่งนี้', 'ลากิจ พรุ่งนี้', 'ลาป่วย วันนี้ ครึ่งบ่าย', 'ยกเลิกลา', 'วันลาฉัน'] };
+  }
   if (head === 'เดือนนี้ฉัน' || head === 'เดือนนี้') {
     if (!u.key) return 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ';
     const month = today.slice(0, 7);
