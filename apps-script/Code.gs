@@ -1025,9 +1025,10 @@ function morningSummary_(force) {
   const s = settings_(), now = new Date();
   const date = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), hm = Utilities.formatDate(now, TZ, 'HH:mm');
   if (!force && (String(s.MONDAY_PUSH_MORNING).toUpperCase() === 'FALSE' || hm < (String(s.MORNING_TIME || '09:00').trim() || '09:00'))) return null;
-  const pr = PropertiesService.getScriptProperties(), k = 'msent:' + date;
-  if (!force && pr.getProperty(k)) return null;
-  const hmap = readHolidays_(date, date), di = dayInfo_(date, hmap);
+  const pr = PropertiesService.getScriptProperties(), k = 'msent:' + date, done = pr.getProperty(k);
+  if (!force && done && done !== 'skip') return null;               // 'skip' = เคยข้าม → ตรวจซ้ำ (เผื่อเพิ่งตั้งเป็นวันทำงาน)
+  const hmap = readHolidays_(addDays_(date, -6), date), di = dayInfo_(date, hmap);   // ย้อน 6 วัน: วันเสาร์เรียนชดเชยต้องเห็นวันพระในสัปดาห์
+  if ((!di.work || isActDay_(hmap[date])) && done === 'skip') return null;
   if (!di.work || isActDay_(hmap[date])) { if (!force) pr.setProperty(k, 'skip'); return null; }
   VIEWER_ = { role: 'admin', key: '', name: 'ระบบ', via: 'sys' };
   const text = attendText_(day_({ type: 'teacher', date, pw: s.TEACHER_PASSWORD }), date, 'morning');
@@ -1114,7 +1115,7 @@ function deviceWatch_(now) {
       return;
     }
     if (down || mins < DEV_SILENT_MIN || !d.at || hm < '07:00' || hm > '16:45') return;
-    const hmap = readHolidays_(date, date);
+    const hmap = readHolidays_(addDays_(date, -6), date);
     if (!dayInfo_(date, hmap).work) return;
     pr.setProperty(k, nowText_());
     botPushRoles_(['admin'], '⚠️ เครื่อง ' + d.name + ' เงียบไป ' + mins + ' นาที\nส่งสถานะล่าสุด ' + d.atText + '\nอาจไฟดับ / WiFi หลุด / เครื่องค้าง — ลองดูที่เครื่อง\n(กลับมาเมื่อไรจะแจ้งอีกครั้ง)', true);
