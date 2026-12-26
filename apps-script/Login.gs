@@ -70,6 +70,15 @@ function newSession_(uid) {
   Object.keys(all).forEach(k => { if (k.indexOf('ss:') === 0) { try { if (JSON.parse(all[k]).e < now) pr.deleteProperty(k); } catch (e) { pr.deleteProperty(k); } } });
   return tok;
 }
+// session สั้นสำหรับบอทเรียกระบบอื่นแทนผู้ใช้ (เช่น ระบบสารบรรณ ที่ตรวจสิทธิ์ด้วย whoami ของระบบนี้) · อายุ 10 นาที ใช้ซ้ำได้ 8 นาที
+function botSess_(uid) {
+  const c = CacheService.getScriptCache(), k = 'bs:' + uid, hit = c.get(k);
+  if (hit) return hit;
+  const tok = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, '');
+  PropertiesService.getScriptProperties().setProperty('ss:' + tok, JSON.stringify({ u: uid, e: Date.now() + 10 * 60000, bot: 1 }));
+  c.put(k, tok, 480);
+  return tok;
+}
 function sessUser_(tok) {
   if (!tok) return null;
   const c = CacheService.getScriptCache(), ck = 'su:' + tok;

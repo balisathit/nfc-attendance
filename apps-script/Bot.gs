@@ -119,7 +119,8 @@ function botReply_(replyToken, ans, extra) {
     const o = ans && typeof ans === 'object' ? ans : { text: String(ans == null ? '' : ans) };
     const m = botMsg_(o.text + (extra ? '\n\n' + extra : ''));
     const q = (o.quick || []).filter(x => x).slice(0, 13);
-    if (q.length) m.quickReply = { items: q.map(t => { const a = Array.isArray(t) ? t : [t, t];
+    if (q.length) m.quickReply = { items: q.slice(0, 13).map(t => { if (t && t.uri) return { type: 'action', action: { type: 'uri', label: qLabel_(t.label), uri: t.uri } };
+      const a = Array.isArray(t) ? t : [t, t];
       return { type: 'action', action: { type: 'message', label: qLabel_(a[0]), text: String(a[1]).slice(0, 300) } }; }) };
     botApi_('reply', { replyToken, messages: [m] });
   } catch (e) {}
@@ -229,21 +230,21 @@ function botEvent_(ev) {
   const inGroup = ev.source.type === 'group' || ev.source.type === 'room';
   if (inGroup) {
     if (ev.type === 'join') return botReply_(ev.replyToken, botFlag_('MONDAY_GROUP')
-      ? 'สวัสดีครับ ผม MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง (ตอบเฉพาะบุคลากรที่เข้าสู่ระบบเว็บแล้ว)'
-      : 'สวัสดีครับ ผม MONDAY — ตอนนี้ยังไม่เปิดให้ใช้ในกลุ่ม คุยกับผมในแชทส่วนตัวได้ครับ');
+      ? 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง (ตอบเฉพาะบุคลากรที่เข้าสู่ระบบเว็บแล้ว)'
+      : 'สวัสดีค่ะ หนู MONDAY — ตอนนี้ยังไม่เปิดให้ใช้ในกลุ่ม คุยกับหนูในแชทส่วนตัวได้ค่ะ');
     if (!botFlag_('MONDAY_GROUP')) return;                        // ยังไม่เปิดใช้ในกลุ่ม → เงียบ
     if (!ev.source.userId) return;
   } else if (ev.source.type !== 'user') return;
   const t0 = Date.now();
   const u = asMode_(usersBot_().find(x => x.uid === ev.source.userId));
   if (ev.type === 'follow') return botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
-    ? 'สวัสดีครับ ' + u.name + ' ผม MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
-    : 'สวัสดีครับ ผม MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยครับ');
+    ? 'สวัสดีค่ะ ' + u.name + ' หนู MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
+    : 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยค่ะ');
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const text = String(ev.message.text || '').trim();
   const hasQ = text[0] === '?' || text[0] === '？';
   if (inGroup && !hasQ) return;                                   // ในกลุ่มต้องขึ้นต้นด้วย ? · แชทส่วนตัวไม่ต้อง
-  if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านครับ — กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
+  if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านค่ะ — กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
   VIEWER_ = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
   let ans;
   BOT_STAT_ = { uid: inGroup ? '' : u.uid };
@@ -315,6 +316,59 @@ function botStats_(month) {
            cmds: sortN(cmd).map(x => ({ cmd: x.k, n: x.n, ms: avg_(cms[x.k]) })), msAvg: avg_(msAll), msMed: med_(msAll), msMax: msAll.length ? Math.max(...msAll) : 0,
            slow: Object.keys(cms).map(k => ({ cmd: k, ms: avg_(cms[k]), n: cms[k].length })).sort((a, b) => b.ms - a.ms).slice(0, 5), days: Object.keys(day).sort().map(d => ({ d, n: day[d] })),
            unk: unk.reverse().slice(0, 50), since: rows.length ? dstr_(rows[0][0]) : '' };
+}
+
+// ---------- สารบรรณ (คนละระบบ · บอทถามเซิร์ฟเวอร์สารบรรณแทนผู้ใช้ ด้วย session สั้นของผู้ใช้คนนั้น) ----------
+const SARABUN_API_DEF = 'https://script.google.com/macros/s/AKfycby3yyIVyQxAxgoCT7fEcNhlTK9M8CcIko9XzEIEUPEEfK5yazLv5vvNQa4wphAgAIZ7rA/exec';
+const SB_PAGES = [['ขอเลข', 'ask', /ขอเลข|ออกเลข/], ['ถึงฉัน', 'mine', /ถึงฉัน|ของฉัน/], ['ค้นเอกสาร', 'find', /ค้น/], ['คำสั่ง', 'order', /คำสั่ง/], ['ประกาศ', 'news', /ประกาศ/], ['หน้าแรก', 'home', /หน้าแรก|เปิด/]];
+function sbBtn_(lab, page) { return { label: lab, uri: sarabunUrl_(page) }; }
+function sarabunDocs_(u) {
+  const c = CacheService.getScriptCache(), k = 'sbd:' + u.uid, hit = c.get(k);
+  if (hit) return JSON.parse(hit);
+  const api = String(settings_().SARABUN_API || '').trim() || SARABUN_API_DEF;
+  const r = UrlFetchApp.fetch(api, { method: 'post', contentType: 'text/plain', muteHttpExceptions: true, followRedirects: true, payload: JSON.stringify({ action: 'boot', sess: botSess_(u.uid) }) });
+  let j; try { j = JSON.parse(r.getContentText()); } catch (e) { throw new Error('ติดต่อระบบสารบรรณไม่ได้ค่ะ ลองใหม่อีกครั้งนะคะ'); }
+  if (!j.ok) throw new Error('ระบบสารบรรณตอบว่า: ' + (j.error || 'ไม่ทราบสาเหตุ'));
+  const docs = (j.docs || []).slice(0, 400).map(d => ({ no: d.no, t: d.t, s: String(d.s || '').slice(0, 120), by: d.by, rd: d.rd, d: d.d, can: d.can, mine: d.mine, un: d.un, file: d.file }));
+  try { const s = JSON.stringify(docs); if (s.length < 95000) c.put(k, s, 120); } catch (e) {}
+  return docs;
+}
+function sbLine_(d, i) { return (i + 1) + '. ' + d.t + ' ' + d.no + ' · ' + d.s + (d.by ? '\n   ขอโดย ' + d.by : '') + (d.un ? ' · 🆕' : '') + (d.can && d.file ? ' · 📄' : ''); }
+function sarabunCmd_(low, rest, u, today) {
+  const w = low.replace(/\s+/g, '');
+  // ปุ่มทางลัด: "สารบรรณ ขอเลข" · "ขอเลขหนังสือ" · "เปิดหน้าคำสั่ง"
+  if (/^สารบรรณ/.test(w) && w !== 'สารบรรณ' || /^(ขอเลข|ออกเลข)/.test(w)) {
+    const pg = SB_PAGES.find(p => p[2].test(w.replace(/^สารบรรณ/, ''))) || SB_PAGES[5];
+    return { text: '📄 ระบบสารบรรณ · ' + pg[0] + '\nกดปุ่มด้านล่างเพื่อเปิดหน้า' + pg[0] + 'ได้เลยค่ะ (เข้าสู่ระบบให้อัตโนมัติ)' + (pg[1] === 'ask' ? '\nการออกเลขทำในหน้าเว็บสารบรรณนะคะ' : ''),
+             quick: [sbBtn_('เปิด' + pg[0], pg[1])].concat(SB_PAGES.filter(p => p !== pg).slice(0, 4).map(p => sbBtn_(p[0], p[1]))) };
+  }
+  const isToday = /^หนังสือ(วันนี้|ออกวันนี้|ที่ออกวันนี้)?$|^หนังสือ(ออก)?(วันนี้|เมื่อวาน|\d)/.test(w) || /^(เลขหนังสือ|หนังสือออก)/.test(w);
+  const isFind = /^(หา|ค้น)(หา)?(หนังสือ|เอกสาร)/.test(w);
+  const isOrd = /^(คำสั่ง|ประกาศ)(ล่าสุด|ใหม่)/.test(w);
+  const isMine = /^หนังสือถึงฉัน|^หนังสือของฉัน/.test(w);
+  if (!isToday && !isFind && !isOrd && !isMine) return null;
+  if (!u.uid) return 'ใช้คำสั่งนี้ได้ในแชทกับ MONDAY ค่ะ';
+  let docs;
+  try { docs = sarabunDocs_(u); } catch (e) { return { text: '⚠️ ' + e.message, quick: [sbBtn_('เปิดสารบรรณ', 'home')] }; }
+  if (isMine) {
+    const L = docs.filter(d => d.mine).sort((a, b) => (b.un ? 1 : 0) - (a.un ? 1 : 0)).slice(0, 8);
+    return { text: '📥 หนังสือถึงท่าน' + (L.some(d => d.un) ? ' (🆕 = ยังไม่เปิดอ่าน)' : '') + '\n\n' + (L.map(sbLine_).join('\n') || 'ไม่มีหนังสือที่ระบุท่านเป็นผู้รับผิดชอบค่ะ'), quick: [sbBtn_('เปิดหน้าถึงฉัน', 'mine')] };
+  }
+  if (isOrd) {
+    const T = /^ประกาศ/.test(w) ? 'ประกาศ' : 'คำสั่ง', L = docs.filter(d => d.t === T).slice(0, 6);
+    return { text: '📜 ' + T + 'ล่าสุด\n\n' + (L.map(sbLine_).join('\n') || 'ยังไม่มี' + T + 'ค่ะ'), quick: [sbBtn_('เปิดหน้า' + T, T === 'คำสั่ง' ? 'order' : 'news')] };
+  }
+  if (isFind) {
+    const q = rest.join(' ').replace(/^(หนังสือ|เอกสาร)\s*/, '').trim() || low.replace(/^(หา|ค้น)(หา)?(หนังสือ|เอกสาร)/, '').trim();
+    if (q.length < 2) return { text: 'จะให้หนูหาหนังสือเรื่องอะไรคะ เช่น หาหนังสือ วันเด็ก', quick: [sbBtn_('เปิดหน้าค้นเอกสาร', 'find')] };
+    const ws = q.split(/\s+/).filter(x => x);
+    const L = docs.filter(d => ws.every(x => (d.s + ' ' + d.no + ' ' + d.by + ' ' + d.t).indexOf(x) >= 0)).slice(0, 8);
+    return { text: '🔎 หนังสือที่มีคำว่า "' + q + '" · ' + L.length + (L.length === 8 ? '+' : '') + ' ฉบับ\n\n' + (L.map(sbLine_).join('\n') || 'ไม่พบค่ะ'), quick: [sbBtn_('เปิดหน้าค้นเอกสาร', 'find')] };
+  }
+  const date = botRange_(rest.join(' ') + ' ' + low.replace(/^หนังสือ(ที่)?(ออก)?/, '')).from || today;
+  const L = docs.filter(d => d.rd === date);
+  return { text: '📄 หนังสือที่ออกเลขวันที่ ' + thDate_(date) + ' · ' + L.length + ' ฉบับ\n\n' + (L.slice(0, 12).map(sbLine_).join('\n') || 'ยังไม่มีการออกเลขค่ะ') + (L.length > 12 ? '\n… อีก ' + (L.length - 12) + ' ฉบับ' : ''),
+           quick: [sbBtn_('เปิดสารบรรณ', 'home'), sbBtn_('ขอเลข', 'ask')] };
 }
 
 // ---------- แยกคำ ----------
@@ -440,7 +494,7 @@ const BOT_CMDS = ['ลิงก์', 'ลิงค์', 'ช่วยเหล�
   'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
   'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา',
   'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง', 'คำขอลา',
-  'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง', 'โหมดครู', 'โหมดแอดมิน', 'สารบรรณ'];
+  'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง', 'โหมดครู', 'โหมดแอดมิน', 'สารบรรณ', 'หนังสือวันนี้', 'หาหนังสือ', 'คำสั่งล่าสุด', 'ประกาศล่าสุด', 'หนังสือถึงฉัน', 'ขอเลข', 'สารบรรณ'];
 // ฝ่ายบุคคล/ผู้บริหาร/แอดมิน ลงลาให้คนอื่น (อนุมัติทันที)
 function botLeaveFor_(u, who, ltype, rg, part, note) {
   let r;
@@ -454,7 +508,8 @@ function botLeaveFor_(u, who, ltype, rg, part, note) {
 }
 function botHelpLines_(u) {
     const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน',
-      '?ลิงก์ — ขอลิงก์เข้าระบบ · ?สารบรรณ — ลิงก์ระบบสารบรรณ', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
+      '?ลิงก์ — ขอลิงก์เข้าระบบ · ?สารบรรณ — ลิงก์ระบบสารบรรณ', '?สารบรรณ ขอเลข · ?สารบรรณ ถึงฉัน · ?สารบรรณ ค้นเอกสาร · ?สารบรรณ คำสั่ง · ?สารบรรณ ประกาศ — ปุ่มเปิดหน้านั้นในระบบสารบรรณ',
+      '?หนังสือวันนี้ [วันที่] — หนังสือที่ออกเลขวันนั้น · ?หาหนังสือ คำค้น · ?คำสั่งล่าสุด · ?ประกาศล่าสุด · ?หนังสือถึงฉัน', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
     L.push('?เดือนนี้ฉัน — สรุปเดือนนี้ (มา/สาย/ลา/กลับก่อน)', '?วันหยุด — วันหยุดที่ใกล้จะถึง');
     if (EARLY_REQ_ON) L.push('?ขอกลับก่อน 14.30 เหตุผล');
     if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้');
@@ -481,7 +536,9 @@ function botCommand_(cmd, u) {
   const by = u.name + ' (บอท MONDAY)';
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 
-  // ระบบสารบรรณเป็นคนละระบบ บอทส่งแค่ลิงก์ให้
+  // ระบบสารบรรณ: ปุ่มทางลัด ("สารบรรณ ขอเลข") + ดูข้อมูลอย่างเดียว (หนังสือวันนี้ · หาหนังสือ · คำสั่งล่าสุด · หนังสือถึงฉัน) — สิทธิ์ตามระบบสารบรรณ
+  const sb = sarabunCmd_(low, rest, u, today);
+  if (sb) return sb;
   if (/^(ขอ)?(ลิงก์|ลิงค์|เว็บ)?สารบรรณ$/.test(low.replace(/\s+/g, ''))) return '📄 ระบบสารบรรณ (ขอเลข · ค้นเอกสาร · หนังสือถึงฉัน)\n' + sarabunUrl_('home') + '\n\nเปิดในเบราว์เซอร์/คอม:\nhttps://balisathit.github.io/sarabun/';
 
   // ขอลิงก์ระบบ: "ลิงก์" · "ขอลิงค์ระบบ" · "เว็บ" · "link"
@@ -494,7 +551,7 @@ function botCommand_(cmd, u) {
   if (head === 'โหมดครู' || head === 'โหมดแอดมิน') {
     if ((u.realRole || u.role) !== 'admin') return 'คำสั่งนี้สำหรับแอดมินเท่านั้น';
     const toT = head === 'โหมดครู';
-    if (!!u.tmode === toT) return { text: 'ตอนนี้อยู่ใน' + head + 'อยู่แล้วครับ', quick: [toT ? ['กลับโหมดแอดมิน', 'โหมดแอดมิน'] : ['พักเป็นโหมดครู', 'โหมดครู']] };
+    if (!!u.tmode === toT) return { text: 'ตอนนี้อยู่ใน' + head + 'อยู่แล้วค่ะ', quick: [toT ? ['กลับโหมดแอดมิน', 'โหมดแอดมิน'] : ['พักเป็นโหมดครู', 'โหมดครู']] };
     setMode_(u, toT ? 'teacher' : 'admin', 'MONDAY');
     return { text: toT ? '👤 เปลี่ยนเป็นโหมดครูแล้ว\nบอทและหน้าเว็บถือว่าท่านเป็นครู (เมนูครู · ลาของตัวเองรออนุมัติ) · ยังได้รับสรุปเช้าและแจ้งเครื่องสแกนตามปกติ\nกลับ: พิมพ์ โหมดแอดมิน'
                        : '🛠 กลับเป็นโหมดแอดมินแล้ว · เมนูและสิทธิ์แอดมินกลับมาครบ',
@@ -514,7 +571,7 @@ function botCommand_(cmd, u) {
       let a = null;
       if (!AI_DEPTH_) { try { a = aiAssist_(cmd, u); } catch (e) { BOT_STAT_.ai = 'gemini:fail'; } }
       if (a) { BOT_STAT_.cmd = '(AI) ' + (a.kind || ''); return a.ans; }
-      return { text: 'ดูเหมือนเป็นคำถามครับ ผมจึงยังไม่ได้ลงลาให้\nถ้าจะลา พิมพ์พร้อมวันที่ เช่น ' + head + ' วันนี้ / ' + head + ' 5-7 ม.ค. เหตุผล\nเรื่องระเบียบการลา ถามฝ่ายบุคคลได้ครับ', quick: [[head + ' วันนี้', head + ' วันนี้'], ['แจ้งลา', 'แจ้งลา']] };
+      return { text: 'ดูเหมือนเป็นคำถามค่ะ หนูจึงยังไม่ได้ลงลาให้\nถ้าจะลา พิมพ์พร้อมวันที่ เช่น ' + head + ' วันนี้ / ' + head + ' 5-7 ม.ค. เหตุผล\nเรื่องระเบียบการลา ถามฝ่ายบุคคลได้ค่ะ', quick: [[head + ' วันนี้', head + ' วันนี้'], ['แจ้งลา', 'แจ้งลา']] };
     }
     const rg = botRange_(text);
     let part = 'เต็มวัน';
@@ -524,7 +581,7 @@ function botCommand_(cmd, u) {
     // "ลากิจ ยุ้ย 26/12-29/12" → คำแรกเป็นชื่อคน
     const nm = note ? botLeadName_(note.split(' ')) : null;
     if (nm && personKey_(nm.who) !== u.key) {
-      if (HR_ROLES.indexOf(u.role) < 0) return 'ลงลาได้เฉพาะของตัวเองครับ — ถ้าจะลาให้ ' + nm.who[P.NAME] + ' ติดต่อฝ่ายบุคคล\n(ถ้า "' + note.split(' ').slice(0, nm.n).join(' ') + '" คือเหตุผล พิมพ์วันที่ก่อน เช่น ' + head + ' วันนี้ ' + note + ')';
+      if (HR_ROLES.indexOf(u.role) < 0) return 'ลงลาได้เฉพาะของตัวเองค่ะ — ถ้าจะลาให้ ' + nm.who[P.NAME] + ' ติดต่อฝ่ายบุคคล\n(ถ้า "' + note.split(' ').slice(0, nm.n).join(' ') + '" คือเหตุผล พิมพ์วันที่ก่อน เช่น ' + head + ' วันนี้ ' + note + ')';
       return botLeaveFor_(u, nm.who, LT[head], rg, part, note.split(' ').slice(nm.n).join(' '));
     }
     if (nm) note = note.split(' ').slice(nm.n).join(' ');          // พิมพ์ชื่อตัวเอง → ตัดออก
@@ -557,7 +614,7 @@ function botCommand_(cmd, u) {
       if (nm) who = nm.who;
       else if (isHr) { const f = botFind_(others.join(' ')); if (f.length === 1) who = f[0]; else return f.length ? 'ชื่อ "' + others.join(' ') + '" ตรงหลายคน: ' + f.slice(0, 6).map(r => r[P.NAME]).join(', ') : 'ไม่พบชื่อ "' + others.join(' ') + '"'; }
     }
-    if (who && personKey_(who) !== u.key && !isHr) return 'ยกเลิกได้เฉพาะการลาของตัวเองครับ';
+    if (who && personKey_(who) !== u.key && !isHr) return 'ยกเลิกได้เฉพาะการลาของตัวเองค่ะ';
     const key = who ? personKey_(who) : u.key, name = who ? who[P.NAME] : '';
     if (!key) return 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ';
     const forOther = who && key !== u.key;
@@ -567,7 +624,7 @@ function botCommand_(cmd, u) {
       const span = g => g.from === g.to ? botShort_(g.from) : botShort_(g.from) + '-' + botShort_(g.to);
       const fmt = g => g.type + (g.part !== 'เต็มวัน' ? ' (' + g.part + ')' : '') + ' ' + thDate_(g.from) + (g.to !== g.from ? ' – ' + thDate_(g.to) : '') + ' · ' + g.n + ' วัน';
       const cmd = g => 'ยกเลิกลา ' + (forOther ? String(who[P.CODE] || name.split(/\s+/)[0]) + ' ' : '') + span(g);
-      if (!up.length) return 'ไม่มี' + (tf || 'การลา') + 'ที่ยังไม่ถึงวัน' + (forOther ? 'ของ ' + name : '') + 'ครับ' + (isHr ? '' : '\n(วันที่ผ่านมาแล้ว ยกเลิกได้ที่ฝ่ายบุคคล)');
+      if (!up.length) return 'ไม่มี' + (tf || 'การลา') + 'ที่ยังไม่ถึงวัน' + (forOther ? 'ของ ' + name : '') + 'ค่ะ' + (isHr ? '' : '\n(วันที่ผ่านมาแล้ว ยกเลิกได้ที่ฝ่ายบุคคล)');
       if (up.length > 1) return { text: (forOther ? name + ' มี' : 'มี') + 'การลาที่ยังไม่ถึงวัน ' + up.length + ' รายการ — กดปุ่มรายการที่จะยกเลิก\n\n' + up.slice(0, 8).map((g, i) => (i + 1) + '. ' + fmt(g)).join('\n'),
                                   quick: up.slice(0, 8).map((g, i) => [(i + 1) + '. ยกเลิก ' + span(g), cmd(g)]) };
       rg = { from: up[0].from, to: up[0].to, used: 'auto' };
@@ -737,11 +794,11 @@ function botCommand_(cmd, u) {
   }
 
   if (head === 'ขอกลับก่อน' || head === 'กลับก่อน') {
-    if (!EARLY_REQ_ON) return 'ยังไม่เปิดใช้การแจ้งขอกลับก่อนผ่านบอทครับ — เขียนสมุดขออนุญาตตามระเบียบโรงเรียน';
+    if (!EARLY_REQ_ON) return 'ยังไม่เปิดใช้การแจ้งขอกลับก่อนผ่านบอทค่ะ — เขียนสมุดขออนุญาตตามระเบียบโรงเรียน';
     if (!u.key) return 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ';
     if (rest[0] === 'ยกเลิก') {
       const c = clearEarly_({ key: u.key, date: today });
-      if (!c.n) return 'วันนี้ท่านยังไม่ได้แจ้งขอกลับก่อนครับ';
+      if (!c.n) return 'วันนี้ท่านยังไม่ได้แจ้งขอกลับก่อนค่ะ';
       bump_(); act_('clearEarly', { __via: 'MONDAY', key: u.key, date: today, by: u.name }, {});
       return '↩️ ยกเลิกแจ้งกลับก่อนวันนี้แล้ว';
     }
@@ -750,8 +807,8 @@ function botCommand_(cmd, u) {
     if (!time) return 'รูปแบบ: ขอกลับก่อน 14.30 เหตุผล\nเช่น ขอกลับก่อน 14.30 ไปหาหมอ\nยกเลิก: ขอกลับก่อน ยกเลิก';
     const d = dayCached_(today);
     const me = d.people.find(q => q.key === u.key);
-    if (!d.workday || (me && me.offDuty)) return 'วันนี้ไม่ใช่วันทำงานของท่าน ไม่ต้องแจ้งครับ';
-    if (me && time >= me.leaveTime) return 'เวลา ' + time + ' ไม่ก่อนเวลาเลิกงาน (' + me.leaveTime + ') ไม่ต้องแจ้งครับ';
+    if (!d.workday || (me && me.offDuty)) return 'วันนี้ไม่ใช่วันทำงานของท่าน ไม่ต้องแจ้งค่ะ';
+    if (me && time >= me.leaveTime) return 'เวลา ' + time + ' ไม่ก่อนเวลาเลิกงาน (' + me.leaveTime + ') ไม่ต้องแจ้งค่ะ';
     const ep = { key: u.key, date: today, time, note: note.join(' '), by: u.name, via: 'MONDAY' };
     const r = setEarly_(ep);
     bump_(); act_('setEarly', Object.assign({ __via: 'MONDAY' }, ep), r);
@@ -920,8 +977,8 @@ function botCommand_(cmd, u) {
   BOT_STAT_.unk = true;
   const guess = botGuess_(head);
   if (!guess && !AI_DEPTH_) { let a = null; try { a = aiAssist_(cmd, u); } catch (e) { BOT_STAT_.ai = 'gemini:fail'; console.log('AI: ' + e.message); } if (a) { BOT_STAT_.unk = false; BOT_STAT_.cmd = '(AI) ' + (a.kind || ''); return a.ans; } }
-  if (guess) return { text: 'หมายถึง "' + guess + '" ไหมครับ? กดปุ่มด้านล่าง หรือพิมพ์ ช่วยเหลือ เพื่อดูคำสั่งทั้งหมด', quick: [(guess + ' ' + rest.join(' ')).trim()] };
-  return { text: 'ยังไม่เข้าใจ "' + cmd.slice(0, 40) + '" ครับ — พิมพ์ ช่วยเหลือ เพื่อดูคำสั่งที่ใช้ได้', quick: ['ช่วยเหลือ'] };
+  if (guess) return { text: 'หมายถึง "' + guess + '" ไหมคะ? กดปุ่มด้านล่าง หรือพิมพ์ ช่วยเหลือ เพื่อดูคำสั่งทั้งหมด', quick: [(guess + ' ' + rest.join(' ')).trim()] };
+  return { text: 'ยังไม่เข้าใจ "' + cmd.slice(0, 40) + '" ค่ะ — พิมพ์ ช่วยเหลือ เพื่อดูคำสั่งที่ใช้ได้', quick: ['ช่วยเหลือ'] };
 }
 // เดาคำสั่งจากคำที่พิมพ์ผิดเล็กน้อย (ระยะแก้ไข ≤ 1–2 ตัวอักษร)
 function botGuess_(w) {
@@ -941,7 +998,7 @@ function botGuess_(w) {
  * ออกแบบให้เพิ่มผู้ให้บริการอื่นภายหลัง (AI_PROVIDERS) — ตอนนี้มี Gemini ตัวเดียว */
 let AI_DEPTH_ = 0;
 const SH_KB = 'ความรู้บอท';
-const AI_SAFE = ['เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'วันหยุด', 'ลิงก์', 'สารบรรณ', 'ช่วยเหลือ', 'แจ้งลา', 'สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครมาสาย', 'ใครลา',
+const AI_SAFE = ['หนังสือวันนี้', 'หาหนังสือ', 'คำสั่งล่าสุด', 'ประกาศล่าสุด', 'หนังสือถึงฉัน', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'วันหยุด', 'ลิงก์', 'สารบรรณ', 'ช่วยเหลือ', 'แจ้งลา', 'สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครมาสาย', 'ใครลา',
   'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ค่าปรับเดือนนี้', 'คำขอลา', 'สถานะเครื่อง', 'เวลางาน'];
 const KB_DEFAULT = [
   'เวลาทำงาน: ตรงเวลาถ้ามาถึงไม่เกิน 08:30 · 08:31–12:00 = สาย · หลัง 12:00 = มาหลังเที่ยง · เลิกงาน 16:30 (ก่อนนั้น = กลับก่อน) · แตะบัตรเข้าได้ตั้งแต่ 06:30 แตะออก 16:30–18:00',
@@ -1036,7 +1093,10 @@ function aiAssist_(text, u) {
   aiUse_();
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd EEEE');
   const sys = [
-    'คุณคือ MONDAY ผู้ช่วยในไลน์ของระบบลงเวลาครู โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่ (โรงเรียนพระปริยัติธรรม ผู้ใช้มีทั้งพระสงฆ์และฆราวาส) ใช้ภาษาสุภาพ ลงท้ายครับ เรียกผู้ใช้ว่า "ท่าน"',
+    'คุณคือ MONDAY ผู้ช่วยในไลน์ของโรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่ (โรงเรียนพระปริยัติธรรม ผู้ใช้มีทั้งพระสงฆ์และฆราวาส) ดูแลระบบลงเวลาและช่วยเปิด/ค้นหนังสือในระบบสารบรรณ',
+    'บุคลิก: เด็กผู้หญิง สุภาพ อ่อนน้อม แทนตัวเองว่า "หนู" ลงท้าย "ค่ะ" (คำถามลงท้าย "คะ") ห้ามใช้ ครับ/ผม/ครับผม · เรียกผู้ใช้ว่า "ท่าน" · ตอบกระชับ',
+    'ในแชทส่วนตัวไม่ต้องให้ผู้ใช้พิมพ์ ? นำหน้า · ถ้าจะแนะนำคำสั่ง ให้ตอบเป็น type command (ระบบจะขึ้นปุ่มให้กดเอง) ไม่ต้องเขียนคำสั่งในข้อความ',
+    'เรื่องสารบรรณ: ทำได้แค่ ดูหนังสือที่ออกเลข/ค้นหนังสือ/คำสั่งล่าสุด/หนังสือถึงฉัน และเปิดหน้าในระบบสารบรรณ (ขอเลข ถึงฉัน ค้นเอกสาร คำสั่ง ประกาศ) — การออกเลขทำในหน้าเว็บสารบรรณเท่านั้น ให้ใช้คำสั่ง "สารบรรณ ขอเลข" เพื่อขึ้นปุ่มเปิดหน้าขอเลข',
     'หน้าที่: แปลข้อความของผู้ใช้เป็น "คำสั่ง" ของบอทจากรายการด้านล่าง หรือถ้าเป็นคำถามเรื่องระเบียบ/วิธีใช้ ให้ตอบจาก "ความรู้" เท่านั้น',
     'ตอบเป็น JSON อย่างเดียว: {"type":"command","command":"<คำสั่งเต็ม ไม่มี ?>","say":"<อธิบายสั้นๆ ว่าเข้าใจว่าอะไร>"} หรือ {"type":"answer","say":"<คำตอบ>"}',
     'กติกา: ใช้เฉพาะคำสั่งที่มีในรายการ · ใส่ค่าที่ผู้ใช้บอกเท่านั้น ห้ามเดาชื่อคนหรือวันที่ · วันที่ใช้ วันนี้/พรุ่งนี้/เมื่อวาน หรือ วัน/เดือน เช่น 5/1 หรือช่วง 5-7 ม.ค. · ถ้าข้อมูลไม่พอ ให้ type answer แล้วถามกลับสั้นๆ',
