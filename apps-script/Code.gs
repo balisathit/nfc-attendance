@@ -201,6 +201,8 @@ function cached_(p, fn) {
       // ครู/คนที่ไม่ได้ล็อกอิน: ไม่เห็นคนที่ติ๊ก "เห็นเฉพาะฝ่ายบุคคล" (เช่น ผู้จัดการ นักวิชาการศาสนา) และเห็นการลาคนอื่นแค่ "ลา"
       const o = JSON.parse(s);
       if (o.people) o.people = o.people.filter(x => !x.hide);
+      // หน้าสรุป: ครูเห็นปฏิทินเฉพาะของตัวเอง (ภาพรวมโรงเรียน sum/arrivals ไม่มีชื่อ ยังเห็นได้) — ผอ./ผู้ใช้ตัดสิน 26 ธ.ค. 2569
+      if (p.action === 'dashboard' && o.people) { o.people = o.people.filter(x => v && v.key && x.key === v.key); o.mine = true; }
       s = JSON.stringify(maskLeave_(o, p));
     }
   }
@@ -328,6 +330,8 @@ function readLeave_(fromStr, toStr) {
       at: r[7] instanceof Date ? Utilities.formatDate(r[7], TZ, 'yyyy-MM-dd HH:mm') : String(r[7] || '').slice(0, 16),
       via: String(r[8] || ''), self: r[9] === true || String(r[9]).toUpperCase() === 'TRUE', warn: String(r[10] || ''),
       status: String(r[11] || '').trim() || 'อนุมัติ', req: String(r[12] || ''), decidedBy: String(r[13] || ''),
+      decidedAt: r[14] instanceof Date ? Utilities.formatDate(r[14], TZ, 'yyyy-MM-dd HH:mm') : String(r[14] || '').slice(0, 16),
+      legacy: !String(r[11] || '').trim(),                                           // บันทึกก่อนมีระบบอนุมัติ
       order: String(r[15] || ''), orderUrl: driveUrl_(r[16]), orderSubj: String(r[17] || '') };
   });
   return out;
@@ -1885,7 +1889,7 @@ function myLeave_(p) {
     items.forEach(x => {
       const g = groups[groups.length - 1];
       if (g && g.type === x.type && g.part === x.part && g.at === x.at && g.via === x.via && g.status === x.status && g.order === x.order) { g.to = x.date; g.n++; }
-      else groups.push({ from: x.date, to: x.date, n: 1, type: x.type, part: x.part, note: x.note, by: x.by, at: x.at, via: x.via, self: x.self, warn: x.warn, status: x.status, req: x.req, decidedBy: x.decidedBy, order: x.order, orderUrl: x.orderUrl, orderSubj: x.orderSubj });
+      else groups.push({ from: x.date, to: x.date, n: 1, type: x.type, part: x.part, note: x.note, by: x.by, at: x.at, via: x.via, self: x.self, warn: x.warn, status: x.status, req: x.req, decidedBy: x.decidedBy, decidedAt: x.decidedAt, legacy: x.legacy, order: x.order, orderUrl: x.orderUrl, orderSubj: x.orderSubj });
     });
     return { key, name: String(r[P.NAME]), tot, biz: tot['ลากิจ'] + tot['ลากิจพิเศษ'], groups: groups.reverse() };
   };

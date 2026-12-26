@@ -108,6 +108,20 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .heat td.nm{border:0;width:auto;min-width:0;white-space:nowrap;padding-right:8px;font-weight:600;position:sticky;left:0;background:#fff;z-index:1}
 .heat.tiny td{border-width:1.5px;border-radius:4px}
 .lg{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13.5px;margin-top:10px}.lg i{display:inline-block;width:14px;height:14px;border:2px solid var(--ink);border-radius:4px;vertical-align:-2px;margin-right:4px}
+/* ปฏิทินรายเดือนของคนหนึ่งคน */
+.mcal{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px 22px}
+.mcal h3{margin:0 0 6px;font-size:16px}
+.mgrid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.mgrid .w{font-size:12px;color:var(--mute);text-align:center;font-weight:600}
+.mgrid button{height:38px;padding:0;border:2px solid var(--ink);border-radius:9px;font:600 13px Plex,sans-serif;color:var(--ink);background:#fff;cursor:pointer}
+.mgrid button.h{border-color:var(--line);background:var(--s-h);color:var(--mute)}
+.mgrid button.f{border:2px dashed var(--line);background:#fff;color:var(--mute);cursor:default}
+.mgrid button.out{visibility:hidden}
+.mgrid button.sel{outline:3px solid var(--pink);outline-offset:1px}
+.mgrid button.tdy{box-shadow:inset 0 -4px 0 var(--ink)}
+.mdet{margin-top:10px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:var(--soft);font-size:14px;min-height:20px}
+.kpi .k .cmp{font-size:12.5px;color:var(--mute);margin-top:2px}
+.heat td.nm button{all:unset;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 /* รายวัน */
 .daybar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--ink);border-radius:16px;padding:8px 14px;margin-bottom:14px;background:#fff;font-weight:600}
 .daybar.hol{background:var(--goldt)}
@@ -242,6 +256,7 @@ const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลั
 function today() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
 function addDays(iso, n) { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 const TH_MON = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const TH_MF = ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 const TH_MS = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 function thDate(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} ${TH_MON[m - 1]} ${y + 543}`; }
 function thShort(iso) { const [y, m, d] = iso.split('-').map(Number); return `${d} ${TH_MS[m - 1]} ${String(y + 543).slice(2)}`; }
@@ -523,7 +538,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-26g';
+const WEB_VER = '2569-12-26h';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -735,9 +750,83 @@ function renderDash(d) {
     <div class="k r"><div class="lb">ขาด</div><div class="big">${fmt(s.absent)}</div>${trend(s.absent, p.absent, ' วัน', true, hp)}</div>
     <div class="k p"><div class="lb">วันทำงาน</div><div class="big">${d.workdays.length}</div><div class="tr">${d.holidays ? 'หักวันหยุด ' + d.holidays + ' วัน' : 'ไม่รวมเสาร์-อาทิตย์'}</div></div>
   </div>
+  ${d.mine ? myCard(d) : ''}
   ${histCard(d)}
-  ${heatCard(d)}`;
+  ${d.mine ? myCalCard(d, d.people[0]) : heatCard(d) + (S.pk ? pkCard(d) : '')}`;
 }
+/* ---------- ของฉัน (ครู) · ปฏิทินรายเดือนของคนหนึ่งคน ---------- */
+function myStat(d, p) {
+  const c = { o: 0, l: 0, a: 0, v: 0, d: 0, x: 0, n: 0 }, arr = [];
+  d.workdays.forEach(x => { const k = p.s[x]; if (k && c[k] !== undefined) c[k]++; const t = String(p.t[x] || '').slice(0, 5); if (/^\d\d:\d\d$/.test(t) && (k === 'o' || k === 'l' || k === 'a')) arr.push(toMin(t)); });
+  const came = c.o + c.l + c.a;
+  return { c, came, on: pct(c.o, came), avg: arr.length ? hm(Math.round(arr.reduce((a, b) => a + b, 0) / arr.length)) : '' };
+}
+function myCard(d) {
+  const p = d.people[0];
+  if (!p) return `<div class="card"><div class="eyebrow">ของฉัน</div><p class="muted">${AUTH.me ? 'บัญชีนี้ยังไม่ได้ผูกกับรายชื่อบุคลากร' : 'เข้าสู่ระบบด้วย LINE เพื่อดูข้อมูลของท่าน'}</p></div>`;
+  const m = myStat(d, p), s = d.sum, school = pct(s.onTime, s.arrivals);
+  return `<div class="card"><div class="eyebrow">ของฉัน · ${thShort(d.from)} – ${thShort(d.to)}</div>
+    <div class="kpi" style="margin-top:6px">
+      <div class="k g"><div class="lb">มาตรงเวลา</div><div class="big">${m.came ? m.on + '%' : '–'}</div><div class="cmp">ทั้งโรงเรียน ${school}%</div></div>
+      <div class="k y"><div class="lb">มาสาย / หลังเที่ยง</div><div class="big">${m.c.l + m.c.a}</div><div class="cmp">${m.avg ? 'เฉลี่ยมาถึง ' + m.avg + ' น.' : 'ยังไม่มีเวลามาถึง'}</div></div>
+      <div class="k b"><div class="lb">ลา</div><div class="big">${m.c.v}</div><div class="cmp">${m.c.d ? 'ไปราชการอีก ' + m.c.d + ' วัน' : 'วันทำงาน'}</div></div>
+      <div class="k r"><div class="lb">ขาด</div><div class="big">${m.c.x}</div><div class="cmp">จาก ${d.workdays.length} วันทำงาน</div></div>
+    </div></div>`;
+}
+function myCalCard(d, p) {
+  if (!p) return '';
+  return `<div class="card"><div class="eyebrow">ปฏิทินของฉัน</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>${monthCal(d, p)}</div>`;
+}
+// ฝ่ายบุคคล/ผู้บริหาร: กดชื่อในตาราง → ปฏิทินรายเดือนของคนนั้น
+function pkCard(d) {
+  const p = d.people.find(x => x.key === S.pk);
+  if (!p) return '';
+  return `<div class="card" id="pkCard"><div class="row" style="justify-content:space-between"><div><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>${esc(p.name)}</h2></div><button class="btn sm" data-pk="">ปิด</button></div>
+    ${(() => { const m = myStat(d, p); return `<p class="small" style="margin:0 0 8px">มาตรงเวลา <b>${m.came ? m.on + '%' : '–'}</b> · สาย/หลังเที่ยง <b>${m.c.l + m.c.a}</b> · ลา <b>${m.c.v}</b> · ไปราชการ <b>${m.c.d}</b> · ขาด <b>${m.c.x}</b>${m.avg ? ' · เฉลี่ยมาถึง ' + m.avg + ' น.' : ''}</p>`; })()}
+    ${monthCal(d, p)}</div>`;
+}
+// ปฏิทินรายเดือน จ.–ส. (อาทิตย์หยุดเสมอ) · สีเดียวกับหน้ารายวัน · วันหยุด/วันพระสีเทา · แตะวันดูรายละเอียด
+function monthCal(d, p) {
+  const work = new Set(d.workdays), t = today();
+  const months = []; for (let m = d.from.slice(0, 7); m <= d.to.slice(0, 7); m = addDays(m + '-28', 5).slice(0, 7)) months.push(m);
+  const W = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
+  const html = months.map(m => {
+    const fd = new Date(m + '-01T12:00:00Z').getUTCDay(), lead = fd === 0 ? 0 : fd - 1;   // จันทร์ = ช่องแรก · วันที่ 1 ตรงอาทิตย์ → เริ่มจันทร์ถัดไป
+    const n = new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate();
+    let cells = W.map(w => `<div class="w">${w}</div>`).join('');
+    const wk = [[]];                                                  // แบ่งเป็นสัปดาห์ จ.–ส. · ตัดสัปดาห์ที่อยู่นอกช่วงทั้งสัปดาห์
+    for (let i = 0; i < lead; i++) wk[0].push(null);
+    for (let day = 1; day <= n; day++) {
+      const x = m + '-' + String(day).padStart(2, '0'), dow = new Date(x + 'T12:00:00Z').getUTCDay();
+      if (dow === 0) { if (wk[wk.length - 1].length) wk.push([]); continue; }
+      wk[wk.length - 1].push(x);
+    }
+    wk.filter(w => w.some(x => x && x >= d.from && x <= d.to)).forEach(w => w.forEach(x => {
+      if (!x) { cells += '<button class="out" tabindex="-1" aria-hidden="true"></button>'; return; }
+      const day = +x.slice(8);
+      const inR = x >= d.from && x <= d.to, k = p.s[x];
+      let cls = '', st = '';
+      if (!inR) cls = 'f';
+      else if (x > t) cls = 'f';
+      else if (!work.has(x)) { cls = 'h'; st = 'วันหยุด'; }
+      else if (k) st = STATUS[k];
+      const bg = inR && work.has(x) && k ? ` style="background:var(--s-${k})"` : '';
+      const det = esc(thDate(x) + ' · ' + (st || (x > t ? 'ยังไม่ถึงวัน' : inR ? 'ไม่มีข้อมูล' : 'นอกช่วงที่เลือก')) + (p.t[x] ? ' · ' + p.t[x] + ' น.' : ''));
+      cells += `<button class="${cls}${x === t ? ' tdy' : ''}"${bg} data-cd="${det}" aria-label="${det}">${day}</button>`;
+    }));
+    return `<div><h3>${TH_MF[+m.slice(5, 7) - 1]} ${+m.slice(0, 4) + 543}</h3><div class="mgrid">${cells}</div></div>`;
+  }).join('');
+  return `<div class="mcal">${html}</div>
+    <div class="mdet" aria-live="polite" aria-atomic="true">แตะวันที่เพื่อดูเวลาเข้า–ออก</div>
+    <div class="lg">${Object.entries(STATUS).filter(([k]) => k !== 'n').map(([k, s]) => `<span><i style="background:var(--s-${k})"></i>${s}</span>`).join('')}<span><i style="background:var(--s-h)"></i>วันหยุด/วันพระ</span></div>`;
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-cd]');
+  if (b) { const box = b.closest('.card'); box.querySelectorAll('.mgrid .sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+    const out = box.querySelector('.mdet'); if (out) out.textContent = b.dataset.cd; return; }
+  const k = e.target.closest('[data-pk]');
+  if (k) { S.pk = k.dataset.pk; render(); if (S.pk) setTimeout(() => { const c = document.getElementById('pkCard'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); }
+});
 function toMin(hm) { const [h, m] = String(hm).split(':').map(Number); return h * 60 + (m || 0); }
 function hm(m) { return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); }
 function histCard(d) {
@@ -767,12 +856,12 @@ function heatCard(d) {
     const first = i === 0 || x.slice(5, 7) !== days[i - 1].slice(5, 7);
     return `<th>${first ? TH_MS[+x.slice(5, 7) - 1] : ''}</th>`;
   }).join('');
-  const rows = d.people.map(p => `<tr><td class="nm">${esc(p.name)}</td>${days.map(x => {
+  const rows = d.people.map(p => `<tr><td class="nm">${isHr() && S.page === 'dash' ? `<button data-pk="${esc(p.key)}" title="ดูปฏิทินรายเดือนของ ${esc(p.name)}">${esc(p.name)}</button>` : esc(p.name)}</td>${days.map(x => {
     const k = p.s[x] || 'x';
     return `<td style="background:var(--s-${k})" title="${esc(p.name)} · ${thDate(x)} · ${STATUS[k]}${p.t[x] ? ' ' + p.t[x] + ' น.' : ''}"></td>`;
   }).join('')}</tr>`).join('');
   return `<div class="card"><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>
-    <p class="muted small" style="margin:2px 0 6px">1 ช่อง = 1 วันทำงาน · แตะค้าง/ชี้ที่ช่องเพื่อดูรายละเอียด</p>
+    <p class="muted small" style="margin:2px 0 6px">1 ช่อง = 1 วันทำงาน · แตะค้าง/ชี้ที่ช่องเพื่อดูรายละเอียด${isHr() && S.page === 'dash' ? ' · กดชื่อเพื่อดูปฏิทินรายเดือนของคนนั้น' : ''}</p>
     <div class="heat ${tiny ? 'tiny' : ''}" style="--cs:${cs}px"><table><tr><th></th>${head}</tr>${rows}</table></div>
     <div class="lg">${Object.entries(STATUS).map(([k, t]) => `<span><i style="background:var(--s-${k})"></i>${t}</span>`).join('')}<span><i style="background:var(--s-h)"></i>วันหยุด (ไม่แสดง)</span></div></div>`;
 }
@@ -782,7 +871,14 @@ function heatCard(d) {
 function lvWho(l) {
   if (!l || !(l.by || l.via)) return '';
   const at = l.at ? ' ' + l.at.slice(11, 16) : '';
-  return (l.self ? 'ลงเอง' : 'ลงโดย ' + (l.by || '-')) + (l.via ? ' ผ่าน ' + l.via : '') + at;
+  return (l.self ? 'ลงเอง' : 'ลงโดย ' + (l.by || '-')) + (l.via ? ' ผ่าน ' + l.via : '') + at + lvOk(l);
+}
+// ผลการอนุมัติ: "· อนุมัติโดย … 15:37" / "· ⏳ รออนุมัติ (L1)" / "(อนุมัติทันที)" เมื่อฝ่ายบุคคลลงให้
+function lvOk(l) {
+  if (!l || l.legacy) return '';
+  if (l.status === 'รออนุมัติ') return ' · ⏳ รออนุมัติ' + (l.req ? ' (' + l.req + ')' : '');
+  if (l.decidedBy) { const t = String(l.decidedAt || ''); return ' · อนุมัติโดย ' + l.decidedBy + (t ? ' ' + (t.slice(0, 10) !== String(l.at || '').slice(0, 10) ? thShort(t.slice(0, 10)) + ' ' : '') + t.slice(11, 16) : ''); }
+  return l.self ? '' : ' (อนุมัติทันที)';
 }
 // "คำสั่งที่ ๓๘/๒๕๖๙ 📄" (มีลิงก์เฉพาะคนที่มีสิทธิ์เปิดไฟล์ — เซิร์ฟเวอร์ตัดลิงก์ของคนอื่นออกให้แล้ว)
 function ordLink(l) {
@@ -941,7 +1037,7 @@ function spareBar(d, hr) {
 function calCard() {
   const m = S.date.slice(0, 7), c = S.cal && S.cal[m];
   if (!c) { loadCal(m); return `<div class="card"><div class="eyebrow">ปฏิทินรายบุคคล</div><div class="loading"><span class="spin"></span>กำลังโหลด…</div></div>`; }
-  return heatCard(c);
+  return c.mine ? myCalCard(c, c.people[0]) : heatCard(c);
 }
 let calBusy = '';
 async function loadCal(m) {
