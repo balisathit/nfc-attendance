@@ -287,7 +287,7 @@ function botStatPrune_() {
 }
 const avg_ = a => a && a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
 const med_ = a => { if (!a || !a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
-const dm_ = t => { t = String(t); return +t.slice(8, 10) + '/' + +t.slice(5, 7) + ' ' + t.slice(11, 16); };   // 2026-12-26 10:41:02 → 26/12 10:41
+const dm_ = t => { t = t instanceof Date ? Utilities.formatDate(t, TZ, 'yyyy-MM-dd HH:mm') : String(t); return +t.slice(8, 10) + '/' + +t.slice(5, 7) + ' ' + t.slice(11, 16); };   // 2026-12-26 10:41:02 → 26/12 10:41
 // สรุปรายเดือน month = 'yyyy-MM'
 function botStats_(month) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
