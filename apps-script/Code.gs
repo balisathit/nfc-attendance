@@ -505,6 +505,7 @@ function doGet(e) {
       case 'whoami': return json_(whoami_(p));
       case 'logout': return json_(logout_(p));
       case 'logoutAll': return json_(logoutAll_(p));
+      case 'setMode': return json_(setModeApi_(p));
       case 'requestEdit': return write_(requestEdit_, p);
       case 'requests': return json_(requests_(p));
       case 'decideRequest': return write_(decideRequest_, p);
@@ -527,7 +528,7 @@ const ACT_LABEL = {
   setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
   requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา',
   setAcademic: 'ตั้งปีการศึกษา/ปิดภาค', delAcademic: 'ลบปีการศึกษา/ปิดภาค', setHolidays: 'วางวันหยุดหลายวัน',
-  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง', decideLeave: 'พิจารณาคำขอลา', setEarly: 'แจ้งขอกลับก่อน', clearEarly: 'ยกเลิกแจ้งกลับก่อน'
+  pwlock: 'พักรหัสสำรอง 15 นาที (ใส่ผิดหลายครั้ง)', logoutAll: 'ออกจากระบบทุกเครื่อง', setMode: 'สลับโหมดครู/แอดมิน', decideLeave: 'พิจารณาคำขอลา', setEarly: 'แจ้งขอกลับก่อน', clearEarly: 'ยกเลิกแจ้งกลับก่อน'
 };
 function act_(action, p, r) {
   const label = ACT_LABEL[action];
@@ -1593,7 +1594,7 @@ function setLeave_(p) {
     const set = {}; dates.forEach(d => { set[d] = 1; });
     deleteRows_(sh, r => set[dstr_(r[0])] && String(r[1]).trim() === key);     // 1 คน 1 รายการต่อวัน
     const now = nowText_();
-    pending = !ac.hr;
+    pending = !ac.hr || (ac.self && !p.__noPend);   // ลาของตัวเอง (รวมฝ่ายบุคคล/ผู้บริหาร/แอดมิน) รออนุมัติ · อนุมัติตัวเองได้
     if (pending) { const pr = PropertiesService.getScriptProperties(); req = 'L' + (Number(pr.getProperty('LEAVE_SEQ') || 0) + 1); pr.setProperty('LEAVE_SEQ', req.slice(1)); }
     const rows = dates.map(d => [d, key, person[P.NAME], ltype, part, String(p.note || '').slice(0, 200), String(ac.by || p.by || '').slice(0, 60), now, via, ac.self && !ac.hr, '',
                                  pending ? LEAVE_PENDING : 'อนุมัติ', req, pending ? '' : String(ac.by || p.by || '').slice(0, 60), pending ? '' : now]);
@@ -1705,8 +1706,8 @@ function upcomingLeave_(key, fromDay) {
   const out = [];
   Object.keys(lv).filter(id => id.slice(11) === key).sort().forEach(id => {
     const d = id.slice(0, 10), x = lv[id], g = out[out.length - 1];
-    if (g && g.type === x.type && g.part === x.part && g.at === x.at) g.to = d;
-    else out.push({ from: d, to: d, type: x.type, part: x.part, self: x.self });
+    if (g && g.type === x.type && g.part === x.part && g.at === x.at) { g.to = d; g.n++; }
+    else out.push({ from: d, to: d, n: 1, type: x.type, part: x.part, self: x.self, at: x.at, status: x.status, req: x.req });
   });
   return out;
 }
@@ -2427,7 +2428,7 @@ function admin_(p) {
       if (!u) throw new Error('ไม่พบผู้ใช้');
       if (p.del === '1') sh.deleteRow(u.row);
       else {
-        if (p.role) { if (!ROLE_TH[p.role]) throw new Error('บทบาทไม่ถูกต้อง'); sh.getRange(u.row, 5).setValue(ROLE_TH[p.role]); richMenuFor_(u.uid, p.role); }
+        if (p.role) { if (!ROLE_TH[p.role]) throw new Error('บทบาทไม่ถูกต้อง'); sh.getRange(u.row, 5).setValue(ROLE_TH[p.role]); if (p.role !== 'admin') PropertiesService.getScriptProperties().deleteProperty('TMODE_' + u.uid); richMenuFor_(u.uid, p.role === 'admin' && tmodeOn_(u.uid) ? 'teacher' : p.role); }
         if (p.status) { if (['ใช้งาน', 'ระงับ'].indexOf(p.status) < 0) throw new Error('สถานะไม่ถูกต้อง'); sh.getRange(u.row, 6).setValue(p.status); sh.getRange(u.row, 7).setValue(0); }
         const me = viewer_(p);
         sh.getRange(u.row, 10).setValue((me ? me.name : 'แอดมิน') + ' ' + nowText_());

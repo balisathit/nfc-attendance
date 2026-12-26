@@ -75,7 +75,7 @@ function sessUser_(tok) {
   const c = CacheService.getScriptCache(), ck = 'su:' + tok;
   let hit = c.get(ck);
   if (hit === 'x') return null;
-  if (hit) return JSON.parse(hit);
+  if (hit) return asMode_(JSON.parse(hit));
   const raw = PropertiesService.getScriptProperties().getProperty('ss:' + tok);
   let u = null;
   if (raw) {
@@ -83,7 +83,28 @@ function sessUser_(tok) {
     if (s0.e > Date.now()) u = users_().list.find(x => x.uid === s0.u && x.status === 'ใช้งาน' && personActive_(x.key)) || null;
   }
   c.put(ck, u ? JSON.stringify(u) : 'x', 120);
-  return u;
+  return asMode_(u);
+}
+/* โหมดครู (พักบทบาทแอดมิน) — เฉพาะแอดมิน · ระหว่างพัก หน้าเว็บและบอทถือเป็น "ครู" (เมนูครู · ลาของตัวเองรออนุมัติแบบครู)
+ * แต่ยังได้รับแจ้งตามบทบาทจริง (สรุปเช้า / เครื่องสแกนเงียบ) เพราะการส่งแจ้งอ่านบทบาทจากแท็บผู้ใช้โดยตรง
+ * รหัส ADMIN_PASSWORD ยังเข้าหน้าแอดมินได้ตามเดิม */
+function tmodeOn_(uid) { return !!uid && PropertiesService.getScriptProperties().getProperty('TMODE_' + uid) === '1'; }
+function asMode_(u) {
+  if (!u || u.role !== 'admin' || !tmodeOn_(u.uid)) return u;
+  return Object.assign({}, u, { role: 'teacher', realRole: 'admin', tmode: true });
+}
+function setMode_(u, mode, via) {
+  if (!u || (u.realRole || u.role) !== 'admin') throw new Error('สลับโหมดได้เฉพาะแอดมิน');
+  const on = mode === 'teacher', pr = PropertiesService.getScriptProperties();
+  if (on) pr.setProperty('TMODE_' + u.uid, '1'); else pr.deleteProperty('TMODE_' + u.uid);
+  try { richMenuFor_(u.uid, on ? 'teacher' : 'admin'); } catch (e) {}
+  act_('setMode', { __via: via || 'หน้าเว็บ', by: u.name, mode: on ? 'โหมดครู' : 'โหมดแอดมิน' }, { ok: true });
+  return { ok: true, mode: on ? 'teacher' : 'admin', me: me_(Object.assign({}, u, { role: 'admin', realRole: undefined, tmode: false })) };
+}
+function setModeApi_(p) {
+  const u = sessUser_(String(p.sess || ''));
+  if (!u) throw new Error('ยังไม่ได้เข้าสู่ระบบ');
+  return setMode_(u, p.mode === 'teacher' ? 'teacher' : 'admin', 'หน้าเว็บ');
 }
 /* กันเดารหัสสำรอง: ใส่รหัสผิด (คนละค่ากัน) เกิน PW_TRIES ครั้งใน 15 นาที → พักรหัสสำรองทั้งหมด 15 นาที (ล็อกอิน LINE ยังใช้ได้)
  * นับเฉพาะค่าที่ผิดแล้ว "ไม่ซ้ำ" — หน้าเว็บที่จำรหัสเก่าไว้แล้วส่งซ้ำ ๆ จะไม่ทำให้ล็อก · ไม่เก็บรหัสที่ใส่ (เก็บแค่ค่า hash) */
@@ -113,6 +134,7 @@ function viewer_(p) {
   let v = null;
   const u = sessUser_(String(p.sess || ''));
   if (u) v = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
+  if (u && u.tmode && p.apw && pwOk_(p.apw, set.ADMIN_PASSWORD, p)) v.role = 'admin';   // โหมดครูแต่ใส่รหัสแอดมินสำรอง = แอดมิน
   else if (pwOk_(p.apw, set.ADMIN_PASSWORD, p)) v = { role: 'admin', key: '', name: 'แอดมิน (รหัส)', via: 'pw' };
   else if (pwOk_(p.hpw, set.HR_PASSWORD, p)) v = { role: 'hr', key: '', name: 'ฝ่ายบุคคล (รหัส)', via: 'pw' };
   else if (pwOk_(p.pw, set.TEACHER_PASSWORD, p)) v = { role: 'teacher', key: '', name: '', via: 'pw' };
@@ -133,7 +155,7 @@ function checkHr_(p, roles) {
 }
 
 /* ========================= ล็อกอิน: actions ========================= */
-function me_(u) { return { uid: u.uid, key: u.key, name: u.name, role: u.role, roleTh: ROLE_TH[u.role], lineName: u.lineName }; }
+function me_(u) { u = asMode_(u); return { uid: u.uid, key: u.key, name: u.name, role: u.role, roleTh: ROLE_TH[u.role], lineName: u.lineName, realRole: u.realRole || u.role, tmode: !!u.tmode }; }
 function config_() {
   const s = settings_();
   return { ok: true, line: isLineOn_(), liffId: String(s.LIFF_ID || '').trim(), open: isOpen_(), logHr: String(s.LOG_FOR_HR).toUpperCase() === 'TRUE' };

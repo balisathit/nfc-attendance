@@ -372,7 +372,7 @@ async function authBoot() {
       AUTH.me = me0.me;                                   // ใช้ของที่จำไว้ก่อน แล้วตรวจเบื้องหลัง
       api({ action: 'whoami' }).then(w => {
         if (!w.me) { setSess(''); AUTH.me = null; MEM.clear(); headMe(); nav(); load({ fresh: true }); return; }
-        const changed = w.me.role !== AUTH.me.role || w.me.name !== AUTH.me.name;
+        const changed = w.me.role !== AUTH.me.role || w.me.name !== AUTH.me.name || !!w.me.tmode !== !!AUTH.me.tmode;
         AUTH.me = w.me; headMe(); if (changed) { MEM.clear(); nav(); load({ fresh: true }); }
       }).catch(() => {});
       return;
@@ -395,7 +395,7 @@ function headMe() {
   writeJ('nfc_me', AUTH.me && sess() ? { s: sess().slice(-12), me: AUTH.me } : null);
   const el = document.getElementById('mePill');
   if (!lineOn()) { el.innerHTML = ''; return; }
-  el.innerHTML = AUTH.me ? `<button class="pill me" id="meBtn">👤 ${esc(AUTH.me.name)} · ${esc(ROLE_NAME[AUTH.me.role] || '')}</button>`
+  el.innerHTML = AUTH.me ? `<button class="pill me" id="meBtn">👤 ${esc(AUTH.me.name)} · ${esc(ROLE_NAME[AUTH.me.role] || '')}${AUTH.me.tmode ? ' · พักบทบาทแอดมิน' : ''}</button>`
     : `<button class="pill ln" id="lnBtn">เข้าสู่ระบบด้วย LINE</button>`;
   if (AUTH.me) document.getElementById('meBtn').onclick = meModal; else document.getElementById('lnBtn').onclick = () => lineLogin(true);
   // ไอคอนบนหน้าจอโฮม: รอรับการล็อกอินจาก Safari
@@ -415,6 +415,9 @@ function meModal() {
   const me = AUTH.me, isAd = me.role === 'admin';
   const m = modal(`<div class="eyebrow">เข้าสู่ระบบด้วย LINE${me.lineName ? ' · ' + esc(me.lineName) : ''}</div><h2>${esc(me.name)}</h2>
     <p class="muted">บทบาท: <b>${esc(ROLE_NAME[me.role])}</b> · อยู่ในระบบ 30 วัน แล้วต่อให้เอง</p>
+    ${me.realRole === 'admin' ? `<div class="eyebrow" style="margin-top:12px">โหมดการใช้งาน</div>
+      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="btn sm ${me.tmode ? 'pri' : ''}" data-mode="teacher">👤 โหมดครู</button><button class="btn sm ${me.tmode ? '' : 'pri'}" data-mode="admin">🛠 โหมดแอดมิน</button></div>
+      <p class="muted small">โหมดครู = ใช้งานแบบครู (ไม่มีหน้าแอดมิน · ลาของตัวเองรออนุมัติ · เมนู LINE แบบครู) · ยังได้รับสรุปเช้าและแจ้งเครื่องสแกนตามปกติ · สลับในบอทได้ด้วยคำว่า โหมดครู / โหมดแอดมิน</p>` : ''}
     ${isAd ? `<div class="eyebrow" style="margin-top:12px">ดูในมุมมองของ… (ดูอย่างเดียว)</div><div class="row" style="flex-wrap:wrap;gap:6px">
       ${['teacher', 'mega', 'exec', 'hr'].map(r => `<button class="btn sm ${viewAs() === r ? 'pri' : ''}" data-as="${r}">${ROLE_NAME[r]}</button>`).join('')}
       ${viewAs() ? '<button class="btn sm" data-as="">ออกจากมุมมอง</button>' : ''}</div>` : ''}
@@ -422,6 +425,10 @@ function meModal() {
     <p class="muted small">"ออกจากทุกเครื่อง" ใช้เมื่อมือถือหายหรือเคยล็อกอินในเครื่องคนอื่น</p>`);
   m.querySelector('#loBtn').onclick = () => { m.remove(); logout(); };
   m.querySelector('#loAll').onclick = async () => { if (!confirm('ออกจากระบบทุกเครื่องที่ล็อกอินด้วย LINE นี้?')) return; try { await api({ action: 'logoutAll' }); } catch (e) {} m.remove(); logout(); };
+  m.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => {
+    if ((b.dataset.mode === 'teacher') === !!me.tmode) return;
+    try { const r = await api({ action: 'setMode', mode: b.dataset.mode }); AUTH.me = r.me; store('nfc_as', ''); m.remove(); MEM.clear(); S.edit = null; headMe(); nav(); load({ fresh: true });
+      toast(r.mode === 'teacher' ? 'เปลี่ยนเป็นโหมดครูแล้ว' : 'กลับเป็นโหมดแอดมินแล้ว'); } catch (e) { toast(e.message); } });
   m.querySelectorAll('[data-as]').forEach(b => b.onclick = () => { store('nfc_as', b.dataset.as); m.remove(); MEM.clear(); S.edit = null; nav(); load({ fresh: true }); });
 }
 function verifyModal(r, tok) {
@@ -501,7 +508,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-26';
+const WEB_VER = '2569-12-26b';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
