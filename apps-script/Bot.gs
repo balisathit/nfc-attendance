@@ -118,20 +118,22 @@ function botNotices_(u) {
   const pr = PropertiesService.getScriptProperties(), pk = 'bn:' + u.uid;
   let st = {}; try { st = JSON.parse(pr.getProperty(pk) || '{}'); } catch (e) {}
   const now = new Date(), today = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), hm = Utilities.formatDate(now, TZ, 'HH:mm');
-  if (st.d !== today) { st.d = today; st.k = []; }
+  if (st.d !== today) { st.d = today; st.k = []; st.t = 0; }
+  const checkDay = !st.t || now.getTime() - st.t > 30 * 60000;   // ตรวจลืมแตะ/ยังไม่แตะ คนละครั้งต่อ 30 นาที
+  if (checkDay) st.t = now.getTime();
   const out = [], once = (k, t) => { if (st.k.indexOf(k) < 0) { st.k.push(k); out.push(t); } };
   // 1) วันทำงานก่อนหน้า
-  const hmap = readHolidays_(addDays_(today, -10), today);
+  const hmap = checkDay ? readHolidays_(addDays_(today, -10), today) : {};
   let prev = '';
-  for (let i = 1; i <= 7 && !prev; i++) { const d = addDays_(today, -i); if (dayInfo_(d, hmap).work) prev = d; }
+  for (let i = 1; i <= 7 && !prev && checkDay; i++) { const d = addDays_(today, -i); if (dayInfo_(d, hmap).work) prev = d; }
   if (prev) {
-    const x = day_({ action: 'day', type: 'teacher', date: prev }).people.find(q => q.key === u.key);
+    const x = dayCached_(prev).people.find(q => q.key === u.key);
     if (x && !x.exempt && !x.offDuty && !x.act && x.in && !x.out && !(x.leave && x.leave.part !== 'ครึ่งเช้า'))
       once('out:' + prev, '⚠️ ' + thDate_(prev) + ' มีแตะเข้า ' + x.in + ' แต่ไม่มีแตะออก — ถ้าลืมแตะ ยื่นขอแก้เวลาบนเว็บได้');
   }
   // 2) วันนี้
-  if (dayInfo_(today, hmap).work && hm < '16:30') {
-    const x = day_({ action: 'day', type: 'teacher', date: today }).people.find(q => q.key === u.key);
+  if (checkDay && dayInfo_(today, hmap).work && hm < '16:30') {
+    const x = dayCached_(today).people.find(q => q.key === u.key);
     if (x && !x.exempt && !x.offDuty && !x.act && !x.in && !x.leave && hm > x.onTime)
       once('in:' + today, 'ℹ️ วันนี้ยังไม่เห็นท่านแตะบัตรเข้า (ถ้ามาแล้วแต่ลืมแตะ แตะได้เลย / ถ้าลา พิมพ์ ลาป่วย วันนี้)');
   }
@@ -219,7 +221,8 @@ function botEvent_(ev) {
     if (!botFlag_('MONDAY_GROUP')) return;                        // ยังไม่เปิดใช้ในกลุ่ม → เงียบ
     if (!ev.source.userId) return;
   } else if (ev.source.type !== 'user') return;
-  const u = asMode_(users_().list.find(x => x.uid === ev.source.userId));
+  const t0 = Date.now();
+  const u = asMode_(usersBot_().find(x => x.uid === ev.source.userId));
   if (ev.type === 'follow') return botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
     ? 'สวัสดีครับ ' + u.name + ' ผม MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
     : 'สวัสดีครับ ผม MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยครับ');
@@ -229,31 +232,34 @@ function botEvent_(ev) {
   if (inGroup && !hasQ) return;                                   // ในกลุ่มต้องขึ้นต้นด้วย ? · แชทส่วนตัวไม่ต้อง
   if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านครับ — กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
   VIEWER_ = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
-  try { users_().sh.getRange(u.row, 9).setValue(nowText_()); } catch (e) {}
   let ans;
   BOT_STAT_ = {};
   try { ans = botCommand_((hasQ ? text.slice(1) : text).trim(), u); } catch (e) { ans = '⚠️ ' + e.message; BOT_STAT_.err = true; }
-  try { botStatAdd_(u, inGroup, hasQ ? text.slice(1).trim() : text); } catch (e) {}
   let extra = '';
   if (!inGroup) { try { extra = botNotices_(u); } catch (e) {} }     // เรื่องค้างของคนนี้ แนบท้ายคำตอบ (ไม่กินโควตา)
   botReply_(ev.replyToken, ans, extra);
+  // ตอบไปแล้ว ค่อยทำงานหลังบ้าน (ไม่ให้ครูรอ)
+  const ms = Date.now() - t0;
+  try { users_().sh.getRange(u.row, 9).setValue(nowText_()); } catch (e) {}
+  try { botStatAdd_(u, inGroup, hasQ ? text.slice(1).trim() : text, ms); } catch (e) {}
 }
 
 // ---------- สถิติการใช้บอท (ดูได้เฉพาะแอดมิน · แท็บ บอท MONDAY) ----------
 // 1 ข้อความ = 1 แถว: เวลา · รหัส · ชื่อ · คำสั่ง · ช่องทาง · ผล · ข้อความ (เก็บเฉพาะที่บอทไม่เข้าใจ 30 ตัวอักษร · ลบทิ้งหลัง 30 วัน)
-const SH_BSTAT = 'สถิติบอท', BSTAT_HEADER = ['เวลา', 'รหัส', 'ชื่อ', 'คำสั่ง', 'ช่องทาง', 'ผล', 'ข้อความที่ไม่เข้าใจ'];
+const SH_BSTAT = 'สถิติบอท', BSTAT_HEADER = ['เวลา', 'รหัส', 'ชื่อ', 'คำสั่ง', 'ช่องทาง', 'ผล', 'ข้อความที่ไม่เข้าใจ', 'ใช้เวลา (ms)'];
 let BOT_STAT_ = {};
 const BOT_ALIAS = { 'help': 'ช่วยเหลือ', 'monday': 'ช่วยเหลือ', 'คำสั่ง': 'ช่วยเหลือ', '': 'ช่วยเหลือ', 'ลิงค์': 'ลิงก์', 'ใครยังไม่สแกน': 'ใครยังไม่สแกนวันนี้',
   'ใครยังไม่มา': 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่แตะ': 'ใครยังไม่สแกนวันนี้', 'วันลา': 'วันลาฉัน', 'ฉัน': 'เวลาฉัน', 'คำขอค้าง': 'คำขอลา', 'สรุป': 'สรุปวันนี้' };
-function botStatAdd_(u, inGroup, text) {
+function botStatAdd_(u, inGroup, text, ms) {
   let c = BOT_STAT_.cmd || '';
   if (/^(ขอ)?(ลิงก์|ลิงค์|ลิ้งค์|ลิ้งก์|link|เว็บ|เวบ|url)/.test(c)) c = 'ลิงก์';
   c = BOT_ALIAS[c] !== undefined ? BOT_ALIAS[c] : c;
   const unk = !!BOT_STAT_.unk;
   if (unk) c = '(ไม่เข้าใจ)';
   const sh = ensureSheet_(SH_BSTAT, BSTAT_HEADER, 'A:B');
+  if (sh.getLastColumn() < BSTAT_HEADER.length) sh.getRange(1, 1, 1, BSTAT_HEADER.length).setValues([BSTAT_HEADER]).setFontWeight('bold');
   sh.appendRow([nowText_(), u.key || '', u.name || '', c, inGroup ? 'กลุ่ม' : 'ส่วนตัว', unk ? 'ไม่เข้าใจ' : BOT_STAT_.err ? 'ผิดพลาด' : 'ตอบได้',
-                unk ? cellSafe_(String(text).slice(0, 30)) : '']);
+                unk ? cellSafe_(String(text).slice(0, 30)) : '', Number(ms) || '']);
 }
 // ลบข้อความที่ไม่เข้าใจที่เก่ากว่า 30 วัน (เหลือแค่จำนวน) — เรียกจาก backupNightly
 function botStatPrune_() {
@@ -266,14 +272,16 @@ function botStatPrune_() {
   if (n) sh.getRange(2, 7, v.length, 1).setValues(v.map(r => [r[6]]));
   return n;
 }
+const avg_ = a => a && a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : 0;
+const med_ = a => { if (!a || !a.length) return 0; const b = a.slice().sort((x, y) => x - y); return b[Math.floor(b.length / 2)]; };
 const dm_ = t => { t = String(t); return +t.slice(8, 10) + '/' + +t.slice(5, 7) + ' ' + t.slice(11, 16); };   // 2026-12-26 10:41:02 → 26/12 10:41
 // สรุปรายเดือน month = 'yyyy-MM'
 function botStats_(month) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   month = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : today.slice(0, 7);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_BSTAT);
-  const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 7).getValues() : [];
-  const cmd = {}, ppl = {}, day = {}, unk = [], months = {};
+  const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues() : [];
+  const cmd = {}, ppl = {}, day = {}, unk = [], months = {}, cms = {}, msAll = [];
   let total = 0, nUnk = 0, nGrp = 0;
   rows.forEach(r => {
     const d = dstr_(r[0]); if (!d) return;
@@ -281,6 +289,7 @@ function botStats_(month) {
     if (d.slice(0, 7) !== month) return;
     total++; day[d] = (day[d] || 0) + 1;
     const c = String(r[3] || '-'); cmd[c] = (cmd[c] || 0) + 1;
+    const ms = Number(r[7]); if (ms > 0) { msAll.push(ms); (cms[c] = cms[c] || []).push(ms); }
     const k = String(r[1] || r[2]); if (!ppl[k]) ppl[k] = { name: String(r[2] || r[1]), n: 0, last: '' }; ppl[k].n++; ppl[k].last = dm_(r[0]);
     if (r[5] === 'ไม่เข้าใจ') { nUnk++; if (r[6]) unk.push({ at: dm_(r[0]), name: String(r[2]), text: String(r[6]) }); }
     if (r[4] === 'กลุ่ม') nGrp++;
@@ -288,7 +297,8 @@ function botStats_(month) {
   const sortN = o => Object.keys(o).map(k => ({ k, n: o[k] })).sort((a, b) => b.n - a.n);
   return { ok: true, month, months: Object.keys(months).sort().reverse(), total, unknown: nUnk, group: nGrp,
            people: Object.keys(ppl).map(k => ppl[k]).sort((a, b) => b.n - a.n),
-           cmds: sortN(cmd).map(x => ({ cmd: x.k, n: x.n })), days: Object.keys(day).sort().map(d => ({ d, n: day[d] })),
+           cmds: sortN(cmd).map(x => ({ cmd: x.k, n: x.n, ms: avg_(cms[x.k]) })), msAvg: avg_(msAll), msMed: med_(msAll), msMax: msAll.length ? Math.max(...msAll) : 0,
+           slow: Object.keys(cms).map(k => ({ cmd: k, ms: avg_(cms[k]), n: cms[k].length })).sort((a, b) => b.ms - a.ms).slice(0, 5), days: Object.keys(day).sort().map(d => ({ d, n: day[d] })),
            unk: unk.reverse().slice(0, 50), since: rows.length ? dstr_(rows[0][0]) : '' };
 }
 
@@ -523,7 +533,7 @@ function botCommand_(cmd, u) {
 
   if (head === 'เวลาฉัน' || head === 'ฉัน') {
     const date = botDate_(rest.join(' ')) || today;
-    const d = day_({ action: 'day', type: 'teacher', date });
+    const d = dayCached_(date);
     const x = d.people.find(q => q.key === u.key);
     if (!x) return 'ไม่พบข้อมูลของท่านในวันที่ ' + thDate_(date);
     return '🕘 ' + u.name + ' · ' + thDate_(date) + '\nเข้า ' + (x.in || '–') + (x.inNote ? ' (' + x.inNote + ')' : '') +
@@ -543,7 +553,7 @@ function botCommand_(cmd, u) {
       note.push(w);
     }
     if (!on && !leave) {
-      const d = day_({ action: 'day', type: 'teacher', date });
+      const d = dayCached_(date);
       const t = '⏰ เวลางาน ' + thDate_(date) + '\nตรงเวลาถึง ' + d.dayTimes.on + ' · เลิกงาน ' + d.dayTimes.leave +
         (d.dayTimes.custom ? '\n(ตั้งเฉพาะวันนี้' + (d.dayTimes.note ? ': ' + d.dayTimes.note : '') + ')' : '\n(เวลาปกติ)') + (d.workday ? '' : '\nไม่ใช่วันทำงาน');
       if (WT_ROLES.indexOf(u.role) < 0) return t;
@@ -557,7 +567,7 @@ function botCommand_(cmd, u) {
     const wtp = { __internal: true, __via: 'MONDAY', date, on: on || cur.on || '', leave: leave || cur.leave || '', note: note.join(' '), by };
     setWorkTime_(wtp); act_('setWorkTime', wtp, {});
     bump_();
-    const d = day_({ action: 'day', type: 'teacher', date });
+    const d = dayCached_(date);
     return '✅ ตั้งเวลางาน ' + thDate_(date) + '\nตรงเวลาถึง ' + d.dayTimes.on + ' · เลิกงาน ' + d.dayTimes.leave + (note.length ? '\nเหตุผล: ' + note.join(' ') : '') + '\nสั่งโดย ' + u.name;
   }
 
@@ -571,7 +581,7 @@ function botCommand_(cmd, u) {
 
   if (/^ใครยังไม่(สแกน|มา|แตะ)/.test(head) || head === 'ใครยังไม่สแกนวันนี้') {
     botNeed_(u, BOT_SEE);
-    const d = day_({ action: 'day', type: 'teacher', date: today });
+    const d = dayCached_(today);
     if (!d.workday) return 'วันนี้ไม่ใช่วันทำงาน' + (d.holiday ? ' (' + d.holiday + ')' : '');
     const miss = d.people.filter(x => !x.in && !x.leave && !x.offDuty && !x.exempt), lv = d.people.filter(x => !x.in && x.leave);
     return '🔎 ยังไม่สแกน ' + thDate_(today) + ' · ' + miss.length + ' คน\n' + (miss.map((x, i) => (i + 1) + '. ' + x.name).join('\n') || 'มาครบแล้ว 🎉') +
@@ -581,7 +591,7 @@ function botCommand_(cmd, u) {
   if (/^ใครมาสาย/.test(head)) {
     botNeed_(u, BOT_SEE);
     const date = botDate_(rest.join(' ')) || today;
-    const d = day_({ action: 'day', type: 'teacher', date });
+    const d = dayCached_(date);
     const late = d.people.filter(x => x.in && x.inNote !== 'ตรงเวลา').sort((a, b) => a.in.localeCompare(b.in));
     return '⏱ มาสาย ' + thDate_(date) + ' · ' + late.length + ' คน (ตรงเวลาถึง ' + d.dayTimes.on + ')\n' +
       (late.map((x, i) => (i + 1) + '. ' + x.name + ' ' + x.in + (x.inNote === 'มาหลังเที่ยง' ? ' (หลังเที่ยง)' : '')).join('\n') || 'ไม่มีใครสาย 👍');
@@ -681,7 +691,7 @@ function botCommand_(cmd, u) {
     let time = '';
     const note = rest.filter(w => { if (!time && botTime_(w.replace(/น\.?$/, ''))) { time = botTime_(w.replace(/น\.?$/, '')); return false; } return !/^(วันนี้|เวลา|ตอน)$/.test(w); });
     if (!time) return 'รูปแบบ: ขอกลับก่อน 14.30 เหตุผล\nเช่น ขอกลับก่อน 14.30 ไปหาหมอ\nยกเลิก: ขอกลับก่อน ยกเลิก';
-    const d = day_({ action: 'day', type: 'teacher', date: today });
+    const d = dayCached_(today);
     const me = d.people.find(q => q.key === u.key);
     if (!d.workday || (me && me.offDuty)) return 'วันนี้ไม่ใช่วันทำงานของท่าน ไม่ต้องแจ้งครับ';
     if (me && time >= me.leaveTime) return 'เวลา ' + time + ' ไม่ก่อนเวลาเลิกงาน (' + me.leaveTime + ') ไม่ต้องแจ้งครับ';
@@ -709,7 +719,7 @@ function botCommand_(cmd, u) {
   if (head === 'สรุปวันนี้' || head === 'สรุป') {
     botNeed_(u, BOT_SEE);
     const date = botDate_(rest.join(' ')) || today;
-    const d = day_({ action: 'day', type: 'teacher', date });
+    const d = dayCached_(date);
     if (!d.workday) return thDate_(date) + ' ไม่ใช่วันทำงาน' + (d.holiday ? ' (' + d.holiday + ')' : '');
     const hm = Utilities.formatDate(new Date(), TZ, 'HH:mm');
     return attendText_(d, date, date < today || hm >= '15:00' ? 'evening' : 'morning');
@@ -718,7 +728,7 @@ function botCommand_(cmd, u) {
   if (/^ใครลา/.test(head)) {
     botNeed_(u, BOT_SEE);
     const date = botDate_(rest.join(' ')) || today;
-    const d = day_({ action: 'day', type: 'teacher', date });
+    const d = dayCached_(date);
     const lv = d.people.filter(x => x.leave);
     const via = l => l.self ? 'ลงเอง' + (l.via ? ' ผ่าน ' + l.via : '') : (l.by ? 'ลงโดย ' + l.by : '');
     return '📝 ลา/ไปราชการ ' + thDate_(date) + ' · ' + lv.length + ' คน\n' +
@@ -729,7 +739,7 @@ function botCommand_(cmd, u) {
   if (/^ใครกลับก่อน/.test(head)) {
     botNeed_(u, BOT_SEE);
     const date = botDate_(rest.join(' ')) || today;
-    const d = day_({ action: 'day', type: 'teacher', date });
+    const d = dayCached_(date);
     const er = readEarly_(date, date);
     const out = d.people.filter(x => x.out && x.outNote === 'กลับก่อนเวลา');
     const asked = d.people.filter(x => er[date + '|' + x.key] && out.indexOf(x) < 0);
@@ -740,7 +750,7 @@ function botCommand_(cmd, u) {
 
   if (/^ใครอยู่/.test(head)) {
     botNeed_(u, BOT_SEE);
-    const d = day_({ action: 'day', type: 'teacher', date: today });
+    const d = dayCached_(today);
     const inn = d.people.filter(x => x.in && !x.out && !x.act);
     return '🏫 อยู่โรงเรียนตอนนี้ (แตะเข้าแล้ว ยังไม่แตะออก) · ' + inn.length + ' คน\n' + (inn.map((x, i) => (i + 1) + '. ' + x.name + ' (เข้า ' + x.in + ')').join('\n') || 'ไม่มี') +
       '\n\n* นับจากการแตะบัตร คนที่ออกไปโดยไม่แตะยังนับว่าอยู่';

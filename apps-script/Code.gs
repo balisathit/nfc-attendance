@@ -177,6 +177,15 @@ function settings_() {
 // แคชผลลัพธ์ 5 นาที — ทุกการแตะบัตร/บันทึกจากเว็บ/บอท ล้างแคชทันที (bump_) · แก้ในชีตโดยตรง → กดรีเฟรชบนเว็บ
 const CACHE_SEC = 300;
 const cacheKey_ = p => 'r' + cacheVer_() + '|' + ['action', 'date', 'month', 'from', 'to', 'type'].map(x => p[x] || '').join('|');
+// รายงานรายวัน (ข้อมูลเต็ม) จากแคชเดียวกับหน้าเว็บ/ตัวอุ่นเครื่อง — บอทใช้แทนการคำนวณใหม่ทุกข้อความ
+function dayCached_(date) {
+  const p = { action: 'day', type: 'teacher', date }, c = CacheService.getScriptCache(), k = cacheKey_(p);
+  let s = null; try { s = c.get(k); } catch (e) {}
+  if (s) return JSON.parse(s);
+  const o = day_(p);
+  try { const j = JSON.stringify(o); if (j.length < 95000) c.put(k, j, CACHE_SEC); } catch (e) {}
+  return o;
+}
 function cacheVer_() { return CacheService.getScriptCache().get('ver') || '0'; }
 function bump_() { try { CacheService.getScriptCache().put('ver', Date.now() + '-' + Math.floor(Math.random() * 1e6), 21600); } catch (e) {} }
 function cached_(p, fn) {
@@ -2425,6 +2434,7 @@ function admin_(p) {
     } else if (op === 'cleartest') {
       deleteRows_(SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LOG), r => String(r[9]).indexOf('(ทดสอบ)') >= 0);
     } else if (op === 'setuser') {
+      usersDirty_();
       const { sh, list } = users_();
       const u = list.find(x => x.uid === String(p.uid || ''));
       if (!u) throw new Error('ไม่พบผู้ใช้');

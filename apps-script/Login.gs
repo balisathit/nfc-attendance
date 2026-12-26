@@ -181,7 +181,17 @@ function claim_(p) {
   const o = JSON.parse(v);
   return { ok: true, sess: o.sess, me: o.me };
 }
+// รายชื่อผู้ใช้ LINE สำหรับบอท เก็บแคช 2 นาที (ล้างทันทีเมื่อมีล็อกอิน/ยืนยันตัวตน/แอดมินแก้ผู้ใช้)
+function usersBot_() {
+  const c = CacheService.getScriptCache();
+  try { const h = c.get('ubot'); if (h) return JSON.parse(h); } catch (e) {}
+  const list = users_().list;
+  try { const j = JSON.stringify(list); if (j.length < 95000) c.put('ubot', j, 120); } catch (e) {}
+  return list;
+}
+function usersDirty_() { try { CacheService.getScriptCache().remove('ubot'); } catch (e) {} }
 function login_(p) {
+  usersDirty_();
   const L = lineVerify_(p.idToken);
   const { sh, list } = users_();
   const u = list.find(x => x.uid === L.sub);
@@ -203,7 +213,7 @@ function verify_(p) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    hashPhones_();
+    hashPhones_(); usersDirty_();
     const { sh, list } = users_();
     let u = list.find(x => x.uid === L.sub);
     if (u && u.status === 'ใช้งาน') return { ok: true, sess: newSession_(u.uid), me: me_(u) };
