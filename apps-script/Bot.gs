@@ -127,6 +127,36 @@ function botReply_(replyToken, ans, extra) {
 }
 /* เรื่องค้างของคนที่ทักบอท (แทนการส่งเตือนเอง ซึ่งกินโควตา) — แต่ละเรื่องแสดงครั้งเดียว
  * 1) วันทำงานก่อนหน้า แตะเข้าแต่ไม่แตะออก  2) วันนี้เลยเวลาเข้างานแล้วยังไม่แตะเข้า  3) มีคนแก้/ลงข้อมูลของท่าน (จาก Log) */
+// ---------- คำเรียกผู้ใช้ ----------
+// ผอ. → "พระอาจารย์ ผอ." (เป็นพระ) / "ผอ." · ครูพระ → "พระอาจารย์" · ครูฆราวาส → "ครู" + ชื่อเล่น (ไม่มี = ชื่อจริง)
+function callName_(u) {
+  if (!u) return 'ท่าน';
+  const c = CacheService.getScriptCache();
+  let map = null; try { map = JSON.parse(c.get('cname') || 'null'); } catch (e) {}
+  if (!map) {
+    map = {};
+    try { peopleRows_().rows.forEach(r => { const k = personKey_(r); if (k) map[k] = callOf_(String(r[P.NAME] || ''), String(r[P.NICK] || ''), String(r[P.GROUP] || '')); }); } catch (e) {}
+    try { c.put('cname', JSON.stringify(map), 1800); } catch (e) {}
+  }
+  return map[u.key] || callOf_(String(u.name || ''), '', '');
+}
+function callOf_(name, nick, pos) {
+  name = name.trim(); nick = nick.trim().replace(/^(คุณ)?ครู\s*/, '');
+  const monk = /^พระ/.test(name);
+  const dir = (/ผู้อำนวยการ|^ผอ/.test(pos.trim()) && !/รอง/.test(pos)) || /^ผอ\.?\s*[^ก-๙]*[ก-๙]/.test(name) && !/^รอง/.test(name);
+  if (dir) return monk ? 'พระอาจารย์ ผอ.' : 'ผอ.';
+  if (monk) return 'พระอาจารย์';
+  const first = name.replace(/^(นางสาว|นาง|นาย|น\.ส\.|ครู|ดร\.|ว่าที่\s*ร\.?ต\.?)\s*/g, '').split(/\s+/)[0];
+  return 'ครู' + (nick || first || '');
+}
+// เปลี่ยน "ท่าน" ในคำตอบเป็นคำเรียกของคนนั้น
+function callYou_(ans, u) {
+  const n = callName_(u), f = t => String(t).replace(/ท่าน/g, n);
+  if (!ans) return ans;
+  if (typeof ans === 'string') return f(ans);
+  if (ans.text) ans.text = f(ans.text);
+  return ans;
+}
 function botNotices_(u) {
   if (!u || !u.key) return '';
   const pr = PropertiesService.getScriptProperties(), pk = 'bn:' + u.uid;
@@ -238,7 +268,7 @@ function botEvent_(ev) {
   const t0 = Date.now();
   const u = asMode_(usersBot_().find(x => x.uid === ev.source.userId));
   if (ev.type === 'follow') return botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
-    ? 'สวัสดีค่ะ ' + u.name + ' หนู MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
+    ? 'สวัสดีค่ะ ' + callName_(u) + ' หนู MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
     : 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยค่ะ');
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const text = String(ev.message.text || '').trim();
@@ -251,6 +281,7 @@ function botEvent_(ev) {
   try { ans = botCommand_((hasQ ? text.slice(1) : text).trim(), u); } catch (e) { ans = '⚠️ ' + e.message; BOT_STAT_.err = true; }
   let extra = '';
   if (!inGroup) { try { extra = botNotices_(u); } catch (e) {} }     // เรื่องค้างของคนนี้ แนบท้ายคำตอบ (ไม่กินโควตา)
+  try { ans = callYou_(ans, u); extra = callYou_(extra, u); } catch (e) {}
   botReply_(ev.replyToken, ans, extra);
   // ตอบไปแล้ว ค่อยทำงานหลังบ้าน (ไม่ให้ครูรอ)
   const ms = Date.now() - t0;
@@ -1094,7 +1125,7 @@ function aiAssist_(text, u) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd EEEE');
   const sys = [
     'คุณคือ MONDAY ผู้ช่วยในไลน์ของโรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่ (โรงเรียนพระปริยัติธรรม ผู้ใช้มีทั้งพระสงฆ์และฆราวาส) ดูแลระบบลงเวลาและช่วยเปิด/ค้นหนังสือในระบบสารบรรณ',
-    'บุคลิก: เด็กผู้หญิง สุภาพ อ่อนน้อม แทนตัวเองว่า "หนู" ลงท้าย "ค่ะ" (คำถามลงท้าย "คะ") ห้ามใช้ ครับ/ผม/ครับผม · เรียกผู้ใช้ว่า "ท่าน" · ตอบกระชับ',
+    'บุคลิก: เด็กผู้หญิง สุภาพ อ่อนน้อม แทนตัวเองว่า "หนู" ลงท้าย "ค่ะ" (คำถามลงท้าย "คะ") ห้ามใช้ ครับ/ผม/ครับผม · เรียกผู้ใช้ว่า "' + callName_(u) + '" (ครูพระเรียก พระอาจารย์ · ผอ. เรียก ผอ. · ครูฆราวาสเรียก ครู+ชื่อ) · ตอบกระชับ',
     'ในแชทส่วนตัวไม่ต้องให้ผู้ใช้พิมพ์ ? นำหน้า · ถ้าจะแนะนำคำสั่ง ให้ตอบเป็น type command (ระบบจะขึ้นปุ่มให้กดเอง) ไม่ต้องเขียนคำสั่งในข้อความ',
     'เรื่องสารบรรณ: ทำได้แค่ ดูหนังสือที่ออกเลข/ค้นหนังสือ/คำสั่งล่าสุด/หนังสือถึงฉัน และเปิดหน้าในระบบสารบรรณ (ขอเลข ถึงฉัน ค้นเอกสาร คำสั่ง ประกาศ) — การออกเลขทำในหน้าเว็บสารบรรณเท่านั้น ให้ใช้คำสั่ง "สารบรรณ ขอเลข" เพื่อขึ้นปุ่มเปิดหน้าขอเลข',
     'หน้าที่: แปลข้อความของผู้ใช้เป็น "คำสั่ง" ของบอทจากรายการด้านล่าง หรือถ้าเป็นคำถามเรื่องระเบียบ/วิธีใช้ ให้ตอบจาก "ความรู้" เท่านั้น',

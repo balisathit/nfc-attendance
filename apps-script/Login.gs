@@ -198,7 +198,7 @@ function usersBot_() {
   try { const j = JSON.stringify(list); if (j.length < 95000) c.put('ubot', j, 120); } catch (e) {}
   return list;
 }
-function usersDirty_() { try { CacheService.getScriptCache().remove('ubot'); } catch (e) {} }
+function usersDirty_() { try { CacheService.getScriptCache().remove('ubot'); CacheService.getScriptCache().remove('cname'); } catch (e) {} }
 function login_(p) {
   usersDirty_();
   const L = lineVerify_(p.idToken);
