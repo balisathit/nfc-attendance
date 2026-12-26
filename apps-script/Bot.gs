@@ -733,7 +733,7 @@ function botCommand_(cmd, u) {
     const via = l => l.self ? 'ลงเอง' + (l.via ? ' ผ่าน ' + l.via : '') : (l.by ? 'ลงโดย ' + l.by : '');
     return '📝 ลา/ไปราชการ ' + thDate_(date) + ' · ' + lv.length + ' คน\n' +
       (lv.map((x, i) => (i + 1) + '. ' + x.name + ' · ' + x.leave.type + (x.leave.part !== 'เต็มวัน' ? ' ' + x.leave.part : '') +
-        (x.leave.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ ' + x.leave.req : '') + (x.leave.note ? ' · ' + x.leave.note : '') + (via(x.leave) ? '\n   (' + via(x.leave) + ')' : '') + (x.leave.warn ? '\n   ⚠ ' + x.leave.warn : '')).join('\n') || 'ไม่มีใครลา');
+        (x.leave.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ ' + x.leave.req : '') + (x.leave.order ? ' · คำสั่งที่ ' + x.leave.order : '') + (x.leave.note ? ' · ' + x.leave.note : '') + (via(x.leave) ? '\n   (' + via(x.leave) + ')' : '') + (x.leave.warn ? '\n   ⚠ ' + x.leave.warn : '')).join('\n') || 'ไม่มีใครลา');
   }
 
   if (/^ใครกลับก่อน/.test(head)) {

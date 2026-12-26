@@ -180,6 +180,8 @@ table.t td.nmc{min-width:170px}
 /* ผู้ดูแลระบบ */
 footer{text-align:center;color:var(--mute);font-size:13.5px;margin:6px 0 0}
 footer button{font:inherit;font-size:13.5px;background:none;border:0;color:var(--pd);text-decoration:underline;cursor:pointer}
+.dto{display:block;width:100%;text-align:left;font:inherit;background:#fff;border:0;border-bottom:1.5px dashed var(--line);padding:9px 4px;cursor:pointer}.dto:hover{background:var(--goldt)}
+#dtL,.dtp{max-height:42vh;overflow:auto}.dtp label{display:flex;gap:10px;align-items:center;padding:5px 2px;cursor:pointer}.sheet .dtp input,.sheet #dtR{flex:0 0 auto;width:18px;height:18px;min-height:0;margin:0;padding:0}.sheet h2 a,.crow b a{color:var(--pd)}
 .modal{position:fixed;inset:0;background:rgba(42,31,37,.45);z-index:40;display:grid;place-items:center;padding:16px}
 .sheet{background:#fff;border:var(--bw) solid var(--ink);border-radius:24px;box-shadow:var(--sh);width:min(520px,100%);max-height:90vh;overflow:auto;padding:18px}
 .sheet h2{margin-bottom:8px}
@@ -264,6 +266,15 @@ function role() { return viewAs() || (AUTH.me && AUTH.me.role) || (hpw() ? 'hr' 
 function canHr() { return !lineOn() || ['hr', 'exec', 'admin'].includes(role()) || (!!hpw() && !viewAs()); }
 function canWT() { return isHr() || (['exec', 'mega'].includes(role()) && !viewAs()); }
 const ROLE_NAME = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
+/* มาจากระบบสารบรรณ (?next=sarabun): ล็อกอินเสร็จแล้วพากลับไป · จำไว้ 10 นาที เพราะ LINE อาจส่งกลับมาแท็บใหม่ */
+try { if (/[?&]next=sarabun\b/.test(decodeURIComponent(location.search))) localStorage.setItem('nfc_next', String(Date.now())); } catch (e) {}
+function goNext() {
+  let t = 0; try { t = +localStorage.getItem('nfc_next') || 0; } catch (e) {}
+  if (!t || !AUTH.me || !sess() || HO_IN) return false;
+  try { localStorage.removeItem('nfc_next'); } catch (e) {}
+  if (Date.now() - t > 600000) return false;
+  location.replace('/sarabun/'); return true;
+}
 /* ไอคอนบนหน้าจอโฮม (standalone): LINE ส่งกลับไป Safari ไม่กลับเข้าไอคอน → ส่งต่อการล็อกอินผ่านรหัส ho */
 const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
 const HO_IN = (() => { try {                     // Safari ที่ LINE ส่งกลับมา: เก็บ ho ไว้ก่อน LIFF ล้างที่อยู่เว็บ
@@ -343,6 +354,7 @@ function loginDone(r) {
   const first = !AUTH.me;
   if (r.handoff) { try { sessionStorage.removeItem('nfc_ho_in'); } catch (e) {} setTimeout(hoDoneModal, 400); }
   setSess(r.sess); AUTH.me = r.me;
+  if (goNext()) return;
   if (first && /\bLine\//i.test(navigator.userAgent)) setTimeout(() => toast('เข้าสู่ระบบแล้ว ✓ กลับไปพิมพ์ "ช่วยเหลือ" ในแชท MONDAY ได้เลย'), 300);
   try { localStorage.setItem('nfc_line', '1'); } catch (e) {}
   MEM.clear(); headMe(); nav(); load({ fresh: true });
@@ -508,7 +520,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-26d';
+const WEB_VER = '2569-12-26f';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -769,6 +781,11 @@ function lvWho(l) {
   const at = l.at ? ' ' + l.at.slice(11, 16) : '';
   return (l.self ? 'ลงเอง' : 'ลงโดย ' + (l.by || '-')) + (l.via ? ' ผ่าน ' + l.via : '') + at;
 }
+// "คำสั่งที่ ๓๘/๒๕๖๙ 📄" (มีลิงก์เฉพาะคนที่มีสิทธิ์เปิดไฟล์ — เซิร์ฟเวอร์ตัดลิงก์ของคนอื่นออกให้แล้ว)
+function ordLink(l) {
+  const t = 'คำสั่งที่ ' + esc(l.order);
+  return l.orderUrl ? `<a href="${esc(l.orderUrl)}" target="_blank" rel="noopener">${t} 📄</a>` : t;
+}
 const CLS = n => n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a';
 function renderDay(d) {
   const t = today(), past = S.date < t, future = S.date > t;
@@ -799,7 +816,7 @@ function renderDay(d) {
     const mk = (on, k) => on ? `<sup title="${k === 'x' ? 'ยกเว้นลงเวลา' : k === 'a' ? 'วันกิจกรรม · นับว่ามา' : 'ฝ่ายบุคคลแก้เวลา'}">${k === 'x' ? '★' : k === 'a' ? '🎉' : '✎'}</sup>` : '';
     let cells;
     if (p.leave && !p.in) {
-      cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc(lvWho(p.leave) + (p.leave.note ? ' · ' + p.leave.note : ''))}">${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}${p.leave.warn ? '<sup title="' + esc(p.leave.warn) + '">⚠</sup>' : ''}${p.leave.status === 'รออนุมัติ' ? '<sup title="รออนุมัติ ' + esc(p.leave.req || '') + '">⏳</sup>' : ''}</div>`;
+      cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc((p.leave.order ? 'คำสั่งที่ ' + p.leave.order + (p.leave.orderSubj ? ' ' + p.leave.orderSubj : '') + ' · ' : '') + lvWho(p.leave) + (p.leave.note ? ' · ' + p.leave.note : ''))}">${p.leave.orderUrl ? `<a href="${esc(p.leave.orderUrl)}" target="_blank" rel="noopener" style="color:inherit" aria-label="เปิดไฟล์คำสั่งที่ ${esc(p.leave.order)}">` : ''}${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}${p.leave.orderUrl ? ' 📄</a>' : ''}${p.leave.warn ? '<sup title="' + esc(p.leave.warn) + '">⚠</sup>' : ''}${p.leave.status === 'รออนุมัติ' ? '<sup title="รออนุมัติ ' + esc(p.leave.req || '') + '">⏳</sup>' : ''}</div>`;
     } else {
       const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.act, 'a') || mk(p.manual && p.manual.in, 'm')}</div>`
         : p.offDuty ? `<div class="tc none" title="วันนี้ไม่มีเวร (${esc(p.sched)})">ไม่มีเวร</div>`
@@ -809,7 +826,7 @@ function renderDay(d) {
       cells = inC + outC;
     }
     return `<div class="r1 ${ed ? 'ed' : ''}"><div class="no">${i + 1}</div>
-      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.sched ? ' · ' + esc(p.sched.replace(/\d\d:\d\d-\d\d:\d\d/g, '')) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${hr && p.leave && (p.leave.self || p.leave.via) ? ' · ' + esc(lvWho(p.leave)) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key && !x.returned); return l ? ' · 🎫 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
+      <div class="nm1" title="${esc(p.name + ' · ' + p.group)}">${esc(p.name)}<small>${esc(p.group)}${p.own ? ' · ⏱ ' + esc(p.onTime) + '–' + esc(p.leaveTime) : ''}${p.sched ? ' · ' + esc(p.sched.replace(/\d\d:\d\d-\d\d:\d\d/g, '')) : ''}${p.leave && p.in ? ' · ' + esc(p.leave.type) : ''}${p.leave && p.leave.order ? ' · ' + ordLink(p.leave) : ''}${hr && p.leave && (p.leave.self || p.leave.via) ? ' · ' + esc(lvWho(p.leave)) : ''}${(() => { const l = d.spares && d.spares.loans.find(x => x.teacherKey === p.key && !x.returned); return l ? ' · 🎫 ' + esc(l.spareName.replace('บัตร', '')) : ''; })()}</small></div>
       ${cells}${hr ? `<button class="more ${ed ? 'on' : ''}" data-ed="${esc(p.key)}" aria-label="แก้ไข ${esc(p.name)}">${ed ? '×' : '⋯'}</button>`
         : AUTH.me && !viewAs() && p.key === AUTH.me.key && !future ? `<button class="more" data-req="${esc(p.key)}" title="ขอแก้เวลา" aria-label="ขอแก้เวลาของฉัน">✎</button>` : '<span></span>'}
       ${ed ? editor(p) : ''}</div>`;
@@ -959,6 +976,7 @@ function editor(p) {
     <div class="choices">${ch(d.leaveParts || [], r.part, 'lp')}</div>
     <div class="row"><label class="small">ถึงวันที่ (ลาหลายวัน) <input type="date" id="lvTo" value="${esc(r.lto || S.date)}" min="${S.date}"></label><span class="muted small">ข้ามวันหยุด/วันพระ/วันที่ไม่มีเวรให้เอง</span></div>
     <div class="row"><input id="lvNote" placeholder="หมายเหตุ (ถ้ามี) เช่น อบรมที่ สพท." value="${esc(r.lnote)}">${by}</div>
+    ${p.leave && p.leave.order ? `<div class="small">${ordLink(p.leave)} · บันทึกทับหรือลบตรงนี้ มีผลเฉพาะคนนี้วันนี้</div>` : ''}
     ${p.leave && (p.leave.by || p.leave.via) ? `<div class="muted small">${esc(lvWho(p.leave))}${p.leave.warn ? ' · ⚠ ' + esc(p.leave.warn) : ''}</div>` : ''}
     <div class="row">${save('lvSave', 'บันทึกการลา')}<button class="btn sm" id="edCancel">ยกเลิก</button>${p.leave ? '<button class="linkbtn" id="lvClear">ลบรายการลา</button>' : ''}</div></div>`;
 }
@@ -1099,13 +1117,13 @@ function renderLeave(d) {
     <div class="choices">${(d.parts || []).map(x => `<button class="${f.part === x ? 'on' : ''}" data-lfp="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="row"><label class="small">ตั้งแต่ <input type="date" id="lfFrom" value="${esc(f.from)}" min="${esc(d.backLimit || '')}"></label><label class="small">ถึง <input type="date" id="lfTo" value="${esc(f.to)}" min="${esc(f.from)}"></label></div>
     <div class="row"><input id="lfNote" placeholder="เหตุผล เช่น ไปงานบวชญาติ / ไม่สบาย" value="${esc(f.note)}" style="flex:1 1 260px"><button class="btn pri" id="lfSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'แจ้งลา'}</button></div>
-    <p class="muted small" style="margin:6px 0 0">ลงย้อนหลังได้ไม่เกิน ${d.back} วันทำการ (ถึง ${d.backLimit ? thDate(d.backLimit) : '-'}) · ข้ามวันหยุด/วันพระให้เอง · ลากิจ ครั้งละไม่เกิน ${d.max['ลากิจ']} วัน · ลากิจพิเศษ ไม่เกิน ${d.max['ลากิจพิเศษ']} วัน · ไปราชการ ฝ่ายบุคคลเป็นคนลง · พิมพ์ใน MONDAY ก็ได้ เช่น "ลาป่วย วันนี้"</p></div>`;
+    <p class="muted small" style="margin:6px 0 0">ลงย้อนหลังได้ไม่เกิน ${d.back} วันทำการ (ถึง ${d.backLimit ? thDate(d.backLimit) : '-'}) · ข้ามวันหยุด/วันพระให้เอง · ลากิจ ครั้งละไม่เกิน ${d.max['ลากิจ']} วัน · ลากิจพิเศษ ไม่เกิน ${d.max['ลากิจพิเศษ']} วัน · ไปราชการ ครูลงเองไม่ได้ · พิมพ์ใน MONDAY ก็ได้ เช่น "ลาป่วย วันนี้"</p></div>`;
   const tot = me ? me.tot : null;
   const sum = me ? `<div class="card"><div class="eyebrow">ปีการศึกษา ${y ? esc(y.year) + ' · ' + thShort(y.from) + ' – ' + thShort(y.to) : '-'} · ช่วงปิดภาคไม่นับ</div><h2>ยอดลาของฉัน</h2>
     <div class="stats"><div class="st">ลาป่วย <b>${fmt(tot['ลาป่วย'])}/${q.sick}</b>${bar(tot['ลาป่วย'], q.sick)}</div><div class="st">ลากิจ + กิจพิเศษ <b>${fmt(me.biz)}/${q.biz}</b>${bar(me.biz, q.biz)}</div>
       <div class="st">ลากิจ <b>${fmt(tot['ลากิจ'])}</b></div><div class="st">ลากิจพิเศษ <b>${fmt(tot['ลากิจพิเศษ'])}</b></div>${tot['ลาคลอด'] ? `<div class="st">ลาคลอด <b>${fmt(tot['ลาคลอด'])}</b></div>` : ''}${tot['ไปราชการ'] ? `<div class="st">ไปราชการ <b>${fmt(tot['ไปราชการ'])}</b></div>` : ''}</div>
     ${me.groups.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รายละเอียด</th><th></th></tr></thead><tbody>${me.groups.map(g => `<tr><td style="white-space:nowrap">${thShort(g.from)}${g.to !== g.from ? ' – ' + thShort(g.to) : ''}${g.n > 1 ? ` <span class="muted small">(${g.n} วัน)</span>` : ''}</td>
-      <td><b>${esc(g.type)}</b>${g.part !== 'เต็มวัน' ? ' · ' + esc(g.part) : ''}${g.status === 'รออนุมัติ' ? ' <span class="chip l">⏳ รออนุมัติ</span>' : ''}</td><td class="muted small">${esc(g.note || '')}${g.note ? ' · ' : ''}${esc(lvWho(g))}${g.warn ? ' · ⚠ ' + esc(g.warn) : ''}</td>
+      <td><b>${esc(g.type)}</b>${g.part !== 'เต็มวัน' ? ' · ' + esc(g.part) : ''}${g.status === 'รออนุมัติ' ? ' <span class="chip l">⏳ รออนุมัติ</span>' : ''}</td><td class="muted small">${g.order ? ordLink(g) + (g.orderSubj ? ' ' + esc(g.orderSubj) : '') + ' · ' : ''}${esc(g.note || '')}${g.note ? ' · ' : ''}${esc(lvWho(g))}${g.warn ? ' · ⚠ ' + esc(g.warn) : ''}</td>
       <td class="num">${g.self && g.from > t ? `<button class="linkbtn" data-lvc="${g.from}|${g.to}">ยกเลิก</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">ยังไม่มีการลาในปีนี้</div>'}</div>` : '';
   const all = hr && d.all ? `<div class="card"><div class="eyebrow">ฝ่ายบุคคล · ผู้บริหาร · ปีการศึกษา ${y ? esc(y.year) : '-'}</div><h2>ยอดลาทุกคน</h2>
     <div class="scroll"><table class="t"><thead><tr><th>ชื่อ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลากิจพิเศษ</th><th class="num">กิจ+พิเศษ</th><th class="num">ลาคลอด</th><th class="num">ไปราชการ</th></tr></thead><tbody>
@@ -1119,7 +1137,102 @@ function renderLeave(d) {
       <div class="muted small">${esc(x.note || '')}${x.note ? ' · ' : ''}ผ่าน ${esc(x.via || 'หน้าเว็บ')} ${esc((x.at || '').slice(5, 16))}${x.warn ? '<br>⚠ ' + esc(x.warn) : ''}</div>
       <div class="row" style="gap:8px;margin-top:6px"><button class="btn sm pri" data-lvok="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>✅ อนุมัติ</button><button class="btn sm" data-lvno="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>ไม่อนุมัติ</button></div></div>`).join('')
       : '<div class="empty">ไม่มีคำขอลาที่รออนุมัติ 👍</div>'}</div>` : '';
-  return pd + form + sum + all;
+  return pd + dutyCard(d) + form + sum + all;
+}
+
+/* ================= ไปราชการตามคำสั่ง (แอดมิน = งานสารบรรณ) ================= */
+const dutyDays = x => thShort(x.from) + (x.to !== x.from ? ' – ' + thShort(x.to) : '') + (x.part !== 'เต็มวัน' ? ' · ' + x.part : '');
+function dutyCard(d) {
+  if (!d.duty || !isAdminLine()) return '';
+  const row = x => `<div class="crow"><div><b>${ordLink({ order: x.order, orderUrl: x.url })}</b> <span class="small">${esc(dutyDays(x))}</span>
+      <div class="small">${esc(x.subj)}</div><div class="muted small">${x.people.length} คน: ${x.people.map(p => esc(p.name)).join(', ')}${x.note ? ' · ' + esc(x.note) : ''}</div></div>
+      <div class="acts"><button class="btn sm" data-dted="${esc(x.id)}">แก้ไข</button><button class="linkbtn" data-dtdel="${esc(x.id)}">ยกเลิกทั้งคำสั่ง</button></div></div>`;
+  const t = today(), now = d.duty.filter(x => x.to >= t), old = d.duty.filter(x => x.to < t);
+  return `<div class="card"><div class="eyebrow">แอดมิน · เลือกคำสั่งจากทะเบียนสารบรรณ</div><h2>📄 ไปราชการตามคำสั่ง</h2>
+    <button class="btn pri" id="dtNew">ลงไปราชการตามคำสั่ง</button>
+    ${now.length ? `<div style="margin-top:8px">${now.map(row).join('')}</div>` : '<p class="muted small" style="margin:8px 0 0">ยังไม่มีรายการของวันนี้หรือล่วงหน้า</p>'}
+    ${old.length ? `<details style="margin-top:8px"><summary class="small">ที่ผ่านมาแล้ว ${old.length} รายการ (6 เดือน)</summary>${old.map(row).join('')}</details>` : ''}</div>`;
+}
+// หน้าต่าง 3 ขั้น: เลือกคำสั่ง → คนและวันที่ → ตรวจแล้วบันทึก · ed = รายการเดิมที่กำลังแก้
+function dutyModal(ed) {
+  const m = modal('<div id="dtB"></div>'), B = m.querySelector('#dtB');
+  m.onclick = e => { if (e.target.hasAttribute('data-x')) m.remove(); };   // แตะพื้นหลังไม่ปิด กันข้อมูลที่กรอกหาย
+  const q = s => B.querySelector(s), all = ((S.data && S.data.all) || []).map(p => ({ key: p.key, name: p.name }));
+  if (ed) ed.people.forEach(p => { if (!all.some(a => a.key === p.key)) all.push({ key: p.key, name: p.name }); });
+  const f = ed ? { id: ed.id, no: ed.order, subj: ed.subj, url: ed.url, keys: new Set(ed.people.map(p => p.key)), from: ed.from, to: ed.to, part: ed.part, note: ed.note }
+    : { id: '', keys: new Set(), from: today(), to: today(), part: 'เต็มวัน', note: '' };
+  const err = e => { const x = q('#dtErr'); if (x) x.innerHTML = `<div class="msg err">${esc(e.message)}</div>`; };
+  const wait = t => { B.innerHTML = `<p><span class="spin"></span>${t}</p>`; };
+  let orders = [], term = '';
+  const ar = x => String(x).replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0x0E50).toLowerCase();
+  async function pick(fresh) {
+    wait('กำลังอ่านทะเบียนสารบรรณ…');
+    try { orders = (await api({ action: 'dutyOrders', fresh: fresh ? '1' : '' })).orders; }
+    catch (e) { B.innerHTML = `<h2>เลือกคำสั่ง</h2><div class="msg err">${esc(e.message)}</div><button class="btn sm" id="dtRe">ลองใหม่</button>`; q('#dtRe').onclick = () => pick(true); return; }
+    drawPick();
+  }
+  function drawPick() {
+    B.innerHTML = `<div class="eyebrow">ขั้นที่ 1 จาก 3</div><h2>เลือกคำสั่ง</h2>
+      <div class="row"><input id="dtQ" placeholder="ค้นเลขที่หรือเรื่อง เช่น 38 / แนะแนว" value="${esc(term)}"><button class="btn sm" id="dtRe">อ่านทะเบียนใหม่</button></div><div id="dtL"></div>`;
+    const list = () => {
+      const w = ar(term).trim(), L = orders.filter(o => !w || ar(o.no + ' ' + o.subj).includes(w));
+      q('#dtL').innerHTML = L.map(o => `<button class="dto" data-o="${esc(o.id)}"><b>${esc(o.no)}</b>${/^\d{4}-\d\d-\d\d$/.test(o.date) ? ` <span class="muted small">${thShort(o.date)}</span>` : ''}${o.url ? '' : ' <span class="chip l">ยังไม่มีไฟล์</span>'}<br><span class="small">${esc(o.subj)}</span></button>`).join('') || '<div class="empty">ไม่พบคำสั่ง</div>';
+      B.querySelectorAll('[data-o]').forEach(b => b.onclick = () => {
+        const o = orders.find(x => x.id === b.dataset.o);
+        if (f.oid !== o.id) f.keys = new Set(o.keys);
+        Object.assign(f, { oid: o.id, no: o.no, subj: o.subj, url: o.url, pre: o.keys.length, act: !!o.a1 });
+        if (o.a1) { f.from = o.a1; f.to = o.a2 || o.a1; } drawForm();
+      });
+    };
+    q('#dtQ').oninput = e => { term = e.target.value; list(); };
+    q('#dtRe').onclick = () => pick(true);
+    list();
+  }
+  function drawForm() {
+    B.innerHTML = `<div class="eyebrow">${ed ? 'แก้ไข' : 'ขั้นที่ 2 จาก 3'}</div><h2>${ordLink({ order: f.no, orderUrl: f.url })}</h2><p class="small" style="margin:0 0 8px">${esc(f.subj)}</p>
+      <div class="row"><label class="small">ตั้งแต่ <input type="date" id="dtF" value="${esc(f.from)}"></label><label class="small">ถึง <input type="date" id="dtT" value="${esc(f.to)}"></label></div>
+      ${f.act ? '<p class="muted small" style="margin:0 0 6px">วันที่เติมจาก "วันปฏิบัติ" ในทะเบียนสารบรรณ</p>' : ''}
+      <div class="choices">${['เต็มวัน', 'ครึ่งเช้า', 'ครึ่งบ่าย'].map(x => `<button data-p="${x}" class="${f.part === x ? 'on' : ''}">${x}</button>`).join('')}</div>
+      <div class="row"><input id="dtN" maxlength="200" placeholder="หมายเหตุ (ถ้ามี) เช่น สถานที่" value="${esc(f.note)}"></div>
+      <div class="eyebrow">ใครไป · เลือกแล้ว <span id="dtC">${f.keys.size}</span> คน</div>
+      ${!ed && f.pre ? '<p class="muted small" style="margin:0">ติ๊กให้ก่อนจากช่อง "ผู้รับผิดชอบ" ในทะเบียน ตรวจอีกครั้งก่อนไปต่อ</p>' : ''}
+      <div class="dtp">${all.map(p => `<label><input type="checkbox" value="${esc(p.key)}" ${f.keys.has(p.key) ? 'checked' : ''}>${esc(p.name)}</label>`).join('')}</div>
+      <div id="dtErr"></div><div class="row">${ed ? '' : '<button class="btn" id="dtBk">← เลือกคำสั่งอื่น</button>'}<button class="btn pri" id="dtGo">ตรวจก่อนบันทึก</button></div>`;
+    thaiDates(B);
+    const keep = () => { f.from = q('#dtF').value; f.to = q('#dtT').value; f.note = q('#dtN').value.trim(); };
+    q('#dtF').addEventListener('change', () => { if (q('#dtT').value < q('#dtF').value) { q('#dtT').value = q('#dtF').value; q('#dtT').dispatchEvent(new Event('input')); } });
+    B.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { f.part = b.dataset.p; B.querySelectorAll('[data-p]').forEach(x => x.classList.toggle('on', x === b)); });
+    B.querySelectorAll('.dtp input').forEach(c => c.onchange = () => { c.checked ? f.keys.add(c.value) : f.keys.delete(c.value); q('#dtC').textContent = f.keys.size; });
+    if (q('#dtBk')) q('#dtBk').onclick = () => { keep(); drawPick(); };
+    q('#dtGo').onclick = async () => {
+      keep();
+      if (!f.from || !f.to) return err(new Error('เลือกวันที่ให้ครบ'));
+      if (!f.keys.size) return err(new Error('เลือกคนที่ไปราชการอย่างน้อย 1 คน'));
+      q('#dtGo').disabled = true; q('#dtGo').innerHTML = '<span class="spin"></span>กำลังตรวจ';
+      try { drawSum(await api(prm('checkDuty'))); } catch (e) { drawForm(); err(e); }
+    };
+  }
+  const prm = action => ({ action, id: f.id, oid: f.oid || '', keys: [...f.keys].join('|'), from: f.from, to: f.to, part: f.part, note: f.note });
+  function drawSum(r) {
+    const clash = r.people.filter(p => p.clash.length), none = r.people.filter(p => !p.n);
+    B.innerHTML = `<div class="eyebrow">${ed ? 'แก้ไข · ' : 'ขั้นที่ 3 จาก 3 · '}ตรวจก่อนบันทึก</div><h2>คำสั่งที่ ${esc(r.order)}</h2>
+      <p style="margin:0 0 8px"><b>${esc(dutyDays(r))}</b>${f.note ? ' · ' + esc(f.note) : ''}</p>
+      ${r.holiday ? '<div class="msg" style="background:var(--goldt)">วันที่เลือกไม่ใช่วันทำงาน ลงได้แต่ไม่นับเป็นวันทำงาน</div>' : ''}
+      <div>${r.people.map(p => `<div class="small" style="padding:2px 0">• ${esc(p.name)} <span class="muted">${p.n} วัน</span></div>`).join('')}</div>
+      ${none.length ? `<p class="small">⚠ ไม่มีวันทำงานในช่วงนี้ จะไม่ถูกลง: ${none.map(p => esc(p.name)).join(', ')}</p>` : ''}
+      ${clash.length ? `<div class="msg" style="background:var(--goldt)"><b>มีรายการเดิมอยู่แล้ว</b>${clash.map(p => `<div class="small">${esc(p.name)}: ${p.clash.map(c => thShort(c.d) + ' ' + esc(c.type) + (c.part !== 'เต็มวัน' ? ' ' + esc(c.part) : '') + (c.order ? ' (คำสั่งที่ ' + esc(c.order) + ')' : '')).join(', ')}</div>`).join('')}
+        <label class="small" style="display:flex;gap:8px;align-items:center;margin-top:6px"><input type="checkbox" id="dtR">แทนที่รายการเดิมด้วยไปราชการ (ไม่ติ๊ก = คงของเดิมไว้ ข้ามวันนั้น)</label></div>` : ''}
+      <div id="dtErr"></div><div class="row"><button class="btn" id="dtBk">← กลับไปแก้</button><button class="btn pri" id="dtSv">บันทึก</button></div>`;
+    q('#dtBk').onclick = drawForm;
+    q('#dtSv').onclick = async () => {
+      const b = q('#dtSv'); b.disabled = true; b.innerHTML = '<span class="spin"></span>กำลังบันทึก';
+      try {
+        const x = await api(Object.assign(prm('setDuty'), { replace: q('#dtR') && q('#dtR').checked ? '1' : '' }));
+        m.remove(); MEM.stale(); load({ fresh: true }); toast('บันทึกแล้ว · คำสั่งที่ ' + x.order + ' · ' + x.names.length + ' คน');
+      } catch (e) { b.disabled = false; b.textContent = 'บันทึก'; err(e); }
+    };
+  }
+  if (ed) drawForm(); else pick();
 }
 function renderHol(d) {
   const t = today();
@@ -1317,6 +1430,10 @@ function bindPage() {
   if ($('mFines')) $('mFines').onclick = () => { S.mFines = true; load(); };
   if ($('mBack')) $('mBack').onclick = () => { S.mFines = false; load(); };
   if ($('fPrint')) $('fPrint').onclick = () => window.print();
+  // ไปราชการตามคำสั่ง
+  if ($('dtNew')) $('dtNew').onclick = () => dutyModal();
+  document.querySelectorAll('[data-dted]').forEach(b => b.onclick = () => dutyModal(S.data.duty.find(x => x.id === b.dataset.dted)));
+  document.querySelectorAll('[data-dtdel]').forEach(b => b.onclick = () => { const x = S.data.duty.find(y => y.id === b.dataset.dtdel); if (confirm('ยกเลิกไปราชการ คำสั่งที่ ' + x.order + '\n' + dutyDays(x) + ' · ' + x.people.length + ' คน\n\nรายการของทุกคนในคำสั่งนี้จะถูกลบ')) write({ action: 'clearDuty', id: x.id }); });
   // วันลา
   document.querySelectorAll('[data-lft]').forEach(b => b.onclick = () => { lvKeep(); S.lvForm.type = b.dataset.lft; render(); });
   document.querySelectorAll('[data-lfp]').forEach(b => b.onclick = () => { lvKeep(); S.lvForm.part = b.dataset.lfp; render(); });
@@ -1483,6 +1600,8 @@ function adminPanel(body, getApw) {
         <div class="row"><button class="btn sm" id="xT" ${r.testCount ? '' : 'disabled'}>ลบข้อมูลทดสอบ (${r.testCount} แถว)</button></div>` : ''}
         <hr><div class="eyebrow">📜 หน้า Log กิจกรรม</div>
         <label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" id="lgFlag" ${r.logHr ? 'checked' : ''}>เปิดให้ฝ่ายบุคคลและผู้บริหารดูหน้า Log ด้วย <span class="muted">(แอดมินดูได้เสมอ · ระบบบันทึกตลอดไม่ว่าเปิดหรือปิด)</span></label>
+        ${r.sarabun ? `<hr><div class="eyebrow">📄 ทะเบียนสารบรรณ (ไปราชการตามคำสั่ง · อ่านอย่างเดียว)</div>
+        <div class="row"><input id="sbId" value="${esc(r.sarabun)}" aria-label="ลิงก์หรือ ID ชีตทะเบียนสารบรรณ"><button class="btn sm" id="sbSv">บันทึก</button></div>` : ''}
         <hr>${r.open ? '<button class="btn pri" id="goLive">เปิดใช้งานจริง</button>' : '<button class="btn" id="goTest">กลับเป็นโหมดทดสอบ</button>'}
         <p class="muted small">รหัสดูรายงาน ฝ่ายบุคคล และผู้ดูแล ใช้เป็นทางสำรองตอนฉุกเฉิน · ปกติใช้ล็อกอิน LINE</p></section>
         <section data-sec="dev">${devBox(r) || '<p class="muted">ยังไม่มีเครื่องส่งสถานะเข้ามา</p>'}</section>
@@ -1502,6 +1621,7 @@ function adminPanel(body, getApw) {
       if (g('sT')) g('sT').onclick = () => g('tT').value && call({ op: 'testtime', value: g('tT').value }).then(() => { MEM.stale(); load({ fresh: true }); });
       if (g('cT')) g('cT').onclick = () => call({ op: 'testtime', value: '' }).then(() => { MEM.stale(); load({ fresh: true }); });
       if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.stale(); load({ fresh: true }); });
+      if (g('sbSv')) g('sbSv').onclick = () => g('sbId').value.trim() && call({ op: 'sarabun', value: g('sbId').value.trim() });
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
       if (g('bsBox')) botStatsUI(g('bsBox'), '', getApw);
@@ -1633,7 +1753,7 @@ function bindUsers(body, call) {
 }
 
 nav();
-authBoot().then(() => { headMe(); nav(); load(); });
+authBoot().then(() => { if (goNext()) return; headMe(); nav(); load(); });
 </script>
 </body>
 </html>

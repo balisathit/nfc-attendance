@@ -65,7 +65,7 @@ const SH_ADJ = 'ปรับปรุงเวลา';
 const ADJ_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'เวลาเข้า', 'เวลาออก', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก'];
 const IN_GAP_MIN = 10;                     // แตะออกได้เมื่อห่างจากเวลาเข้าอย่างน้อยเท่านี้ (นาที)
 const PAIR_MIN = 10;                       // "รอผูกบัตร" ที่ตั้งจากหน้าเว็บ หมดอายุใน 10 นาที
-const LEAVE_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'ประเภท', 'ช่วง', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก', 'ช่องทาง', 'ลงเอง', 'คำเตือน', 'สถานะ', 'เลขที่คำขอ', 'พิจารณาโดย', 'พิจารณาเมื่อ'];
+const LEAVE_HEADER = ['วันที่', 'รหัส', 'ชื่อ', 'ประเภท', 'ช่วง', 'หมายเหตุ', 'บันทึกโดย', 'เวลาบันทึก', 'ช่องทาง', 'ลงเอง', 'คำเตือน', 'สถานะ', 'เลขที่คำขอ', 'พิจารณาโดย', 'พิจารณาเมื่อ', 'เลขคำสั่ง', 'ลิงก์ไฟล์คำสั่ง', 'เรื่องคำสั่ง'];
 const LEAVE_PENDING = 'รออนุมัติ';   // ครูลงเอง → รออนุมัติ (นับเป็นลาไปก่อน ไม่ขึ้นขาด) · ฝ่ายบุคคล/ผู้บริหาร/แอดมินลง → อนุมัติเลย · ไม่อนุมัติ = ลบออก
 const HOL_HEADER = ['วันที่', 'ชื่อวันหยุด', 'บันทึกโดย', 'เวลาบันทึก'];
 const LEAVE_TYPES = ['ลาป่วย', 'ลากิจ', 'ลากิจพิเศษ', 'ลาคลอด', 'ไปราชการ'];   // ไปราชการ/อบรม ไม่นับเป็นลาและไม่นับเป็นขาด
@@ -81,6 +81,7 @@ const LEAVE_PARTS = ['เต็มวัน', 'ครึ่งเช้า', '�
 const LOG_HEADER = ['เวลาบันทึก', 'วันที่', 'เวลา', 'UID', 'ชื่อ', 'ประเภท', 'ตำแหน่ง/ชั้น', 'สถานะ', 'หมายเหตุ', 'เครื่อง', 'รหัส'];
 const LOGC = 11;                           // จำนวนคอลัมน์ที่อ่านจากแท็บบันทึกเวลา
 
+const SARABUN_ID = '1uzlq43yF37Ro8M6THcOd9sjmXAXIkBW4rPZUPS9AY7Y';   // ทะเบียนสารบรรณ (อ่านอย่างเดียว)
 const DEFAULT_SETTINGS = [
   ['DEVICE_KEY', '', 'รหัสลับของเครื่องสแกน (ใส่ใน config.h ของ ESP32 ให้ตรงกัน)'],
   ['TEACHER_PASSWORD', '', 'รหัสผ่านดูหน้าสรุปของครู'],
@@ -101,6 +102,7 @@ const DEFAULT_SETTINGS = [
   ['SUANDOK_SHEET_ID', '1G5WzCqBNI-D4l1aJl0-3jmPv3LMYqokQ80_hN66QPW8', 'หน้า "สอนสวนดอก": ID ของชีตห้องเรียนออนไลน์ (แท็บ วันเรียน / ตารางเรียน / สลับสอน)'],
   ['SUANDOK_IN', '09:00', 'สอนสวนดอก: แตะเข้าไม่เกินเวลานี้ = ตรงเวลา (ใช้ทุกคนทุกวัน)'],
   ['SUANDOK_OUT', '15:30', 'สอนสวนดอก: แตะออกก่อนเวลานี้ = กลับก่อนเวลา'],
+  ['SARABUN_SHEET_ID', SARABUN_ID, 'ไปราชการตามคำสั่ง: ID ของชีตทะเบียนสารบรรณ (แท็บ Database) · ระบบอ่านอย่างเดียว'],
   ['LINE_CHANNEL_ID', '', 'ล็อกอิน LINE: Channel ID ของช่อง LINE Login (ไม่ใช่รหัสลับ)'],
   ['LIFF_ID', '', 'ล็อกอิน LINE: LIFF ID ของแอปที่ชี้มาหน้าเว็บรายงาน · ว่าง = ยังไม่เปิดล็อกอิน LINE'],
   ['ADMIN_LINE_IDS', '', 'LINE userId ของแอดมินคนแรก (คั่นด้วย ,) · ล็อกอินครั้งแรกได้บทบาทแอดมินทันที ไม่ต้องใส่เลขยืนยัน'],
@@ -149,7 +151,7 @@ function setup() {
   s.getRange('B:B').setNumberFormat('@');
   s.getRange(1, 1, 1, 3).setFontWeight('bold').setBackground('#e2e8f0');
   s.autoResizeColumns(1, 3);
-  ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
+  leaveSheet_();
   ensureSheet_(SH_HOL, HOL_HEADER, 'A:A');
   ensureSheet_(SH_EVT, EVT_HEADER, 'B:B');
   ensureLoanSheet_();
@@ -280,6 +282,18 @@ function ensureSheet_(name, header, textCols) {
   }
   return sh;
 }
+// แท็บการลา: มีหัวตารางครบทุกคอลัมน์เสมอ (รุ่นเก่ามี 15 คอลัมน์ → เติมคอลัมน์คำสั่งให้เอง)
+let LEAVE_OK_ = false;
+function leaveSheet_() {
+  const sh = ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
+  if (!LEAVE_OK_) {
+    const n = LEAVE_HEADER.length, max = sh.getMaxColumns();
+    if (max < n) sh.insertColumnsAfter(max, n - max);
+    if (String(sh.getRange(1, n).getValue()) !== LEAVE_HEADER[n - 1]) sh.getRange(1, 1, 1, n).setValues([LEAVE_HEADER]).setFontWeight('bold').setBackground('#e2e8f0');
+    LEAVE_OK_ = true;
+  }
+  return sh;
+}
 function isOpen_() { return String(settings_().OPEN_MODE || '').trim().toUpperCase() === 'TRUE'; }
 
 function isoDate_(s) { return /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? s : ''; }
@@ -303,7 +317,7 @@ function personKey_(r) { return String(r[P.CODE] || '').trim() || String(r[P.NAM
 
 // การลา/ไปราชการ ในช่วงวันที่ → { 'YYYY-MM-DD|key': {type, part, note, by} }
 function readLeave_(fromStr, toStr) {
-  const sh = ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
+  const sh = leaveSheet_();
   const out = {};
   if (sh.getLastRow() < 2) return out;
   sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_HEADER.length).getValues().forEach(r => {
@@ -313,7 +327,8 @@ function readLeave_(fromStr, toStr) {
     out[d + '|' + String(r[1]).trim()] = { type: ty, part: String(r[4] || 'เต็มวัน'), note: String(r[5] || ''), by: String(r[6] || ''),
       at: r[7] instanceof Date ? Utilities.formatDate(r[7], TZ, 'yyyy-MM-dd HH:mm') : String(r[7] || '').slice(0, 16),
       via: String(r[8] || ''), self: r[9] === true || String(r[9]).toUpperCase() === 'TRUE', warn: String(r[10] || ''),
-      status: String(r[11] || '').trim() || 'อนุมัติ', req: String(r[12] || ''), decidedBy: String(r[13] || '') };
+      status: String(r[11] || '').trim() || 'อนุมัติ', req: String(r[12] || ''), decidedBy: String(r[13] || ''),
+      order: String(r[15] || ''), orderUrl: driveUrl_(r[16]), orderSubj: String(r[17] || '') };
   });
   return out;
 }
@@ -482,6 +497,10 @@ function doGet(e) {
       case 'myLeave': return json_(myLeave_(p));
       case 'pendingLeave': return json_(pendingLeaveApi_(p));
       case 'decideLeave': return write_(decideLeave_, p);
+      case 'dutyOrders': checkHr_(p, ['admin']); return json_({ ok: true, orders: dutyOrders_(p.fresh === '1') });
+      case 'checkDuty': return json_(checkDuty_(p));
+      case 'setDuty': return write_(setDuty_, p);
+      case 'clearDuty': return write_(clearDuty_, p);
       case 'academic': return json_(academic_(p));
       case 'setAcademic': return write_(setAcademic_, p);
       case 'delAcademic': return write_(delAcademic_, p);
@@ -533,7 +552,7 @@ function write_(fn, p) { const r = fn(p); bump_(); act_(p.action, p, r); return 
 // เก็บในแท็บ log (เครื่อง = หน้าเว็บ / MONDAY) · ไม่เก็บรหัสผ่าน/โทเคน/เลข 4 ตัวท้าย
 const WEB_DEVS = ['หน้าเว็บ', 'MONDAY'];
 const ACT_LABEL = {
-  setLeave: 'ลงลา', clearLeave: 'ยกเลิกลา', setAdjust: 'แก้เวลา / ติ๊กมา', clearAdjust: 'ยกเลิกการแก้เวลา',
+  setLeave: 'ลงลา', clearLeave: 'ยกเลิกลา', setDuty: 'ลงไปราชการตามคำสั่ง', clearDuty: 'ยกเลิกไปราชการทั้งคำสั่ง', setAdjust: 'แก้เวลา / ติ๊กมา', clearAdjust: 'ยกเลิกการแก้เวลา',
   setHoliday: 'ตั้งวันพิเศษ', clearHoliday: 'ยกเลิกวันพิเศษ', setWorkTime: 'ตั้งเวลางานรายวัน', clearWorkTime: 'ยกเลิกเวลางานรายวัน',
   setPair: 'ผูกบัตร (รอแตะ)', cancelPair: 'ยกเลิกรอผูกบัตร', setLoan: 'ยืมบัตรสำรอง', returnLoan: 'คืนบัตรสำรอง', addSpare: 'เพิ่มบัตรสำรอง',
   requestEdit: 'ส่งคำขอแก้เวลา', decideRequest: 'พิจารณาคำขอแก้เวลา',
@@ -551,6 +570,7 @@ function act_(action, p, r) {
       case 'setLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : '') + ' · ' + (LEAVE_OLD[p.ltype] || p.ltype || '') + ' ' + (p.part || '') + (p.note ? ' · ' + p.note : '') + (r && r.warn && r.warn.length ? ' · ⚠ ' + r.warn.join(' / ') : '') + (r && r.pending ? ' · รออนุมัติ ' + r.req : ''); break;
       case 'clearLeave': who = nm(p.key); d = D(p.from || p.date) + (p.to && p.to !== (p.from || p.date) ? '–' + D(p.to) : ''); break;
       case 'decideLeave': who = r && r.name || ''; d = 'คำขอ ' + (r && r.id || p.id) + ' · ' + (r ? r.type + (r.part !== 'เต็มวัน' ? ' ' + r.part : '') + ' ' + D(r.from) + (r.to !== r.from ? '–' + D(r.to) : '') : '') + ' · ' + (p.ok === '1' ? '✅ อนุมัติ' : '❌ ไม่อนุมัติ (ลบออก)') + (p.note ? ' · ' + p.note : ''); break;
+      case 'setDuty': case 'clearDuty': who = r.names.join(', '); d = 'คำสั่งที่ ' + r.order + ' · ' + D(r.from) + (r.to !== r.from ? '–' + D(r.to) : '') + (r.part && r.part !== 'เต็มวัน' ? ' ' + r.part : '') + (r.edited ? ' · แก้ไข' : ''); break;
       case 'setEarly': who = nm(p.key); d = D(p.date) + ' · ' + (p.time || '') + (p.note ? ' · ' + p.note : ''); break;
       case 'clearEarly': who = nm(p.key); d = D(p.date); break;
       case 'clearAdjust': who = nm(p.key); d = D(p.date); break;
@@ -590,6 +610,7 @@ function adminAct_(p, r) {
     else if (op === 'archive') { what = 'ปิดปีข้อมูล'; d = 'ย้ายข้อมูลก่อน ' + (p.before || '') + (p.__archived ? ' · ' + p.__archived.total + ' แถว' : ''); if (p.dry === '1') return; }
     else if (op === 'kick') { what = 'ให้ออกจากระบบทุกเครื่อง'; const u = users_().list.find(x => x.uid === String(p.uid || '')); who = u ? u.name || u.key : ''; }
     else if (op === 'setbot') { what = 'ตั้งโทเคน MONDAY'; }
+    else if (op === 'sarabun') { what = 'ตั้งชีตทะเบียนสารบรรณ'; }
     else if (op === 'botflag') { what = 'ตั้งค่า MONDAY'; d = p.key + ' = ' + (p.value === 'TRUE' ? 'เปิด' : 'ปิด'); }
     else if (op === 'logflag') { what = 'ตั้งค่าหน้า Log'; d = p.value === 'TRUE' ? 'เปิดให้ฝ่ายบุคคล/ผู้บริหารดู' : 'ปิด (แอดมินดูได้คนเดียว)'; }
     else if (op === 'setpw') { what = 'เปลี่ยนรหัสสำรอง'; d = p.which === 'hr' ? 'รหัสฝ่ายบุคคล' : 'รหัสดูรายงาน'; }
@@ -892,13 +913,12 @@ function dropSessions_(uid) {
 // กด Run 1 ครั้งหลังอัปเดต: อนุญาตอ่านชีตห้องเรียนออนไลน์ + เรียก LINE (ตรวจล็อกอิน)
 // เปลี่ยนชื่อประเภทลาเดิมในชีต (ลาอื่นๆ → ลากิจพิเศษ) · เรียกจาก authorize() หรือรันเองครั้งเดียว
 function migrateLeaveNames() {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LEAVE);
+  const sh = leaveSheet_();
   if (!sh || sh.getLastRow() < 2) return 0;
   const rg = sh.getRange(2, 4, sh.getLastRow() - 1, 1), v = rg.getValues();
   let n = 0;
   v.forEach(r => { if (LEAVE_OLD[String(r[0]).trim()]) { r[0] = LEAVE_OLD[String(r[0]).trim()]; n++; } });
   if (n) rg.setValues(v);
-  if (sh.getRange(1, 12).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
   // ช่องประเภทมีรายการเลือกที่ตั้งไว้เดิม (ลาอื่นๆ) → เปลี่ยนเป็นประเภทตามระเบียบ ไม่งั้นบันทึก "ลากิจพิเศษ" ไม่ได้
   try { const rg = sh.getRange(2, 4, sh.getMaxRows() - 1, 1); if (rg.getDataValidation()) rg.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(LEAVE_TYPES, true).setAllowInvalid(false).build()); } catch (e) {}
   return n;
@@ -1051,7 +1071,7 @@ function morningSummary_(force) {
 }
 // สรุปเช้า: การลาที่ครูลงเองตั้งแต่สรุปเช้าครั้งก่อน (ย้อนหลัง / ล่วงหน้า) + คำเตือนตามระเบียบ
 function recentLeaveText_(date) {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LEAVE);
+  const sh = leaveSheet_();
   if (!sh || sh.getLastRow() < 2) return '';
   const since = addDays_(date, -1) + ' ' + (String(settings_().MORNING_TIME || '09:00').trim() || '09:00');
   const seen = {}, back = [], ahead = [], warn = [];
@@ -1084,6 +1104,7 @@ function attendText_(d, date, when) {
     list('❌ ยังไม่มา', miss, nm) +
     list('⏰ มาสาย', late, x => nm(x) + ' ' + x.in) +
     list('📝 ลา/ไปราชการ', lv, x => nm(x) + ' · ' + (x.leave.type || 'ลา') + (x.leave.part && x.leave.part !== 'เต็มวัน' ? ' ' + x.leave.part : '') +
+      (x.leave.order ? ' · คำสั่งที่ ' + x.leave.order : '') +
       (x.leave.self ? ' · ลงเอง' + (x.leave.via ? ' ผ่าน ' + x.leave.via : '') + (x.leave.at ? ' ' + x.leave.at.slice(11, 16) : '') : '') + (x.leave.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ' : '')) +
     (when === 'morning' ? pendingText_() : '') +
     (when === 'morning' ? recentLeaveText_(date) : '') +
@@ -1391,6 +1412,7 @@ function maskLeave_(o, p) {
   const me = v ? v.key : '';
   if (p.action === 'day') (o.people || []).forEach(x => {
     if (x.leave && x.key !== me && x.leave.type !== 'ไปราชการ') x.leave = { type: 'ลา', part: x.leave.part, note: '', by: '' };
+    else if (x.leave && (!me || x.key !== me)) { x.leave.orderUrl = ''; x.leave.orderSubj = ''; }   // ไฟล์คำสั่ง: ครูเปิดได้เฉพาะคำสั่งที่มีชื่อตัวเอง
   });
   if (p.action === 'month') (o.people || []).forEach(x => {
     if (x.key === me) return;
@@ -1600,15 +1622,14 @@ function setLeave_(p) {
   lock.waitLock(20000);
   let warn = [], pending = false, req = '';
   try {
-    const sh = ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
-    if (sh.getRange(1, 12).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
+    const sh = leaveSheet_();
     const set = {}; dates.forEach(d => { set[d] = 1; });
     deleteRows_(sh, r => set[dstr_(r[0])] && String(r[1]).trim() === key);     // 1 คน 1 รายการต่อวัน
     const now = nowText_();
     pending = !ac.hr || (ac.self && !p.__noPend);   // ลาของตัวเอง (รวมฝ่ายบุคคล/ผู้บริหาร/แอดมิน) รออนุมัติ · อนุมัติตัวเองได้
     if (pending) { const pr = PropertiesService.getScriptProperties(); req = 'L' + (Number(pr.getProperty('LEAVE_SEQ') || 0) + 1); pr.setProperty('LEAVE_SEQ', req.slice(1)); }
     const rows = dates.map(d => [d, key, person[P.NAME], ltype, part, String(p.note || '').slice(0, 200), String(ac.by || p.by || '').slice(0, 60), now, via, ac.self && !ac.hr, '',
-                                 pending ? LEAVE_PENDING : 'อนุมัติ', req, pending ? '' : String(ac.by || p.by || '').slice(0, 60), pending ? '' : now]);
+                                 pending ? LEAVE_PENDING : 'อนุมัติ', req, pending ? '' : String(ac.by || p.by || '').slice(0, 60), pending ? '' : now, '', '', '']);
     sh.getRange(sh.getLastRow() + 1, 1, rows.length, LEAVE_HEADER.length).setValues(rows);
     warn = leaveWarnings_(person, key, ltype, dates, part);
     if (warn.length) sh.getRange(sh.getLastRow() - rows.length + 1, 11, rows.length, 1).setValues(rows.map(() => [warn.join(' · ')]));
@@ -1619,7 +1640,7 @@ function setLeave_(p) {
 /* ========================= คำขอลา (รออนุมัติ) ========================= */
 // รายการที่รออนุมัติทั้งหมด รวมวันของคำขอเดียวกันเป็น 1 รายการ
 function pendingLeave_() {
-  const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_LEAVE), g = {};
+  const sh = leaveSheet_(), g = {};
   if (!sh || sh.getLastRow() < 2) return [];
   sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_HEADER.length).getValues().forEach(r => {
     if (String(r[11] || '').trim() !== LEAVE_PENDING) return;
@@ -1643,7 +1664,7 @@ function decideLeave_(p) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const sh = ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B');
+    const sh = leaveSheet_();
     const vals = sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_HEADER.length).getValues();
     const match = r => String(r[11] || '').trim() === LEAVE_PENDING && (String(r[12] || '').toUpperCase() === id || ('?' + String(r[1]).trim() + dstr_(r[0])).toUpperCase() === id);
     if (ok) vals.forEach((r, i) => { if (match(r)) sh.getRange(i + 2, 12, 1, 4).setValues([['อนุมัติ', r[12], by, now]]); });
@@ -1667,10 +1688,135 @@ function clearLeave_(p) {
   let n = 0;
   lock.waitLock(20000);
   try {
-    n = deleteRows_(ensureSheet_(SH_LEAVE, LEAVE_HEADER, 'A:B'), r => { const d = dstr_(r[0]); return d >= from && d <= to && String(r[1]).trim() === key; });
+    n = deleteRows_(leaveSheet_(), r => { const d = dstr_(r[0]); return d >= from && d <= to && String(r[1]).trim() === key; });
   } finally { lock.releaseLock(); }
   if (!n) throw new Error('ไม่พบการลาในวันที่เลือก (' + from + (to !== from ? ' ถึง ' + to : '') + ')');
   return { ok: true, n };
+}
+
+/* ========================= ไปราชการตามคำสั่ง (เชื่อมทะเบียนสารบรรณ) =========================
+ * แอดมิน (งานสารบรรณ) เลือกคำสั่งจากทะเบียน → เลือกคน + วันที่ → ลง "ไปราชการ" ให้ทุกคน อนุมัติทันที
+ * ทะเบียนสารบรรณ: อ่านอย่างเดียว ห้ามเขียน · 1 ครั้งที่ลง = 1 ชุด (เลข D… ในคอลัมน์ "เลขที่คำขอ") แก้/ยกเลิกได้ทั้งชุด
+ * วันที่คนนั้นมีการลา/ไปราชการอื่นอยู่แล้ว → ข้ามไว้ เว้นแต่ส่ง replace=1 */
+function sarabunId_() { return String(settings_().SARABUN_SHEET_ID || SARABUN_ID).trim(); }
+function canDuty_(v) { return !!v && v.role === 'admin' && !v.viewAs; }
+function driveUrl_(v) { const m = /https:\/\/(?:drive|docs)\.google\.com\/[^\s"'<>,]+/.exec(String(v || '')); return m ? m[0] : ''; }
+function normName_(s) { return String(s || '').replace(/[\s\u200b-\u200d\ufeff]/g, '').replace(/^(นางสาว|นาง|นาย|น\.ส\.)/, ''); }
+function readRegister_(id) {
+  let ss;
+  try { ss = SpreadsheetApp.openById(id); } catch (e) { throw new Error('เปิดชีตทะเบียนสารบรรณไม่ได้ (ตรวจ ID และสิทธิ์ของบัญชีที่รันสคริปต์)'); }
+  const sh = ss.getSheetByName('Database');
+  if (!sh) throw new Error('ไม่พบแท็บ Database ในชีตทะเบียนสารบรรณ');
+  const rows = sh.getDataRange().getValues(), head = rows[0].map(x => String(x).trim());
+  const col = n => { const i = head.findIndex(h => h.indexOf(n) === 0); if (i < 0) throw new Error('ทะเบียนสารบรรณไม่มีคอลัมน์ "' + n + '"'); return i; };
+  const C = { id: col('ID'), type: col('ประเภทเอกสาร'), subj: col('เรื่อง'), st: col('สถานะ'), no: col('เลขหนังสือราชการ'), date: col('วันที่อนุมัติ'), file: col('ไฟล์แนบ'), resp: col('ผู้รับผิดชอบ'), a1: 17, a2: 18 };   // 17–18 = วันปฏิบัติเริ่มต้น/สิ้นสุด (คอลัมน์ R–S)
+  const day = v => isoDate_(dstr_(v === undefined ? '' : v).slice(0, 10));
+  const ord = no => { const m = String(no).replace(/[๐-๙]/g, c => c.charCodeAt(0) - 0x0E50).match(/(\d+)\s*\/\s*(\d+)/); return m ? Number(m[2]) * 10000 + Number(m[1]) : 0; };
+  return rows.slice(1).filter(r => r[C.id] && String(r[C.type]).trim() === 'คำสั่ง' && String(r[C.no]).trim() && String(r[C.st]).indexOf('ยกเลิก') < 0)
+    .map(r => ({ id: String(r[C.id]).trim(), no: String(r[C.no]).trim(), subj: String(r[C.subj] || '').trim().slice(0, 160), date: dstr_(r[C.date]).slice(0, 10), url: driveUrl_(r[C.file]), resp: String(r[C.resp] || ''), a1: day(r[C.a1]), a2: day(r[C.a2]) }))
+    .sort((a, b) => ord(b.no) - ord(a.no));
+}
+// คำสั่ง 80 ฉบับล่าสุด (แคช 5 นาที) + รหัสคนที่ชื่อตรงกับ "ผู้รับผิดชอบ"
+function dutyOrders_(fresh) {
+  const c = CacheService.getScriptCache();
+  if (!fresh) { try { const j = c.get('sarabun'); if (j) return JSON.parse(j); } catch (e) {} }
+  const ppl = reportRows_(true).map(r => {
+    const name = String(r[P.NAME]).trim(), first = name.split(/\s+/)[0];
+    return { key: personKey_(r), full: normName_(name), first: /^พระ/.test(first) && first.length >= 6 ? first : '' };
+  });
+  const list = readRegister_(sarabunId_()).slice(0, 80).map(o => {
+    const names = o.resp.split(/[,;\n]+/).map(x => x.trim()).filter(x => x);
+    const keys = ppl.filter(x => names.some(n => normName_(n).indexOf(x.full) >= 0 || (x.first && n.split(/\s+/)[0] === x.first))).map(x => x.key);
+    return { id: o.id, no: o.no, subj: o.subj, date: o.date, url: o.url, keys, a1: o.a1, a2: o.a2 };
+  });
+  try { c.put('sarabun', JSON.stringify(list), CACHE_SEC); } catch (e) {}
+  return list;
+}
+// ชุดที่ลงไว้ (รวมทุกคนทุกวันของชุดเดียวกัน) · id = เอาเฉพาะชุดนั้น
+function dutyList_(fromDay, id) {
+  const sh = leaveSheet_(), g = {};
+  if (sh.getLastRow() < 2) return [];
+  sh.getRange(2, 1, sh.getLastRow() - 1, LEAVE_HEADER.length).getValues().forEach(r => {
+    const k = String(r[12] || '');
+    if (!/^D\d+$/.test(k) || !r[15] || (id && k !== id)) return;
+    const d = dstr_(r[0]), x = g[k] || (g[k] = { id: k, order: String(r[15]), url: driveUrl_(r[16]), subj: String(r[17] || ''), part: String(r[4] || 'เต็มวัน'), note: String(r[5] || ''), by: String(r[6] || ''), from: d, to: d, people: [] });
+    if (d < x.from) x.from = d; if (d > x.to) x.to = d;
+    const key = String(r[1]).trim(), q = x.people.find(y => y.key === key);
+    if (q) q.n++; else x.people.push({ key, name: String(r[2]), n: 1 });
+  });
+  return Object.keys(g).map(k => g[k]).filter(x => !fromDay || x.to >= fromDay).sort((a, b) => b.from.localeCompare(a.from) || Number(b.id.slice(1)) - Number(a.id.slice(1)));
+}
+// ตรวจข้อมูล + คำนวณวันของแต่ละคน + หาวันที่ชนการลาเดิม (ใช้ทั้งตอนตรวจและตอนบันทึก)
+function dutyPlan_(p) {
+  checkHr_(p, ['admin']);
+  const from = isoDate_(p.from), to = isoDate_(p.to) || from, part = LEAVE_PARTS.indexOf(p.part) >= 0 ? p.part : 'เต็มวัน';
+  const keys = String(p.keys || '').split('|').map(x => x.trim()).filter((x, i, a) => x && a.indexOf(x) === i);
+  if (!from) throw new Error('เลือกวันที่ไปราชการ');
+  if (to < from) throw new Error('วันที่สิ้นสุดอยู่ก่อนวันที่เริ่ม');
+  if (addDays_(from, 90) < to) throw new Error('ลงได้ครั้งละไม่เกิน 90 วัน');
+  if (!keys.length) throw new Error('เลือกคนที่ไปราชการอย่างน้อย 1 คน');
+  let order, edit = '';
+  if (p.id) {
+    const x = dutyList_('', String(p.id))[0];
+    if (!x) throw new Error('ไม่พบรายการไปราชการ ' + p.id + ' (อาจถูกยกเลิกไปแล้ว)');
+    edit = x.id; order = { no: x.order, url: x.url, subj: x.subj };
+  } else {
+    const f = l => l.find(o => o.id === String(p.oid || ''));
+    order = f(dutyOrders_(false)) || f(dutyOrders_(true));
+    if (!order) throw new Error('ไม่พบคำสั่งนี้ในทะเบียนสารบรรณ');
+  }
+  const all = peopleRows_().rows, hmap = readHolidays_(addDays_(from, -6), to), cal = [];
+  for (let d = from; d <= to; d = addDays_(d, 1)) if (dayInfo_(d, hmap).work) cal.push(d);
+  const old = readLeave_(from, to);
+  const people = keys.map(key => {
+    const r = all.find(x => personKey_(x) === key);
+    if (!r) throw new Error('ไม่พบรายชื่อ ' + key);
+    const dates = from === to ? [from] : cal.filter(d => scheduled_(r, d));    // วันเดียว = ลงได้แม้เป็นวันหยุด (เหมือนลงทีละคน)
+    const clash = dates.filter(d => { const l = old[d + '|' + key]; return l && !(edit && l.req === edit); }).map(d => ({ d, type: old[d + '|' + key].type, part: old[d + '|' + key].part, order: old[d + '|' + key].order }));
+    return { key, name: String(r[P.NAME]), dates, clash };
+  });
+  return { edit, order, from, to, part, people, holiday: from === to && !cal.length };
+}
+function checkDuty_(p) {
+  const x = dutyPlan_(p);
+  return { ok: true, order: x.order.no, from: x.from, to: x.to, part: x.part, holiday: x.holiday, people: x.people.map(q => ({ name: q.name, n: q.dates.length, clash: q.clash })) };
+}
+function setDuty_(p) {
+  checkHr_(p, ['admin']);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const x = dutyPlan_(p), rep = p.replace === '1', now = nowText_(), by = String(p.by || '').slice(0, 60);
+    const todo = [];
+    x.people.forEach(q => q.dates.forEach(d => { if (rep || !q.clash.some(c => c.d === d)) todo.push([d, q]); }));
+    if (!todo.length) throw new Error('ไม่มีวันที่จะลง (ไม่ใช่วันทำงาน หรือชนกับการลาเดิมทั้งหมด)');
+    let id = x.edit;
+    if (!id) { const pr = PropertiesService.getScriptProperties(); const n = Number(pr.getProperty('DUTY_SEQ') || 0) + 1; pr.setProperty('DUTY_SEQ', String(n)); id = 'D' + n; }
+    const rows = todo.map(([d, q]) => [d, q.key, q.name, 'ไปราชการ', x.part, String(p.note || '').slice(0, 200), by, now, 'หน้าเว็บ', false, '', 'อนุมัติ', id, by, now, x.order.no, x.order.url, cellSafe_(x.order.subj)]);
+    const gone = {}; todo.forEach(([d, q]) => { gone[d + '|' + q.key] = 1; });
+    const sh = leaveSheet_(), last = sh.getLastRow();
+    // เขียนแถวใหม่ก่อน แล้วค่อยลบแถวเดิม (ถ้าสะดุดกลางทาง ข้อมูลเดิมไม่หาย)
+    if (last + rows.length > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), last + rows.length - sh.getMaxRows());
+    sh.getRange(last + 1, 16, rows.length, 1).setNumberFormat('@');           // กัน 1/2569 กลายเป็นวันที่
+    sh.getRange(last + 1, 1, rows.length, LEAVE_HEADER.length).setValues(rows);
+    if (last >= 2) {
+      const v = sh.getRange(2, 1, last - 1, 13).getValues();
+      for (let i = v.length - 1; i >= 0; i--) if ((x.edit && String(v[i][12]) === x.edit) || gone[dstr_(v[i][0]) + '|' + String(v[i][1]).trim()]) sh.deleteRow(i + 2);
+    }
+    const ds = todo.map(t => t[0]).sort(), names = x.people.filter(q => todo.some(t => t[1] === q)).map(q => q.name);
+    return { ok: true, id, order: x.order.no, names, from: ds[0], to: ds[ds.length - 1], part: x.part, rows: rows.length, edited: !!x.edit };
+  } finally { lock.releaseLock(); }
+}
+function clearDuty_(p) {
+  checkHr_(p, ['admin']);
+  const id = String(p.id || ''), lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const x = dutyList_('', id)[0];
+    if (!/^D\d+$/.test(id) || !x) throw new Error('ไม่พบรายการไปราชการนี้ (อาจถูกยกเลิกไปแล้ว)');
+    const n = deleteRows_(leaveSheet_(), r => String(r[12]) === id);
+    return { ok: true, n, order: x.order, names: x.people.map(q => q.name), from: x.from, to: x.to, part: x.part };
+  } finally { lock.releaseLock(); }
 }
 
 /* ========================= แจ้งขอกลับก่อน (ผ่านบอท) =========================
@@ -1738,8 +1884,8 @@ function myLeave_(p) {
     const groups = [];
     items.forEach(x => {
       const g = groups[groups.length - 1];
-      if (g && g.type === x.type && g.part === x.part && g.at === x.at && g.via === x.via && g.status === x.status) { g.to = x.date; g.n++; }
-      else groups.push({ from: x.date, to: x.date, n: 1, type: x.type, part: x.part, note: x.note, by: x.by, at: x.at, via: x.via, self: x.self, warn: x.warn, status: x.status, req: x.req, decidedBy: x.decidedBy });
+      if (g && g.type === x.type && g.part === x.part && g.at === x.at && g.via === x.via && g.status === x.status && g.order === x.order) { g.to = x.date; g.n++; }
+      else groups.push({ from: x.date, to: x.date, n: 1, type: x.type, part: x.part, note: x.note, by: x.by, at: x.at, via: x.via, self: x.self, warn: x.warn, status: x.status, req: x.req, decidedBy: x.decidedBy, order: x.order, orderUrl: x.orderUrl, orderSubj: x.orderSubj });
     });
     return { key, name: String(r[P.NAME]), tot, biz: tot['ลากิจ'] + tot['ลากิจพิเศษ'], groups: groups.reverse() };
   };
@@ -1747,6 +1893,7 @@ function myLeave_(p) {
   const out = { ok: true, year: ly, quota: LEAVE_QUOTA, max: LEAVE_MAX, back: LEAVE_BACK, today, selfTypes: LEAVE_SELF, types: LEAVE_TYPES, parts: LEAVE_PARTS,
                 me: meRow ? mk(meRow) : null, backLimit: meRow ? leaveBackLimit_(meRow, today) : '' };
   if (v && HR_ROLES.indexOf(v.role) >= 0 && !v.viewAs) out.pending = pendingLeave_();
+  if (canDuty_(v)) out.duty = dutyList_(addDays_(today, -180));
   if (p.all === '1' && v && HR_ROLES.indexOf(v.role) >= 0) out.all = rows.map(mk).map(o => ({ key: o.key, name: o.name, tot: o.tot, biz: o.biz, n: o.groups.length }));
   return out;
 }
@@ -2476,6 +2623,12 @@ function admin_(p) {
       PropertiesService.getScriptProperties().setProperty('MONDAY_TOKEN', t);
     } else if (op === 'logflag') {               // เปิด/ปิดหน้า Log ให้ฝ่ายบุคคล+ผู้บริหาร (แอดมินดูได้เสมอ)
       setSetting_('LOG_FOR_HR', p.value === 'TRUE' ? 'TRUE' : 'FALSE');
+    } else if (op === 'sarabun') {               // ID (หรือลิงก์) ของชีตทะเบียนสารบรรณ
+      const m = /\/d\/([\w-]{20,})/.exec(String(p.value || '')), id = m ? m[1] : String(p.value || '').trim();
+      if (!/^[\w-]{20,}$/.test(id)) throw new Error('วางลิงก์หรือ ID ของชีตทะเบียนสารบรรณ');
+      readRegister_(id);                         // เปิดไม่ได้/ไม่มีแท็บ Database → แจ้งข้อผิดพลาด ไม่บันทึก
+      setSetting_('SARABUN_SHEET_ID', id);
+      CacheService.getScriptCache().remove('sarabun');
     } else if (op === 'botflag') {
       if (['MONDAY_GROUP', 'MONDAY_PUSH_MORNING', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION', 'MONDAY_PUSH_DEVICE'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
       setSetting_(p.key, p.value === 'TRUE' ? 'TRUE' : 'FALSE');
@@ -2493,7 +2646,7 @@ function admin_(p) {
   } finally { lock.releaseLock(); }
   const s2 = settings_();
   return { ok: true, open: String(s2.OPEN_MODE).toUpperCase() === 'TRUE', hasView: !!s2.TEACHER_PASSWORD, hasHr: !!s2.HR_PASSWORD,
-           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(), logHr: String(s2.LOG_FOR_HR).toUpperCase() === 'TRUE',
+           testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(), logHr: String(s2.LOG_FOR_HR).toUpperCase() === 'TRUE', sarabun: sarabunId_(),
            line: isLineOn_(), users: isLineOn_() ? users_().list.map(u => ({ uid: u.uid, lineName: u.lineName, key: u.key, name: u.name, role: u.role, status: u.status, wrong: u.wrong, at: u.at, last: u.last })) : [],
            bot: botInfo_(), health: (() => { try { return health_(); } catch (e) { return { err: String(e.message || e) }; } })(),
            phones: peopleRows_().rows.filter(isStaff_).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), set: !!String(r[P.PHONE] || '').trim() })) };
