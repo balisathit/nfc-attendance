@@ -33,21 +33,34 @@ function lineCall_(method, url, body, ctype) {
   if (code >= 300) throw new Error('LINE ตอบ ' + code + ': ' + String(r.getContentText() || '').slice(0, 160));
   try { return JSON.parse(r.getContentText() || '{}'); } catch (e) { return {}; }
 }
-// ชุดเมนู: teacher (หน้าเดียว · ค่าเริ่มต้นทุกคน) · hr + mine = 2 แท็บของฝ่ายบุคคล/ผู้บริหาร/แอดมิน ("งานฝ่ายบุคคล" ขึ้นก่อน · กดแท็บ "ของฉัน" สลับ)
-const RM_KINDS = ['teacher', 'hr', 'mine', 'mega'], RM_ALIAS = { hr: 'nfc-hr', mine: 'nfc-mine' };
+/* ชุดเมนู (แท็บบนสุดสลับเมนู · ชมพู = ลงเวลา · เขียว = สารบรรณ)
+ *   ครู (ค่าเริ่มต้นทุกคน): teacher ⇄ sbt · โทรโข่ง: mega ⇄ sbm · ฝ่ายบุคคล/ผู้บริหาร/แอดมิน: hr ⇄ mine ⇄ sbh
+ *   ปุ่มสารบรรณแค่เปิดหน้าเว็บสารบรรณ (ผ่าน LIFF = ล็อกอินให้เลย) ไม่มีคำสั่งพิมพ์ปนกับระบบลงเวลา */
+const RM_TABS = { teacher: [['teacher', 'ลงเวลา'], ['sbt', 'สารบรรณ']], mega: [['mega', 'ลงเวลา'], ['sbm', 'สารบรรณ']], hr: [['hr', 'งานฝ่ายบุคคล'], ['mine', 'ของฉัน'], ['sbh', 'สารบรรณ']] };
+RM_TABS.sbt = RM_TABS.teacher; RM_TABS.sbm = RM_TABS.mega; RM_TABS.mine = RM_TABS.sbh = RM_TABS.hr;
+const RM_KINDS = ['teacher', 'hr', 'mine', 'mega', 'sbt', 'sbm', 'sbh'],
+      RM_ALIAS = { hr: 'nfc-hr', mine: 'nfc-mine', teacher: 'nfc-teacher', mega: 'nfc-mega', sbt: 'nfc-sbt', sbm: 'nfc-sbm', sbh: 'nfc-sbh' };
+const RM_TOP = 250;
+// ลิงก์เข้าระบบสารบรรณ (page = หน้าที่จะเปิด) · ผ่าน LIFF ของระบบลงเวลาก่อน เพื่อให้ล็อกอินอัตโนมัติ
+function sarabunUrl_(page) {
+  const liffId = String(settings_().LIFF_ID || '').trim();
+  return liffId ? 'https://liff.line.me/' + liffId + '?next=sarabun&p=' + page : 'https://balisathit.github.io/sarabun/#' + page;
+}
 function rmDef_(kind) {
   const liffId = String(settings_().LIFF_ID || '').trim(), site = liffId ? 'https://liff.line.me/' + liffId : 'https://balisathit.github.io/nfc-attendance/';
+  const SB = [['ขอเลข', 'ask'], ['ถึงฉัน', 'mine'], ['ค้นเอกสาร', 'find'], ['คำสั่ง', 'order'], ['ประกาศ', 'news'], ['เปิดสารบรรณ', 'home']];
   const ACTS = { teacher: ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null, 'ช่วยเหลือ'],
                  hr: ['สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครลา', 'คำขอลา', null, 'ช่วยเหลือ'],
                  mine: ['แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'ยกเลิกลา', 'วันหยุด'],
-                 mega: ['เวลางาน', 'แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null] };      // โทรโข่ง: ปุ่มเวลางานเด่นเป็นปุ่มแรก
-  const tabs = kind === 'hr' || kind === 'mine', top = tabs ? 250 : 0;
-  const W = [0, 833, 1667, 2500], H = [top, top + Math.round((1686 - top) / 2), 1686];
+                 mega: ['เวลางาน', 'แจ้งลา', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', null],      // โทรโข่ง: ปุ่มเวลางานเด่นเป็นปุ่มแรก
+                 sbt: SB, sbm: SB, sbh: SB };
+  const W = [0, 833, 1667, 2500], H = [RM_TOP, RM_TOP + (1686 - RM_TOP) / 2, 1686];
   const areas = ACTS[kind].map((t, i) => { const c = i % 3, r = Math.floor(i / 3);
     return { bounds: { x: W[c], y: H[r], width: W[c + 1] - W[c], height: H[r + 1] - H[r] },
-             action: t ? { type: 'message', label: t.slice(0, 20), text: t } : { type: 'uri', label: 'เปิดเว็บ', uri: site } }; });
-  if (tabs) [['hr', 'งานฝ่ายบุคคล'], ['mine', 'ของฉัน']].forEach(([k, label], i) =>
-    areas.push({ bounds: { x: i * 1250, y: 0, width: 1250, height: 250 }, action: { type: 'richmenuswitch', richMenuAliasId: RM_ALIAS[k], data: 'tab=' + k, label } }));
+             action: Array.isArray(t) ? { type: 'uri', label: t[0], uri: sarabunUrl_(t[1]) } : t ? { type: 'message', label: t.slice(0, 20), text: t } : { type: 'uri', label: 'เปิดเว็บ', uri: site } }; });
+  const tabs = RM_TABS[kind], X = i => Math.round(2500 * i / tabs.length);
+  tabs.forEach(([k, label], i) =>
+    areas.push({ bounds: { x: X(i), y: 0, width: X(i + 1) - X(i), height: RM_TOP }, action: { type: 'richmenuswitch', richMenuAliasId: RM_ALIAS[k], data: 'tab=' + k, label } }));
   return { size: { width: 2500, height: 1686 }, selected: false, name: 'MONDAY ' + kind, chatBarText: 'เมนู MONDAY', areas };
 }
 function richMenuInstall_() {
@@ -397,7 +410,7 @@ const BOT_CMDS = ['ลิงก์', 'ลิงค์', 'ช่วยเหล�
   'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
   'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา',
   'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง', 'คำขอลา',
-  'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง', 'โหมดครู', 'โหมดแอดมิน'];
+  'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง', 'โหมดครู', 'โหมดแอดมิน', 'สารบรรณ'];
 // ฝ่ายบุคคล/ผู้บริหาร/แอดมิน ลงลาให้คนอื่น (อนุมัติทันที)
 function botLeaveFor_(u, who, ltype, rg, part, note) {
   let r;
@@ -424,6 +437,9 @@ function botCommand_(cmd, u) {
   const by = u.name + ' (บอท MONDAY)';
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
 
+  // ระบบสารบรรณเป็นคนละระบบ บอทส่งแค่ลิงก์ให้
+  if (/^(ขอ)?(ลิงก์|ลิงค์|เว็บ)?สารบรรณ$/.test(low.replace(/\s+/g, ''))) return '📄 ระบบสารบรรณ (ขอเลข · ค้นเอกสาร · หนังสือถึงฉัน)\n' + sarabunUrl_('home') + '\n\nเปิดในเบราว์เซอร์/คอม:\nhttps://balisathit.github.io/sarabun/';
+
   // ขอลิงก์ระบบ: "ลิงก์" · "ขอลิงค์ระบบ" · "เว็บ" · "link"
   if (/^(ขอ)?(ลิงก์|ลิงค์|ลิ้งค์|ลิ้งก์|link|เว็บ|เวบ|url)/.test(low) && words.length <= 3) {
     const liffId = String(settings_().LIFF_ID || '').trim();
@@ -442,7 +458,7 @@ function botCommand_(cmd, u) {
   }
   if (!head || ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง'].indexOf(head) >= 0) {
     const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน',
-      '?ลิงก์ — ขอลิงก์เข้าระบบ', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
+      '?ลิงก์ — ขอลิงก์เข้าระบบ · ?สารบรรณ — ลิงก์ระบบสารบรรณ', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
     L.push('?เดือนนี้ฉัน — สรุปเดือนนี้ (มา/สาย/ลา/กลับก่อน)', '?วันหยุด — วันหยุดที่ใกล้จะถึง');
     if (EARLY_REQ_ON) L.push('?ขอกลับก่อน 14.30 เหตุผล');
     if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้');

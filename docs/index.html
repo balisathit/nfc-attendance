@@ -267,13 +267,16 @@ function canHr() { return !lineOn() || ['hr', 'exec', 'admin'].includes(role()) 
 function canWT() { return isHr() || (['exec', 'mega'].includes(role()) && !viewAs()); }
 const ROLE_NAME = { admin: 'แอดมิน', hr: 'ฝ่ายบุคคล', exec: 'ผู้บริหาร', mega: 'โทรโข่ง', teacher: 'ครู' };
 /* มาจากระบบสารบรรณ (?next=sarabun): ล็อกอินเสร็จแล้วพากลับไป · จำไว้ 10 นาที เพราะ LINE อาจส่งกลับมาแท็บใหม่ */
-try { if (/[?&]next=sarabun\b/.test(decodeURIComponent(location.search))) localStorage.setItem('nfc_next', String(Date.now())); } catch (e) {}
+try {                                             // p = หน้าของสารบรรณที่จะเปิด (จากปุ่มเมนู MONDAY)
+  const q = decodeURIComponent(location.search), p = /[?&]p=([a-z]{1,8})\b/.exec(q);
+  if (/[?&]next=sarabun\b/.test(q)) localStorage.setItem('nfc_next', Date.now() + '|' + (p ? p[1] : ''));
+} catch (e) {}
 function goNext() {
-  let t = 0; try { t = +localStorage.getItem('nfc_next') || 0; } catch (e) {}
+  let t = 0, p = ''; try { [t, p] = (localStorage.getItem('nfc_next') || '').split('|'); t = +t || 0; } catch (e) {}
   if (!t || !AUTH.me || !sess() || HO_IN) return false;
   try { localStorage.removeItem('nfc_next'); } catch (e) {}
   if (Date.now() - t > 600000) return false;
-  location.replace('/sarabun/'); return true;
+  location.replace('/sarabun/' + (/^[a-z]{1,8}$/.test(p || '') ? '#' + p : '')); return true;
 }
 /* ไอคอนบนหน้าจอโฮม (standalone): LINE ส่งกลับไป Safari ไม่กลับเข้าไอคอน → ส่งต่อการล็อกอินผ่านรหัส ho */
 const STANDALONE = !!(navigator.standalone || (window.matchMedia && matchMedia('(display-mode: standalone)').matches));
@@ -520,7 +523,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-26f';
+const WEB_VER = '2569-12-26g';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
