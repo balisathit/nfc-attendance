@@ -538,7 +538,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-26h';
+const WEB_VER = '2569-12-27';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1724,6 +1724,8 @@ function adminPanel(body, getApw) {
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
       if (g('bsBox')) botStatsUI(g('bsBox'), '', getApw);
+      if (g('aiTog')) g('aiTog').onclick = () => call({ op: 'ai', value: /เปิด/.test(g('aiTog').textContent) ? 'on' : 'off' }).then(() => toast('บันทึกแล้ว'));
+      if (g('aiTest')) g('aiTest').onclick = async () => { g('aiTest').disabled = true; try { const r = await api({ action: 'admin', op: 'ai', value: 'test', apw: getApw() }); toast('เชื่อมต่อได้ ✓ รุ่น ' + r.model); } catch (e) { toast('เชื่อมต่อไม่ได้: ' + e.message); } g('aiTest').disabled = false; };
       if (g('rmOn')) g('rmOn').onclick = () => confirm('ติดตั้งเมนูปุ่มให้ทุกคนในแชท MONDAY?') && call({ op: 'richmenu' }).then(() => toast('ติดตั้งเมนูแล้ว ✓ ปิดแล้วเปิดแชท MONDAY ใหม่เพื่อดู'));
       if (g('rmOff')) g('rmOff').onclick = () => confirm('ถอดเมนูปุ่มออกจากแชท MONDAY?') && call({ op: 'richmenu', value: 'remove' });
       if (g('bkNow')) g('bkNow').onclick = () => call({ op: 'backupnow' }).then(() => toast('สำรองข้อมูลแล้ว ✓'));
@@ -1779,6 +1781,11 @@ function botBox(r) {
     ${b.token ? `<hr><div class="eyebrow">เมนูปุ่มใต้ช่องพิมพ์ (Rich Menu)</div>
     <p class="muted small" style="margin:2px 0 6px">ครู: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ · ช่วยเหลือ<br>โทรโข่ง: ⏰ เวลางาน (ปุ่มแรก) · แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ<br>ฝ่ายบุคคล/ผู้บริหาร/แอดมิน 2 แท็บ — งานฝ่ายบุคคล: สรุปวันนี้ · ใครยังไม่มา · ใครลา · คำขอค้าง · เปิดเว็บ · ช่วยเหลือ / ของฉัน: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · ขอกลับก่อน · วันหยุด · ไม่กินโควตาข้อความ</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}
+    ${b.ai ? `<hr><div class="eyebrow">🤖 AI ช่วยบอท (Gemini)</div>
+    <p class="small" style="margin:2px 0 6px">${!b.ai.key ? '⚪ ยังไม่ได้ใส่ key — ใส่ <b>GEMINI_API_KEY</b> เองใน Apps Script → Project Settings → Script properties (ห้ามส่ง key ในแชท)'
+      : b.ai.off ? '⏸ ปิดอยู่ — บอทตอบแบบเดิม' : '🟢 เปิดอยู่'} · รุ่น ${esc(b.ai.model)} · วันนี้ใช้ ${b.ai.today}/${b.ai.cap} ครั้ง</p>
+    <p class="muted small" style="margin:0 0 6px">ใช้เฉพาะตอนที่คำสั่งเดิมไม่เข้าใจ · ส่งไปแค่ข้อความที่พิมพ์ + รายการคำสั่ง + ความรู้ในแท็บ "ความรู้บอท" (ไม่ส่งข้อมูลการลงเวลา/การลา) · คำสั่งที่แก้ข้อมูลต้องกดยืนยันเอง · เกินเพดานต่อวันกลับไปตอบแบบเดิม</p>
+    ${b.ai.key ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="aiTog">${b.ai.off ? 'เปิด AI' : 'ปิด AI'}</button><button class="btn sm" id="aiTest">ทดสอบการเชื่อมต่อ</button></div>` : ''}` : ''}
     <hr><div class="eyebrow">สถิติการใช้บอท</div><div id="bsBox"><p class="muted small">กำลังโหลด…</p></div>`;
 }
 // สถิติการใช้บอท MONDAY (แอดมินเท่านั้น) — นับทุกข้อความที่บุคลากรพิมพ์ถาม
@@ -1794,6 +1801,7 @@ async function botStatsUI(box, month, getApw) {
   box.innerHTML = !r.total && !r.months.length ? `<p class="muted small">ยังไม่มีข้อมูล — เริ่มนับตั้งแต่อัปเดตระบบรอบนี้ (ทุกข้อความที่บุคลากรพิมพ์ถามบอท · การตอบกลับไม่กินโควตา)</p>` : `
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><select id="bsM" style="width:auto">${months.map(m => `<option value="${m}" ${m === r.month ? 'selected' : ''}>${mName(m)}</option>`).join('')}</select>
       <span><b>${r.total}</b> ข้อความ · ${r.people.length} คน${r.group ? ' · ในกลุ่ม ' + r.group : ''} · บอทไม่เข้าใจ ${r.unknown} (${r.total ? Math.round(r.unknown / r.total * 100) : 0}%)</span></div>
+    ${r.ai && r.ai.all ? `<p class="small" style="margin:2px 0 4px">🤖 ใช้ AI ${r.ai.all} ครั้ง · สำเร็จ ${r.ai.ok}${r.ai.fail ? ' · ล้มเหลว ' + r.ai.fail : ''}${r.ai.cap ? ' · เกินเพดาน ' + r.ai.cap : ''}</p>` : ''}
     ${r.msAvg ? `<p class="small" style="margin:2px 0 8px">⏱ ความเร็วตอบ: เฉลี่ย <b>${sec(r.msAvg)}</b> · ครึ่งหนึ่งเร็วกว่า ${sec(r.msMed)} · ช้าสุด ${sec(r.msMax)}<br><span class="muted">ช้าสุด 5 คำสั่ง: ${r.slow.map(x => esc(x.cmd) + ' ' + sec(x.ms)).join(' · ')}</span><br><span class="muted">นับจากบอทรับข้อความจนส่งคำตอบ · ไม่รวมเวลาที่ LINE ส่งข้อความมาและเวลาปลุกระบบ (ครั้งแรกหลังว่างนานอาจช้าเพิ่ม 1–3 วินาที)</span></p>` : ''}
     <details open><summary class="small"><b>คำสั่งที่ใช้</b></summary><table class="t small" style="width:100%">${r.cmds.map(c => `<tr><td style="width:40%">${esc(c.cmd)}</td><td style="width:12%;text-align:right">${c.n}</td><td>${bar(c.n, cmax)}</td><td class="muted" style="width:14%;text-align:right">${c.ms ? sec(c.ms) : ''}</td></tr>`).join('')}</table></details>
     <details><summary class="small"><b>รายคน</b></summary><table class="t small" style="width:100%">${r.people.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td style="text-align:right">${p.n}</td><td class="muted">ล่าสุด ${esc(p.last)}</td></tr>`).join('')}</table></details>

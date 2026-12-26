@@ -17,7 +17,7 @@ function botInfo_() {
   let url = '';
   try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   const s = settings_();
-  return { richMenu: PropertiesService.getScriptProperties().getProperty('RM_AT') || '', token: !!PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN'), webhook: url ? url + '?k=' + botHook_() : '',
+  return { ai: aiInfo_(), richMenu: PropertiesService.getScriptProperties().getProperty('RM_AT') || '', token: !!PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN'), webhook: url ? url + '?k=' + botHook_() : '',
            morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION'), MONDAY_PUSH_DEVICE: String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() !== 'FALSE' } };
 }
 /* ========================= Rich Menu (แถบปุ่มใต้ช่องพิมพ์ไลน์) =========================
@@ -259,7 +259,7 @@ function botEvent_(ev) {
 
 // ---------- สถิติการใช้บอท (ดูได้เฉพาะแอดมิน · แท็บ บอท MONDAY) ----------
 // 1 ข้อความ = 1 แถว: เวลา · รหัส · ชื่อ · คำสั่ง · ช่องทาง · ผล · ข้อความ (เก็บเฉพาะที่บอทไม่เข้าใจ 30 ตัวอักษร · ลบทิ้งหลัง 30 วัน)
-const SH_BSTAT = 'สถิติบอท', BSTAT_HEADER = ['เวลา', 'รหัส', 'ชื่อ', 'คำสั่ง', 'ช่องทาง', 'ผล', 'ข้อความที่ไม่เข้าใจ', 'ใช้เวลา (ms)'];
+const SH_BSTAT = 'สถิติบอท', BSTAT_HEADER = ['เวลา', 'รหัส', 'ชื่อ', 'คำสั่ง', 'ช่องทาง', 'ผล', 'ข้อความที่ไม่เข้าใจ', 'ใช้เวลา (ms)', 'AI'];
 let BOT_STAT_ = {};
 const BOT_ALIAS = { 'help': 'ช่วยเหลือ', 'monday': 'ช่วยเหลือ', 'คำสั่ง': 'ช่วยเหลือ', '': 'ช่วยเหลือ', 'ลิงค์': 'ลิงก์', 'ใครยังไม่สแกน': 'ใครยังไม่สแกนวันนี้',
   'ใครยังไม่มา': 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่แตะ': 'ใครยังไม่สแกนวันนี้', 'วันลา': 'วันลาฉัน', 'ฉัน': 'เวลาฉัน', 'คำขอค้าง': 'คำขอลา', 'สรุป': 'สรุปวันนี้' };
@@ -272,7 +272,7 @@ function botStatAdd_(u, inGroup, text, ms) {
   const sh = ensureSheet_(SH_BSTAT, BSTAT_HEADER, 'A:B');
   if (sh.getLastColumn() < BSTAT_HEADER.length) sh.getRange(1, 1, 1, BSTAT_HEADER.length).setValues([BSTAT_HEADER]).setFontWeight('bold');
   sh.appendRow([nowText_(), u.key || '', u.name || '', c, inGroup ? 'กลุ่ม' : 'ส่วนตัว', unk ? 'ไม่เข้าใจ' : BOT_STAT_.err ? 'ผิดพลาด' : 'ตอบได้',
-                unk ? cellSafe_(String(text).slice(0, 30)) : '', Number(ms) || '']);
+                unk || BOT_STAT_.ai ? cellSafe_(String(text).slice(0, 30)) : '', Number(ms) || '', BOT_STAT_.ai || '']);
 }
 // ลบข้อความที่ไม่เข้าใจที่เก่ากว่า 30 วัน (เหลือแค่จำนวน) — เรียกจาก backupNightly
 function botStatPrune_() {
@@ -293,9 +293,9 @@ function botStats_(month) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   month = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : today.slice(0, 7);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_BSTAT);
-  const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 8).getValues() : [];
+  const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues() : [];
   const cmd = {}, ppl = {}, day = {}, unk = [], months = {}, cms = {}, msAll = [];
-  let total = 0, nUnk = 0, nGrp = 0;
+  let total = 0, nUnk = 0, nGrp = 0; const aiN = { all: 0, ok: 0, fail: 0, cap: 0 };
   rows.forEach(r => {
     const d = dstr_(r[0]); if (!d) return;
     months[d.slice(0, 7)] = 1;
@@ -306,9 +306,10 @@ function botStats_(month) {
     const k = String(r[1] || r[2]); if (!ppl[k]) ppl[k] = { name: String(r[2] || r[1]), n: 0, last: '' }; ppl[k].n++; ppl[k].last = dm_(r[0]);
     if (r[5] === 'ไม่เข้าใจ') { nUnk++; if (r[6]) unk.push({ at: dm_(r[0]), name: String(r[2]), text: String(r[6]) }); }
     if (r[4] === 'กลุ่ม') nGrp++;
+    if (r[8]) { const a = String(r[8]); aiN.all++; if (a === 'gemini') aiN.ok++; else if (/fail/.test(a)) aiN.fail++; else if (a === 'cap') aiN.cap++; }
   });
   const sortN = o => Object.keys(o).map(k => ({ k, n: o[k] })).sort((a, b) => b.n - a.n);
-  return { ok: true, month, months: Object.keys(months).sort().reverse(), total, unknown: nUnk, group: nGrp,
+  return { ok: true, ai: aiN, month, months: Object.keys(months).sort().reverse(), total, unknown: nUnk, group: nGrp,
            people: Object.keys(ppl).map(k => ppl[k]).sort((a, b) => b.n - a.n),
            cmds: sortN(cmd).map(x => ({ cmd: x.k, n: x.n, ms: avg_(cms[x.k]) })), msAvg: avg_(msAll), msMed: med_(msAll), msMax: msAll.length ? Math.max(...msAll) : 0,
            slow: Object.keys(cms).map(k => ({ cmd: k, ms: avg_(cms[k]), n: cms[k].length })).sort((a, b) => b.ms - a.ms).slice(0, 5), days: Object.keys(day).sort().map(d => ({ d, n: day[d] })),
@@ -422,6 +423,20 @@ function botLeaveFor_(u, who, ltype, rg, part, note) {
       (note ? '\nเหตุผล: ' + note : '') + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '') + '\nลงโดย ' + u.name,
     quick: [['↩️ ยกเลิกรายการนี้', 'ยกเลิกลา ' + String(who[P.CODE] || who[P.NAME]).split(/\s+/)[0] + ' ' + span]] };
 }
+function botHelpLines_(u) {
+    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน',
+      '?ลิงก์ — ขอลิงก์เข้าระบบ · ?สารบรรณ — ลิงก์ระบบสารบรรณ', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
+    L.push('?เดือนนี้ฉัน — สรุปเดือนนี้ (มา/สาย/ลา/กลับก่อน)', '?วันหยุด — วันหยุดที่ใกล้จะถึง');
+    if (EARLY_REQ_ON) L.push('?ขอกลับก่อน 14.30 เหตุผล');
+    if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้');
+    if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
+    if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ลาแทน ชื่อ ลาป่วย [วันที่] · ?ไปราชการ ชื่อ 5-7 ม.ค. อบรม',
+      '?คำขอลา — อนุมัติคำขอลา/แก้เวลา · ?อนุมัติ L3 · ?ไม่อนุมัติ L3 เหตุผล', '?ค่าปรับเดือนนี้', '?วันกิจกรรม 23/12 ชื่องาน · ?ยกเลิกวันกิจกรรม 23/12', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
+    if (u.role === 'admin') L.push('?สถานะเครื่อง', '?โหมดครู — พักบทบาทแอดมิน ใช้งานแบบครู');
+    if (u.tmode) L.push('', '👤 ตอนนี้อยู่ในโหมดครู · พิมพ์ ?โหมดแอดมิน เพื่อกลับ');
+    L.push('', 'วันที่: วันนี้ / เมื่อวาน / 25/12 · ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส · บทบาทท่าน: ' + ROLE_TH[u.role]);
+    return L;
+}
 function botCommand_(cmd, u) {
   cmd = String(cmd).split(/(\s+)/).map(w => cellSafe_(w)).join('');   // กันข้อความกลายเป็นสูตรในชีต
   // แยกคำสั่งที่พิมพ์ติดกัน เช่น "เวลางานวันนี้ กลับ15.30" → เวลางาน | วันนี้ กลับ 15.30
@@ -457,17 +472,7 @@ function botCommand_(cmd, u) {
              quick: [toT ? ['กลับโหมดแอดมิน', 'โหมดแอดมิน'] : ['พักเป็นโหมดครู', 'โหมดครู'], ['ช่วยเหลือ', 'ช่วยเหลือ']] };
   }
   if (!head || ['ช่วยเหลือ', 'help', 'monday', 'คำสั่ง'].indexOf(head) >= 0) {
-    const L = ['MONDAY · ผู้ช่วยระบบลงเวลา 🕘', 'แชทส่วนตัวพิมพ์ได้เลย · ในกลุ่มขึ้นต้นด้วย ?', '', '?เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', '?เวลางาน — เวลางานวันนี้', '?ยืมบัตร สำรอง1 — หยิบบัตรสำรองไปแตะ แจ้งว่าเป็นของท่าน',
-      '?ลิงก์ — ขอลิงก์เข้าระบบ · ?สารบรรณ — ลิงก์ระบบสารบรรณ', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
-    L.push('?เดือนนี้ฉัน — สรุปเดือนนี้ (มา/สาย/ลา/กลับก่อน)', '?วันหยุด — วันหยุดที่ใกล้จะถึง');
-    if (EARLY_REQ_ON) L.push('?ขอกลับก่อน 14.30 เหตุผล');
-    if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้');
-    if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
-    if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ลาแทน ชื่อ ลาป่วย [วันที่] · ?ไปราชการ ชื่อ 5-7 ม.ค. อบรม',
-      '?คำขอลา — อนุมัติคำขอลา/แก้เวลา · ?อนุมัติ L3 · ?ไม่อนุมัติ L3 เหตุผล', '?ค่าปรับเดือนนี้', '?วันกิจกรรม 23/12 ชื่องาน · ?ยกเลิกวันกิจกรรม 23/12', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
-    if (u.role === 'admin') L.push('?สถานะเครื่อง', '?โหมดครู — พักบทบาทแอดมิน ใช้งานแบบครู');
-    if (u.tmode) L.push('', '👤 ตอนนี้อยู่ในโหมดครู · พิมพ์ ?โหมดแอดมิน เพื่อกลับ');
-    L.push('', 'วันที่: วันนี้ / เมื่อวาน / 25/12 · ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส · บทบาทท่าน: ' + ROLE_TH[u.role]);
+    const L = botHelpLines_(u);
     return { text: L.join('\n'), quick: ['เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'ลิงก์'].concat(BOT_SEE.indexOf(u.role) >= 0 ? ['สรุปวันนี้', 'ใครลา'] : []) };
   }
 
@@ -475,6 +480,13 @@ function botCommand_(cmd, u) {
   const LT = { 'ลาป่วย': 'ลาป่วย', 'ลากิจ': 'ลากิจ', 'ลากิจพิเศษ': 'ลากิจพิเศษ', 'ลาคลอด': 'ลาคลอด' };
   if (LT[head]) {
     const text = rest.join(' ');
+    // เป็นคำถาม ไม่ใช่การลา เช่น "ลากิจได้กี่ครั้งต่อเดือน" "ลาป่วยต้องมีใบรับรองไหม" → ไม่ลงลา ถาม AI / บอกวิธี
+    if (/กี่|ไหม|มั้ย|ยังไง|อย่างไร|เท่าไ|คืออะไร|หรือเปล่า|รึเปล่า|ได้หรือ|\?$/.test(text) && !/\d/.test(text)) {
+      let a = null;
+      if (!AI_DEPTH_) { try { a = aiAssist_(cmd, u); } catch (e) { BOT_STAT_.ai = 'gemini:fail'; } }
+      if (a) { BOT_STAT_.cmd = '(AI) ' + (a.kind || ''); return a.ans; }
+      return { text: 'ดูเหมือนเป็นคำถามครับ ผมจึงยังไม่ได้ลงลาให้\nถ้าจะลา พิมพ์พร้อมวันที่ เช่น ' + head + ' วันนี้ / ' + head + ' 5-7 ม.ค. เหตุผล\nเรื่องระเบียบการลา ถามฝ่ายบุคคลได้ครับ', quick: [[head + ' วันนี้', head + ' วันนี้'], ['แจ้งลา', 'แจ้งลา']] };
+    }
     const rg = botRange_(text);
     let part = 'เต็มวัน';
     if (/ครึ่ง\s*เช้า|(^|\s)เช้า(\s|$)/.test(text)) part = 'ครึ่งเช้า';
@@ -866,9 +878,10 @@ function botCommand_(cmd, u) {
       (q && q.limit ? '\n\nโควตาข้อความ LINE เดือนนี้ ' + q.used + '/' + q.limit + (q.stop ? ' ⛔ หยุดส่งเองแล้ว' : '') : '');
   }
 
-  // ไม่รู้จักคำสั่ง → เดาคำที่ใกล้เคียง
+  // ไม่รู้จักคำสั่ง → เดาคำที่ใกล้เคียง → ถาม AI (ถ้าเปิดไว้) → ข้อความเดิม
   BOT_STAT_.unk = true;
   const guess = botGuess_(head);
+  if (!guess && !AI_DEPTH_) { let a = null; try { a = aiAssist_(cmd, u); } catch (e) { BOT_STAT_.ai = 'gemini:fail'; console.log('AI: ' + e.message); } if (a) { BOT_STAT_.unk = false; BOT_STAT_.cmd = '(AI) ' + (a.kind || ''); return a.ans; } }
   if (guess) return { text: 'หมายถึง "' + guess + '" ไหมครับ? กดปุ่มด้านล่าง หรือพิมพ์ ช่วยเหลือ เพื่อดูคำสั่งทั้งหมด', quick: [(guess + ' ' + rest.join(' ')).trim()] };
   return { text: 'ยังไม่เข้าใจ "' + cmd.slice(0, 40) + '" ครับ — พิมพ์ ช่วยเหลือ เพื่อดูคำสั่งที่ใช้ได้', quick: ['ช่วยเหลือ'] };
 }
@@ -880,4 +893,124 @@ function botGuess_(w) {
   let best = '', bd = 99;
   BOT_CMDS.forEach(c => { const x = lev(w, c); if (x < bd) { bd = x; best = c; } });
   return bd <= (best.length >= 6 ? 2 : 1) ? best : '';
+}
+
+/* ========================= AI ช่วยบอท (Gemini) =========================
+ * ใช้เฉพาะตอนที่คำสั่งแบบเดิมไม่เข้าใจ · AI แค่ "แปลภาษา" เป็นคำสั่งของระบบ หรือตอบเรื่องระเบียบ/วิธีใช้
+ * ไม่ส่งข้อมูลการลงเวลา/การลาของใครไปให้ AI — ส่งแค่ข้อความที่พิมพ์ + บทบาท + รายการคำสั่ง + ความรู้ (แท็บ "ความรู้บอท")
+ * คำสั่งที่แก้ข้อมูล (ลา ยกเลิก อนุมัติ ฯลฯ) → ขึ้นปุ่มให้คนพิมพ์กดยืนยันเอง · คำสั่งดูข้อมูล → ทำให้เลย (ผ่านการตรวจสิทธิ์เดิมทุกครั้ง)
+ * ตั้งค่า (Script Properties): GEMINI_API_KEY (ผู้ดูแลใส่เอง) · GEMINI_MODEL (ไม่ใส่ = gemini-flash-latest) · AI_CAP ครั้ง/วัน (ไม่ใส่ = 300) · AI_OFF = 1 ปิด
+ * ออกแบบให้เพิ่มผู้ให้บริการอื่นภายหลัง (AI_PROVIDERS) — ตอนนี้มี Gemini ตัวเดียว */
+let AI_DEPTH_ = 0;
+const SH_KB = 'ความรู้บอท';
+const AI_SAFE = ['เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'วันหยุด', 'ลิงก์', 'สารบรรณ', 'ช่วยเหลือ', 'แจ้งลา', 'สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครมาสาย', 'ใครลา',
+  'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ค่าปรับเดือนนี้', 'คำขอลา', 'สถานะเครื่อง', 'เวลางาน'];
+const KB_DEFAULT = [
+  'เวลาทำงาน: ตรงเวลาถ้ามาถึงไม่เกิน 08:30 · 08:31–12:00 = สาย · หลัง 12:00 = มาหลังเที่ยง · เลิกงาน 16:30 (ก่อนนั้น = กลับก่อน) · แตะบัตรเข้าได้ตั้งแต่ 06:30 แตะออก 16:30–18:00',
+  'วันทำงาน: จันทร์–ศุกร์ · วันอาทิตย์หยุด · วันเสาร์เป็นวันเรียนชดเชยถ้าในสัปดาห์นั้นมีวันพระ · วันกิจกรรมนับว่ามาทุกคน',
+  'ครึ่งวัน: ครึ่งเช้า 08:30–12:00 · ครึ่งบ่าย 12:00–16:30',
+  'ประเภทการลา: ลาป่วย · ลากิจ · ลากิจพิเศษ · ลาคลอด · ไปราชการ (ไปราชการ ฝ่ายบุคคลลงให้เท่านั้น ส่วนใหญ่ตามคำสั่งโรงเรียน)',
+  'ลากิจครั้งละไม่เกิน 2 วันทำการ · ลากิจพิเศษครั้งละไม่เกิน 5 วันทำการ · ลากิจกับลากิจพิเศษรวมกันได้ไม่เกิน 2 ครั้งต่อเดือนโดยไม่ถูกปรับ (ครั้งที่ 3 ปรับ 200 บาท · ครั้งที่ 4 ขึ้นไปปรับตามเงินเดือน÷30×จำนวนวัน ขั้นต่ำ 200)',
+  'ลงลาย้อนหลังได้ไม่เกิน 3 วันทำการ · ครูลงลาเองแล้วขึ้น "รออนุมัติ" (นับเป็นลาไปก่อน ไม่ขึ้นขาด) ฝ่ายบุคคล/ผู้บริหารอนุมัติ · ใบลากระดาษยังต้องยื่นตามระเบียบโรงเรียน',
+  'โควตาต่อปีการศึกษา (16 พ.ค.–31 มี.ค.): ลากิจ+ลากิจพิเศษ 45 วันทำการ · ลาป่วย 120 วันทำการ · ช่วงปิดภาคไม่นับ',
+  'ค่าปรับมาสาย: 08:31–09:00 = 20 · 09:01–10:00 = 30 · 10:01–11:00 = 40 · 11:01–12:00 = 50 บาท · ลืมลงเวลา 20 บาท · กลับก่อนได้ 4 ครั้งต่อเดือน ครั้งที่ 5 ขึ้นไปครั้งละ 20 บาท',
+  'ลืมบัตร: หยิบบัตรสำรองที่ธุรการไปแตะ แล้วพิมพ์ ยืมบัตร สำรอง1 · แตะบัตรผิด/ลืมแตะ: ขอแก้เวลาในหน้าเว็บ ฝ่ายบุคคลอนุมัติ',
+  'หน้าเว็บ: พิมพ์ ลิงก์ เพื่อเปิด · ดูเวลา การลา สรุป และปฏิทินของตัวเองได้ · ข้อมูลของคนอื่น ครูเห็นแค่ว่ามาหรือลา'
+];
+function kbText_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SH_KB);
+  if (!sh) {                                       // สร้างครั้งแรกพร้อมความรู้พื้นฐาน · แอดมินแก้/เพิ่มได้ (1 แถว = 1 เรื่อง)
+    sh = ss.insertSheet(SH_KB);
+    sh.getRange(1, 1, 1, 2).setValues([['ความรู้ให้บอทตอบ (1 แถว = 1 เรื่อง · แก้/เพิ่มได้ · ห้ามใส่ข้อมูลส่วนตัว)', 'หมายเหตุ']]).setFontWeight('bold');
+    sh.getRange(2, 1, KB_DEFAULT.length, 1).setValues(KB_DEFAULT.map(x => [x]));
+    try { sh.setColumnWidth(1, 900); } catch (e) {}
+  }
+  return sh.getLastRow() < 2 ? '' : sh.getRange(2, 1, sh.getLastRow() - 1, 1).getValues().map(r => String(r[0] || '').trim()).filter(x => x).join('\n').slice(0, 12000);
+}
+function aiCfg_() {
+  const pr = PropertiesService.getScriptProperties();
+  return { key: String(pr.getProperty('GEMINI_API_KEY') || '').trim(), model: String(pr.getProperty('GEMINI_MODEL') || '').trim() || 'gemini-flash-latest',
+           cap: Number(pr.getProperty('AI_CAP')) || 300, off: pr.getProperty('AI_OFF') === '1' };
+}
+function aiUse_(peek) {                            // นับครั้งต่อวัน · peek = ดูอย่างเดียว
+  const pr = PropertiesService.getScriptProperties(), d = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  const [dd, n] = String(pr.getProperty('AI_DAY') || '').split('|');
+  const cur = dd === d ? Number(n) || 0 : 0;
+  if (!peek) pr.setProperty('AI_DAY', d + '|' + (cur + 1));
+  return cur;
+}
+// เรียก Gemini → ข้อความ (JSON) · ไม่พบรุ่น → ลองหารุ่น flash ที่ใช้ได้ครั้งเดียวแล้วจำไว้
+function geminiCall_(sys, user, cfg) {
+  const call = model => UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': cfg.key },
+    payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
+      generationConfig: { temperature: 0.2, maxOutputTokens: 1024, responseMimeType: 'application/json' } }) });
+  const pr = PropertiesService.getScriptProperties();
+  let model = pr.getProperty('AI_MODEL_OK') || cfg.model, res = call(model);
+  if (res.getResponseCode() === 404) {
+    const ls = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': cfg.key } });
+    const ms = ls.getResponseCode() === 200 ? (JSON.parse(ls.getContentText()).models || []) : [];
+    const ok = ms.filter(m => /flash/.test(m.name) && !/image|tts|audio|live|embed|lite/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0).map(m => m.name.replace(/^models\//, ''));
+    if (ok.length) { model = ok[0]; pr.setProperty('AI_MODEL_OK', model); res = call(model); }
+  }
+  const code = res.getResponseCode();
+  if (code !== 200) throw new Error((code === 429 ? 'โควตา Gemini หมด' : 'Gemini ตอบ ' + code) + '');
+  const j = JSON.parse(res.getContentText());
+  const t = (((j.candidates || [])[0] || {}).content || {}).parts || [];
+  return { text: t.map(x => x.text || '').join(''), model };
+}
+// แปลข้อความที่บอทไม่เข้าใจ → { ans, kind } หรือ null (ใช้ข้อความเดิม)
+function aiAssist_(text, u) {
+  const cfg = aiCfg_();
+  if (!cfg.key || cfg.off || !text || text.length > 500) return null;
+  if (aiUse_(true) >= cfg.cap) { BOT_STAT_.ai = 'cap'; return null; }
+  aiUse_();
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd EEEE');
+  const sys = [
+    'คุณคือ MONDAY ผู้ช่วยในไลน์ของระบบลงเวลาครู โรงเรียนบาลีสาธิตศึกษา มจร วข.เชียงใหม่ (โรงเรียนพระปริยัติธรรม ผู้ใช้มีทั้งพระสงฆ์และฆราวาส) ใช้ภาษาสุภาพ ลงท้ายครับ เรียกผู้ใช้ว่า "ท่าน"',
+    'หน้าที่: แปลข้อความของผู้ใช้เป็น "คำสั่ง" ของบอทจากรายการด้านล่าง หรือถ้าเป็นคำถามเรื่องระเบียบ/วิธีใช้ ให้ตอบจาก "ความรู้" เท่านั้น',
+    'ตอบเป็น JSON อย่างเดียว: {"type":"command","command":"<คำสั่งเต็ม ไม่มี ?>","say":"<อธิบายสั้นๆ ว่าเข้าใจว่าอะไร>"} หรือ {"type":"answer","say":"<คำตอบ>"}',
+    'กติกา: ใช้เฉพาะคำสั่งที่มีในรายการ · ใส่ค่าที่ผู้ใช้บอกเท่านั้น ห้ามเดาชื่อคนหรือวันที่ · วันที่ใช้ วันนี้/พรุ่งนี้/เมื่อวาน หรือ วัน/เดือน เช่น 5/1 หรือช่วง 5-7 ม.ค. · ถ้าข้อมูลไม่พอ ให้ type answer แล้วถามกลับสั้นๆ',
+    'ห้ามบอกว่าทำรายการให้แล้ว (ระบบจะทำเองหลังผู้ใช้กดยืนยัน) · ห้ามแต่งตัวเลข ระเบียบ หรือข้อมูลที่ไม่มีในความรู้ ถ้าไม่รู้ให้บอกว่าให้ถามฝ่ายบุคคล',
+    'ถ้าเป็นเรื่องทั่วไปนอกงาน ตอบสั้นๆ ไม่เกิน 2 ประโยค แล้วชวนกลับมาเรื่องงานลงเวลา · say ยาวไม่เกิน 400 ตัวอักษร',
+    'วันนี้: ' + today + ' · บทบาทผู้ใช้: ' + (ROLE_TH[u.role] || u.role),
+    '— รายการคำสั่งที่ผู้ใช้คนนี้ใช้ได้ —', botHelpLines_(u).filter(x => /^\?/.test(x)).join('\n'),
+    '— ความรู้ —', kbText_()
+  ].join('\n');
+  let out, model = '';
+  try { const r = geminiCall_(sys, String(text).slice(0, 500), cfg); model = r.model; out = JSON.parse(String(r.text).replace(/^```(json)?|```$/g, '').trim()); }
+  catch (e) { BOT_STAT_.ai = 'gemini:fail'; console.log('AI: ' + e.message); return null; }
+  BOT_STAT_.ai = 'gemini';
+  const say = String(out && out.say || '').slice(0, 600);
+  if (out && out.type === 'command' && out.command) {
+    const c = String(out.command).replace(/^\?/, '').trim().slice(0, 200), h = c.split(/\s+/)[0];
+    if (!BOT_CMDS.some(k => h.indexOf(k) === 0) && !/^(ลิงก์|ลิงค์|link)/.test(h)) return say ? { ans: { text: '🤖 ' + say, quick: ['ช่วยเหลือ'] }, kind: 'ตอบ' } : null;
+    const readOnly = AI_SAFE.indexOf(h) >= 0 && !(h === 'เวลางาน' && /เข้า|กลับ|ออก/.test(c));
+    if (readOnly) {                                               // ดูข้อมูลอย่างเดียว → ทำให้เลย
+      AI_DEPTH_++;
+      let a; try { a = botCommand_(c, u); } catch (e) { a = '⚠️ ' + e.message; } finally { AI_DEPTH_--; }
+      const t = typeof a === 'string' ? a : a && a.text || '';
+      return { ans: Object.assign({}, typeof a === 'object' ? a : {}, { text: '🤖 เข้าใจว่า: ' + c + '\n\n' + t }), kind: 'ดูข้อมูล' };
+    }
+    return { ans: { text: '🤖 ' + (say || 'เข้าใจว่าท่านต้องการ') + '\n\nคำสั่ง: ' + c + '\nกดปุ่มด้านล่างเพื่อยืนยัน (หรือพิมพ์ใหม่ถ้าไม่ใช่)', quick: [['✅ ยืนยัน', c], ['ช่วยเหลือ', 'ช่วยเหลือ']] }, kind: 'ขอยืนยัน' };
+  }
+  return say ? { ans: { text: '🤖 ' + say }, kind: 'ตอบ' } : null;
+}
+// หน้าเว็บแอดมิน: สถานะ / เปิดปิด / ทดสอบ
+function aiInfo_() {
+  const c = aiCfg_(), pr = PropertiesService.getScriptProperties();
+  return { key: !!c.key, off: c.off, model: pr.getProperty('AI_MODEL_OK') || c.model, cap: c.cap, today: aiUse_(true) };
+}
+function aiAdmin_(p) {
+  const pr = PropertiesService.getScriptProperties();
+  if (p.value === 'off') pr.setProperty('AI_OFF', '1');
+  else if (p.value === 'on') pr.deleteProperty('AI_OFF');
+  else if (p.value === 'test') {
+    const cfg = aiCfg_();
+    if (!cfg.key) throw new Error('ยังไม่ได้ใส่ GEMINI_API_KEY ใน Script Properties');
+    const r = geminiCall_('ตอบเป็น JSON {"say":"..."} สั้นๆ', 'ทดสอบ ตอบว่า พร้อมใช้งาน', cfg);
+    return { ok: true, model: r.model, reply: String(r.text).slice(0, 200) };
+  }
+  return { ok: true, ai: aiInfo_() };
 }
