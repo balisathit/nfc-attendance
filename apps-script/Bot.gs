@@ -319,11 +319,37 @@ function botStats_(month) {
 
 // ---------- แยกคำ ----------
 // fwd = วันที่แบบ d/m ไม่ใส่ปี ที่ย้อนไปเกิน 60 วัน → ถือเป็นปีหน้า (ใช้กับการลา เช่น "ลากิจ 4/1" ตอนปลายธันวา)
+// "วันจันทร์" "จันทร์หน้า" "วันศุกร์นี้" "วันอาทิตย์หน้า" → วันที่ถัดไปของวันนั้น · ("อาทิตย์หน้า" เฉย ๆ = สัปดาห์หน้า ไม่ใช่วันอาทิตย์)
+const TH_DOW = [['อาทิตย์', 0], ['จันทร์', 1], ['อังคาร', 2], ['พุธ', 3], ['พฤหัสบดี', 4], ['พฤหัส', 4], ['ศุกร์', 5], ['เสาร์', 6]];
+function botWeekday_(s) {
+  s = String(s || '');
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), dow = new Date(today + 'T12:00:00Z').getUTCDay();
+  for (const [w, n] of TH_DOW) {
+    // ต้องมี "วัน" นำหน้า หรือ "หน้า/นี้" ตามหลัง — กันชื่อคน เช่น "จันทร์จิรา" ถูกอ่านเป็นวันจันทร์
+    const m = new RegExp('วัน' + w + '\\s*(หน้า|นี้)?(?![ก-๙])').exec(s) || (n ? new RegExp('(?:^|\\s)' + w + '\\s*(หน้า|นี้)(?![ก-๙])').exec(s) : null);
+    if (!m) continue;
+    let add = (n - dow + 7) % 7;
+    if (m[1] === 'หน้า' && add <= (7 - dow) % 7) add += 7;          // "…หน้า" = ของสัปดาห์ถัดไป (สัปดาห์ = จ.–อา.) · ศุกร์พูด "จันทร์หน้า" = จันทร์ที่จะถึง · "อาทิตย์หน้า" = อาทิตย์ถัดไปอีก
+    return { date: addDays_(today, add), used: m[0] };
+  }
+  return null;
+}
+// "สัปดาห์หน้า" / "อาทิตย์หน้า" (ไม่มีคำว่า วัน) → จ.–ส. สัปดาห์หน้า · "สัปดาห์นี้" → วันนี้–ส.
+function botWeek_(s) {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), dow = new Date(today + 'T12:00:00Z').getUTCDay();
+  let m = /(?:^|[^น])(สัปดาห์หน้า|อาทิตย์หน้า)/.exec(String(s || ''));
+  if (m) { const mon = addDays_(today, ((8 - dow) % 7) || 7); return { from: mon, to: addDays_(mon, 5), used: m[1] }; }
+  m = /(สัปดาห์นี้|อาทิตย์นี้)/.exec(String(s || ''));
+  if (m && !/วันอาทิตย์นี้/.test(s)) return { from: today, to: addDays_(today, (6 - dow + 7) % 7), used: m[1] };
+  return null;
+}
 function botDate_(s, fwd) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   if (/วันนี้/.test(s)) return today;
   if (/เมื่อวาน/.test(s)) return addDays_(today, -1);
   if (/พรุ่งนี้/.test(s)) return addDays_(today, 1);
+  if (/มะรืน/.test(s)) return addDays_(today, 2);
+  const wd = botWeekday_(s); if (wd) return wd.date;
   let m = /(\d{4})-(\d{2})-(\d{2})/.exec(s);
   if (m) return m[0];
   m = /(?:^|\s)(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?(?=\s|$)/.exec(s);
@@ -354,8 +380,10 @@ function botRange_(s) {
   if (m) return { from: mk(m[1], m[2], m[3]), to: mk(m[4], m[5], m[6] || m[3]), used: m[0] };
   m = /(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
   if (m) { const d = mk(m[1], mon(m[2]), m[3]); return { from: d, to: d, used: m[0] }; }
+  const wk = botWeek_(s); if (wk) return wk;
+  const wd = botWeekday_(s); if (wd) return { from: wd.date, to: wd.date, used: wd.used };
   const one = botDate_(s, true);
-  if (one) { const u = (/วันนี้|เมื่อวาน|พรุ่งนี้/.exec(s) || /\d{4}-\d{2}-\d{2}/.exec(s) || /\d{1,2}\/\d{1,2}(?:\/\d{2,4})?/.exec(s) || [''])[0]; return { from: one, to: one, used: u }; }
+  if (one) { const u = (/วันนี้|เมื่อวาน|พรุ่งนี้|มะรืน/.exec(s) || /\d{4}-\d{2}-\d{2}/.exec(s) || /\d{1,2}\/\d{1,2}(?:\/\d{2,4})?/.exec(s) || [''])[0]; return { from: one, to: one, used: u }; }
   return { from: today, to: today, used: '' };
 }
 function botTime_(s) {
@@ -756,7 +784,16 @@ function botCommand_(cmd, u) {
 
   if (/^ใครลา/.test(head)) {
     botNeed_(u, BOT_SEE);
-    const date = botDate_(rest.join(' ')) || today;
+    const rgL = botRange_(rest.join(' '));
+    if (rgL.used && rgL.to > rgL.from) {                          // ช่วงหลายวัน เช่น "ใครลาสัปดาห์หน้า" "ใครลา 4-9 ม.ค."
+      const to = rgL.to > addDays_(rgL.from, 20) ? addDays_(rgL.from, 20) : rgL.to, by = {};
+      for (let x = rgL.from; x <= to; x = addDays_(x, 1)) {
+        dayCached_(x).people.filter(p => p.leave).forEach(p => { (by[p.key] = by[p.key] || { name: p.name, items: [] }).items.push(botShort_(x) + ' ' + p.leave.type + (p.leave.part !== 'เต็มวัน' ? '(' + p.leave.part.replace('ครึ่ง', '') + ')' : '') + (p.leave.status === LEAVE_PENDING ? '⏳' : '')); });
+      }
+      const ks = Object.keys(by);
+      return '📝 ลา/ไปราชการ ' + thDate_(rgL.from) + ' – ' + thDate_(to) + ' · ' + ks.length + ' คน\n' + (ks.map((k, i) => (i + 1) + '. ' + by[k].name + '\n   ' + by[k].items.join(' · ')).join('\n') || 'ไม่มีใครลา');
+    }
+    const date = rgL.used ? rgL.from : botDate_(rest.join(' ')) || today;
     const d = dayCached_(date);
     const lv = d.people.filter(x => x.leave);
     const via = l => l.self ? 'ลงเอง' + (l.via ? ' ผ่าน ' + l.via : '') : (l.by ? 'ลงโดย ' + l.by : '');
@@ -1006,6 +1043,9 @@ function aiAssist_(text, u) {
     'ห้ามบอกว่าทำรายการให้แล้ว (ระบบจะทำเองหลังผู้ใช้กดยืนยัน) · ห้ามแต่งตัวเลข ระเบียบ หรือข้อมูลที่ไม่มีในความรู้ ถ้าไม่รู้ให้บอกว่าให้ถามฝ่ายบุคคล',
     'ถ้าเป็นเรื่องทั่วไปนอกงาน ตอบสั้นๆ ไม่เกิน 2 ประโยค แล้วชวนกลับมาเรื่องงานลงเวลา · say ยาวไม่เกิน 400 ตัวอักษร',
     'วันนี้: ' + today + ' · บทบาทผู้ใช้: ' + (ROLE_TH[u.role] || u.role),
+    'ปฏิทิน 21 วันข้างหน้า (ใช้คำนวณวันที่): ' + (() => { const t0 = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), D = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], o = [];
+      for (let i = 0; i < 21; i++) { const x = addDays_(t0, i); o.push(D[new Date(x + 'T12:00:00Z').getUTCDay()] + ' ' + (+x.slice(8)) + '/' + (+x.slice(5, 7))); } return o.join(', '); })(),
+    'วันที่ในคำสั่ง: แปลงคำอย่าง "อาทิตย์หน้า/สัปดาห์หน้า" (= จ.–ส. ของสัปดาห์ถัดไป) "วันจันทร์หน้า" "มะรืน" เป็นวันที่จริงแบบ วัน/เดือน หรือช่วง วัน/เดือน-วัน/เดือน จากปฏิทินด้านบนเสมอ (ยกเว้น วันนี้/พรุ่งนี้/เมื่อวาน ใช้คำเดิมได้) · ถ้ากำกวมว่าหมายถึงวันอาทิตย์หรือทั้งสัปดาห์ ให้ถือว่าเป็นทั้งสัปดาห์',
     '— รายการคำสั่งที่ผู้ใช้คนนี้ใช้ได้ —', botHelpLines_(u).filter(x => /^\?/.test(x)).join('\n'),
     '— ความรู้ —', kbText_()
   ].join('\n');
