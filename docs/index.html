@@ -159,6 +159,17 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .ex input{min-height:0;width:18px;height:18px;accent-color:var(--p)}
 .wait{background:var(--goldt);border:2px solid var(--ink);border-radius:16px;padding:10px 14px;margin-bottom:12px;font-weight:600;display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
 @media(max-width:640px){.crow{grid-template-columns:1fr}.crow .acts{justify-content:flex-start}}
+/* หน้าค่าปรับ: มือถือ = การ์ดรายคน · คอม/พิมพ์ = ตาราง */
+.fm{display:none}.fd{display:block}
+@media(max-width:700px){.fm{display:block}.fd{display:none}}
+@media print{.fm{display:none!important}.fd{display:block!important}}
+.fcard{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;align-items:start;padding:11px 0;border-top:1.5px dashed var(--line)}
+.fcard:first-child{border-top:0}.fcard .fn{font-weight:600;line-height:1.35}.fcard .fg{grid-column:1;font-size:13px;color:var(--mute)}
+.fcard .ft{grid-row:1/span 2;grid-column:2;align-self:center}.fcard .fi{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px 6px;margin-top:4px}
+.fpill{font-size:13px;border:1.5px solid var(--line);border-radius:999px;padding:1px 9px;background:var(--soft);white-space:nowrap}
+.fzero{color:var(--mute);font-size:13.5px;line-height:1.7}
+.frule{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:6px}.frule td{padding:5px 6px;border-top:1px solid var(--line);vertical-align:top}.frule td:first-child{white-space:nowrap;font-weight:600;width:1%}.frule td:last-child{color:var(--mute);white-space:nowrap;width:1%;text-align:right}
+tr.f0 td{opacity:.55}
 /* ตาราง */
 .scroll{overflow-x:auto}
 table.t{border-collapse:collapse;width:100%;font-size:15px}
@@ -1034,21 +1045,40 @@ function renderSuandok(d) {
 /* ================= ค่าปรับประจำเดือน (ใช้ภายใน · ระเบียบ 2561) ================= */
 function renderFines(d) {
   const b = v => v ? `<b>${v}</b>` : '<span class="muted">0</span>';
-  const list = d.people.slice().sort((a, c) => c.total - a.total || a.name.localeCompare(c.name, 'th'));
-  const rows = list.map(p => `<tr><td class="nmc"><b>${esc(p.name)}</b><div class="muted small">${esc(p.group)}</div></td>
-    <td class="num">${p.late[20] + p.late[30] + p.late[40] + p.late[50]}${p.late.after ? ` <span class="muted small">(+${p.late.after} หลังเที่ยง)</span>` : ''}</td><td class="num">${b(p.lateAmt)}</td>
+  const list = d.people.slice().sort((a, c) => c.total - a.total || (c.bizSalary || 0) - (a.bizSalary || 0) || a.name.localeCompare(c.name, 'th'));
+  const has = p => p.total || p.bizSalary;
+  const lateN = p => p.late[20] + p.late[30] + p.late[40] + p.late[50];
+  const rows = list.map(p => `<tr class="${has(p) ? '' : 'f0'}"><td class="nmc"><b>${esc(p.name)}</b><div class="muted small">${esc(p.group)}</div></td>
+    <td class="num">${lateN(p)}${p.late.after ? ` <span class="muted small">(+${p.late.after} หลังเที่ยง)</span>` : ''}</td><td class="num">${b(p.lateAmt)}</td>
     <td class="num">${p.forgotIn + p.forgotOut}</td><td class="num">${b(p.forgotAmt)}</td>
     <td class="num">${p.early > d.fine.earlyFree ? `<span class="chip a">${p.early}</span>` : p.early}</td><td class="num">${b(p.earlyAmt)}</td>
     <td class="num">${p.biz >= 3 ? `<span class="chip a">${p.biz}</span>` : p.biz}</td><td class="num">${b(p.bizAmt)}${p.bizSalary ? `<div class="small" style="color:var(--red)">+${p.bizSalary} ครั้ง ตามเงินเดือน</div>` : ''}</td>
     <td class="num">${p.total ? `<span class="chip x">${p.total.toLocaleString()}</span>` : '0'}</td>
     <td>${p.items.filter(i => i.amt || i.salary).length ? `<details><summary class="small">ดู</summary>${p.items.filter(i => i.amt || i.salary).map(i => `<div class="small">${thShort(i.d)} · ${esc(i.t)} · ${i.salary ? 'ตามเงินเดือน' : i.amt + ' บาท'}</div>`).join('')}</details>` : ''}</td></tr>`).join('');
   const tot = list.reduce((a, p) => a + p.total, 0);
+  // มือถือ: การ์ดเฉพาะคนที่มีค่าปรับ · คนที่ไม่มีรวมเป็นบรรทัดเดียว
+  const pills = p => [lateN(p) ? `สาย ${lateN(p)} ครั้ง · ${p.lateAmt} บ.` : '', p.forgotIn + p.forgotOut ? `ลืมลงเวลา ${p.forgotIn + p.forgotOut} · ${p.forgotAmt} บ.` : '',
+    p.earlyAmt ? `กลับก่อน ${p.early} ครั้ง · ${p.earlyAmt} บ.` : (p.early ? `กลับก่อน ${p.early}/${d.fine.earlyFree}` : ''), p.bizAmt ? `ลากิจ ${p.biz} ครั้ง · ${p.bizAmt} บ.` : '',
+    p.bizSalary ? `ลากิจเกิน ${p.bizSalary} ครั้ง · ตามเงินเดือน` : ''].filter(x => x).map(x => `<span class="fpill">${esc(x)}</span>`).join('');
+  const fined = list.filter(has), zero = list.filter(p => !has(p));
+  const cards = (fined.length ? fined.map(p => `<div class="fcard"><div class="fn">${esc(p.name)}</div><div class="ft"><span class="chip x">${p.total.toLocaleString()} บ.</span></div><div class="fg">${esc(p.group)}</div>
+      <div class="fi">${pills(p)}</div>${p.items.filter(i => i.amt || i.salary).length ? `<details style="grid-column:1/-1;margin-top:4px"><summary class="small">ดูรายวัน</summary>${p.items.filter(i => i.amt || i.salary).map(i => `<div class="small">${thShort(i.d)} · ${esc(i.t)} · ${i.salary ? 'ตามเงินเดือน' : i.amt + ' บาท'}</div>`).join('')}</details>` : ''}</div>`).join('')
+    : '<div class="empty">เดือนนี้ยังไม่มีค่าปรับ 👍</div>') +
+    (zero.length ? `<details style="margin-top:10px"><summary class="small">ไม่มีค่าปรับ ${zero.length} คน</summary><div class="fzero">${zero.map(p => esc(p.name)).join(' · ')}</div></details>` : '');
+  const F = d.fine || {};
+  const rules = `<table class="frule"><tbody>
+    <tr><td>มาสาย</td><td>08:31–09:00 = 20 บาท<br>09:01–10:00 = 30 บาท<br>10:01–11:00 = 40 บาท<br>11:01–12:00 = 50 บาท</td><td>ข้อ 4</td></tr>
+    <tr><td>ลืมลงเวลา</td><td>ฝ่ายบุคคลติ๊กให้โดยไม่มีการแตะ ครั้งละ 20 บาท</td><td>ข้อ 4</td></tr>
+    <tr><td>กลับก่อน</td><td>ได้ ${F.earlyFree || 4} ครั้ง/เดือน<br>ตั้งแต่ครั้งที่ ${(F.earlyFree || 4) + 1} ครั้งละ 20 บาท</td><td>ข้อ 5</td></tr>
+    <tr><td>ลากิจ/กิจพิเศษ</td><td>ครั้งที่ 3 = 200 บาท<br>ครั้งที่ 4 ขึ้นไปคิดตามเงินเดือน</td><td>ข้อ 8</td></tr></tbody></table>
+    <p class="muted small" style="margin:8px 0 0"><b>ไม่รวมในรายงานนี้</b> (ตรวจจากสมุด/ใบลา)<br>· ไม่เขียนสมุดขออนุญาตกลับก่อน (ข้อ 5(1))<br>· ไม่มีหลักฐานการลา (ข้อ 10)<br>· คนที่ยกเว้นลงเวลา และวันที่ระบบเติมให้ (วันกิจกรรม)</p>`;
   return `<div class="bar"><input type="month" id="pickM" value="${S.month}"><button class="btn sm" id="reload">รีเฟรช</button><button class="btn sm" id="mBack">← กลับรายงานประจำเดือน</button><button class="btn sm" id="fPrint">🖨 พิมพ์</button></div>
   <div class="card"><div class="eyebrow">ใช้ภายใน · ตามระเบียบโรงเรียนฯ ว่าด้วยข้อปฏิบัติในการปฏิบัติงานของครูและบุคลากร พ.ศ. ๒๕๖๑ · ${d.workdays} วันทำงาน (ถึงวันนี้)</div>
     <h2>ค่าปรับ ${thMonth(d.month)} · รวม ${tot.toLocaleString()} บาท</h2>
-    <div class="scroll"><table class="t" id="fineT"><thead><tr><th>ชื่อ</th><th class="num">สาย (ครั้ง)</th><th class="num">บาท</th><th class="num">ลืมลงเวลา</th><th class="num">บาท</th><th class="num">กลับก่อน</th><th class="num">บาท</th><th class="num">ลากิจ/กิจพิเศษ (ครั้ง)</th><th class="num">บาท</th><th class="num">รวม</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="11" class="empty">ไม่มีรายชื่อ</td></tr>'}</tbody></table></div>
-    <p class="muted small" style="margin:10px 0 0">สาย 08:31–09:00 = 20 · 09:01–10:00 = 30 · 10:01–11:00 = 40 · 11:01–12:00 = 50 บาท (ข้อ 4) · ลืมลงเวลา = ฝ่ายบุคคลติ๊กให้โดยไม่มีการแตะ ครั้งละ 20 บาท · กลับก่อนได้ 4 ครั้ง/เดือน ตั้งแต่ครั้งที่ 5 ครั้งละ 20 บาท (ข้อ 5) · ลากิจ/กิจพิเศษ ครั้งที่ 3 = 200 บาท ครั้งที่ 4 ขึ้นไปคิดตามเงินเดือน (ข้อ 8)<br>
-    ไม่รวม: ไม่เขียนสมุดขออนุญาตกลับก่อน (ข้อ 5(1)) · ไม่มีหลักฐานการลา (ข้อ 10) — ตรวจจากสมุด/ใบลา · ไม่นับคนยกเว้นลงเวลาและวันที่ระบบเติมให้ (วันกิจกรรม)</p></div>`;
+    <p class="muted small" style="margin:2px 0 8px">มีค่าปรับ ${fined.length} คน · ไม่มี ${zero.length} คน</p>
+    <div class="fm">${cards}</div>
+    <div class="fd"><div class="scroll"><table class="t" id="fineT"><thead><tr><th>ชื่อ</th><th class="num">สาย (ครั้ง)</th><th class="num">บาท</th><th class="num">ลืมลงเวลา</th><th class="num">บาท</th><th class="num">กลับก่อน</th><th class="num">บาท</th><th class="num">ลากิจ/กิจพิเศษ (ครั้ง)</th><th class="num">บาท</th><th class="num">รวม (บาท)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div></div>
+  <div class="card"><div class="eyebrow">เกณฑ์ที่ใช้คิด</div>${rules}</div>`;
 }
 function lvKeep() { const f = S.lvForm; if (!f) return; if ($('lfFrom')) f.from = $('lfFrom').value || f.from; if ($('lfTo')) f.to = $('lfTo').value || f.to; if ($('lfNote')) f.note = $('lfNote').value; if (f.to < f.from) f.to = f.from; }
 /* ================= วันลา: ลงลาเอง · ยอดลา · (ฝ่ายบุคคล) ยอดทุกคน ================= */
