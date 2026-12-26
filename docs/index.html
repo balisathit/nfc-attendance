@@ -538,7 +538,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-27';
+const WEB_VER = '2569-12-27b';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1801,7 +1801,7 @@ async function botStatsUI(box, month, getApw) {
   box.innerHTML = !r.total && !r.months.length ? `<p class="muted small">ยังไม่มีข้อมูล — เริ่มนับตั้งแต่อัปเดตระบบรอบนี้ (ทุกข้อความที่บุคลากรพิมพ์ถามบอท · การตอบกลับไม่กินโควตา)</p>` : `
     <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><select id="bsM" style="width:auto">${months.map(m => `<option value="${m}" ${m === r.month ? 'selected' : ''}>${mName(m)}</option>`).join('')}</select>
       <span><b>${r.total}</b> ข้อความ · ${r.people.length} คน${r.group ? ' · ในกลุ่ม ' + r.group : ''} · บอทไม่เข้าใจ ${r.unknown} (${r.total ? Math.round(r.unknown / r.total * 100) : 0}%)</span></div>
-    ${r.ai && r.ai.all ? `<p class="small" style="margin:2px 0 4px">🤖 ใช้ AI ${r.ai.all} ครั้ง · สำเร็จ ${r.ai.ok}${r.ai.fail ? ' · ล้มเหลว ' + r.ai.fail : ''}${r.ai.cap ? ' · เกินเพดาน ' + r.ai.cap : ''}</p>` : ''}
+    ${r.ai && r.ai.all ? `<p class="small" style="margin:2px 0 4px">🤖 ใช้ AI ${r.ai.all} ครั้ง · สำเร็จ ${r.ai.ok}${r.ai.fail ? ' · ล้มเหลว ' + r.ai.fail : ''}${r.ai.cap ? ' · เกินเพดาน ' + r.ai.cap : ''}${r.ai.ms ? ' · ข้อความที่ใช้ AI ตอบเฉลี่ย <b>' + (r.ai.ms / 1000).toFixed(1) + ' วิ</b>' + (r.ai.msNo ? ' (คำสั่งปกติ ' + (r.ai.msNo / 1000).toFixed(1) + ' วิ)' : '') : ''}</p>` : ''}
     ${r.msAvg ? `<p class="small" style="margin:2px 0 8px">⏱ ความเร็วตอบ: เฉลี่ย <b>${sec(r.msAvg)}</b> · ครึ่งหนึ่งเร็วกว่า ${sec(r.msMed)} · ช้าสุด ${sec(r.msMax)}<br><span class="muted">ช้าสุด 5 คำสั่ง: ${r.slow.map(x => esc(x.cmd) + ' ' + sec(x.ms)).join(' · ')}</span><br><span class="muted">นับจากบอทรับข้อความจนส่งคำตอบ · ไม่รวมเวลาที่ LINE ส่งข้อความมาและเวลาปลุกระบบ (ครั้งแรกหลังว่างนานอาจช้าเพิ่ม 1–3 วินาที)</span></p>` : ''}
     <details open><summary class="small"><b>คำสั่งที่ใช้</b></summary><table class="t small" style="width:100%">${r.cmds.map(c => `<tr><td style="width:40%">${esc(c.cmd)}</td><td style="width:12%;text-align:right">${c.n}</td><td>${bar(c.n, cmax)}</td><td class="muted" style="width:14%;text-align:right">${c.ms ? sec(c.ms) : ''}</td></tr>`).join('')}</table></details>
     <details><summary class="small"><b>รายคน</b></summary><table class="t small" style="width:100%">${r.people.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td style="text-align:right">${p.n}</td><td class="muted">ล่าสุด ${esc(p.last)}</td></tr>`).join('')}</table></details>

@@ -246,7 +246,7 @@ function botEvent_(ev) {
   if (!u || u.status !== 'ใช้งาน') return botReply_(ev.replyToken, 'ยังไม่รู้จักท่านครับ — กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เฉพาะบุคลากรโรงเรียน)\n' + site);
   VIEWER_ = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
   let ans;
-  BOT_STAT_ = {};
+  BOT_STAT_ = { uid: inGroup ? '' : u.uid };
   try { ans = botCommand_((hasQ ? text.slice(1) : text).trim(), u); } catch (e) { ans = '⚠️ ' + e.message; BOT_STAT_.err = true; }
   let extra = '';
   if (!inGroup) { try { extra = botNotices_(u); } catch (e) {} }     // เรื่องค้างของคนนี้ แนบท้ายคำตอบ (ไม่กินโควตา)
@@ -294,7 +294,7 @@ function botStats_(month) {
   month = /^\d{4}-\d{2}$/.test(String(month || '')) ? String(month) : today.slice(0, 7);
   const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SH_BSTAT);
   const rows = sh && sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, 9).getValues() : [];
-  const cmd = {}, ppl = {}, day = {}, unk = [], months = {}, cms = {}, msAll = [];
+  const cmd = {}, ppl = {}, day = {}, unk = [], months = {}, cms = {}, msAll = [], msAi = [], msNo = [];
   let total = 0, nUnk = 0, nGrp = 0; const aiN = { all: 0, ok: 0, fail: 0, cap: 0 };
   rows.forEach(r => {
     const d = dstr_(r[0]); if (!d) return;
@@ -302,13 +302,14 @@ function botStats_(month) {
     if (d.slice(0, 7) !== month) return;
     total++; day[d] = (day[d] || 0) + 1;
     const c = String(r[3] || '-'); cmd[c] = (cmd[c] || 0) + 1;
-    const ms = Number(r[7]); if (ms > 0) { msAll.push(ms); (cms[c] = cms[c] || []).push(ms); }
+    const ms = Number(r[7]); if (ms > 0) { msAll.push(ms); (cms[c] = cms[c] || []).push(ms); (r[8] === 'gemini' ? msAi : !r[8] ? msNo : []).push(ms); }
     const k = String(r[1] || r[2]); if (!ppl[k]) ppl[k] = { name: String(r[2] || r[1]), n: 0, last: '' }; ppl[k].n++; ppl[k].last = dm_(r[0]);
     if (r[5] === 'ไม่เข้าใจ') { nUnk++; if (r[6]) unk.push({ at: dm_(r[0]), name: String(r[2]), text: String(r[6]) }); }
     if (r[4] === 'กลุ่ม') nGrp++;
     if (r[8]) { const a = String(r[8]); aiN.all++; if (a === 'gemini') aiN.ok++; else if (/fail/.test(a)) aiN.fail++; else if (a === 'cap') aiN.cap++; }
   });
   const sortN = o => Object.keys(o).map(k => ({ k, n: o[k] })).sort((a, b) => b.n - a.n);
+  aiN.ms = avg_(msAi); aiN.msNo = avg_(msNo);
   return { ok: true, ai: aiN, month, months: Object.keys(months).sort().reverse(), total, unknown: nUnk, group: nGrp,
            people: Object.keys(ppl).map(k => ppl[k]).sort((a, b) => b.n - a.n),
            cmds: sortN(cmd).map(x => ({ cmd: x.k, n: x.n, ms: avg_(cms[x.k]) })), msAvg: avg_(msAll), msMed: med_(msAll), msMax: msAll.length ? Math.max(...msAll) : 0,
@@ -918,6 +919,13 @@ const KB_DEFAULT = [
   'หน้าเว็บ: พิมพ์ ลิงก์ เพื่อเปิด · ดูเวลา การลา สรุป และปฏิทินของตัวเองได้ · ข้อมูลของคนอื่น ครูเห็นแค่ว่ามาหรือลา'
 ];
 function kbText_() {
+  const cc = CacheService.getScriptCache();
+  try { const h = cc.get('kb'); if (h !== null) return h; } catch (e) {}
+  const t = kbRead_();
+  try { cc.put('kb', t, 600); } catch (e) {}                       // แก้แท็บแล้วมีผลภายใน 10 นาที
+  return t;
+}
+function kbRead_() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   let sh = ss.getSheetByName(SH_KB);
   if (!sh) {                                       // สร้างครั้งแรกพร้อมความรู้พื้นฐาน · แอดมินแก้/เพิ่มได้ (1 แถว = 1 เรื่อง)
@@ -942,11 +950,18 @@ function aiUse_(peek) {                            // นับครั้ง�
 }
 // เรียก Gemini → ข้อความ (JSON) · ไม่พบรุ่น → ลองหารุ่น flash ที่ใช้ได้ครั้งเดียวแล้วจำไว้
 function geminiCall_(sys, user, cfg) {
-  const call = model => UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+  const pr = PropertiesService.getScriptProperties();
+  // ลดการ "คิด" ของรุ่น (งานแปลคำสั่งไม่ต้องคิดลึก) · รุ่นไหนไม่รับ → ส่งแบบไม่ตั้ง แล้วจำไว้
+  const think = model => pr.getProperty('AI_NOTHINK_' + model) ? null : /gemini-[3-9]/.test(model) ? { thinkingLevel: 'minimal' } : /gemini-2\.5/.test(model) ? { thinkingBudget: 0 } : null;
+  const req = (model, tc) => UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': cfg.key },
     payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
-      generationConfig: { temperature: 0.2, maxOutputTokens: 1024, responseMimeType: 'application/json' } }) });
-  const pr = PropertiesService.getScriptProperties();
+      generationConfig: Object.assign({ temperature: 0.2, maxOutputTokens: 1024, responseMimeType: 'application/json' }, tc ? { thinkingConfig: tc } : {}) }) });
+  const call = model => {
+    const tc = think(model); let r = req(model, tc);
+    if (tc && r.getResponseCode() === 400 && /think/i.test(r.getContentText())) { pr.setProperty('AI_NOTHINK_' + model, '1'); r = req(model, null); }
+    return r;
+  };
   const list = () => {                               // รุ่น flash ที่ key นี้ใช้ได้ (จำไว้ 6 ชม.)
     const c = CacheService.getScriptCache(), h = c.get('ai_models');
     if (h) return JSON.parse(h);
@@ -957,18 +972,21 @@ function geminiCall_(sys, user, cfg) {
     return ok;
   };
   const errMsg = r => { try { return String((JSON.parse(r.getContentText()).error || {}).message || '').slice(0, 120); } catch (e) { return ''; } };
-  let model = pr.getProperty('AI_MODEL_OK') || cfg.model, res = call(model), code = res.getResponseCode();
+  if (!pr.getProperty('AI_V2')) { pr.deleteProperty('AI_MODEL_OK'); pr.setProperty('AI_V2', '1'); }   // อัปเดตรอบนี้: เลือกรุ่นใหม่ (เน้นเร็ว) 1 ครั้ง
+  // ครั้งแรก: เลือกรุ่น Flash-Lite ถ้า key ใช้ได้ (เร็วกว่า เหมาะกับงานสั้น) · ตั้ง GEMINI_MODEL เองได้
+  if (!pr.getProperty('AI_MODEL_OK') && !pr.getProperty('GEMINI_MODEL') && !cfg.prefer) { const lite = list().filter(m => /lite/.test(m)); if (lite.length) pr.setProperty('AI_MODEL_OK', lite[0]); }
+  let model = cfg.prefer || pr.getProperty('AI_MODEL_OK') || cfg.model, res = call(model), code = res.getResponseCode();
   // 503/500 = เซิร์ฟเวอร์ Gemini รุ่นนี้ยุ่ง → รอแป๊บลองใหม่ 1 ครั้ง · ยังไม่ได้/ไม่พบรุ่น → ลองรุ่น flash อื่นที่ใช้ได้
   if (code === 503 || code === 500) { Utilities.sleep(700); res = call(model); code = res.getResponseCode(); }
   if (code === 404 || code === 503 || code === 500) {
-    const alt = list().filter(m => m !== model).sort((a, b) => (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0));
+    const alt = list().filter(m => m !== model).sort((a, b) => (/lite/.test(b) ? 1 : 0) - (/lite/.test(a) ? 1 : 0));
     for (let i = 0; i < alt.length && i < 3; i++) {
       res = call(alt[i]); code = res.getResponseCode();
-      if (code === 200) { model = alt[i]; if (code === 200) pr.setProperty('AI_MODEL_OK', model); break; }
+      if (code === 200) { model = alt[i]; if (!cfg.prefer) pr.setProperty('AI_MODEL_OK', model); break; }
     }
   }
   if (code !== 200) throw new Error((code === 429 ? 'โควตา Gemini หมด' : code === 503 ? 'Gemini ไม่ว่าง (503) ลองใหม่อีกครั้ง' : 'Gemini ตอบ ' + code) + (errMsg(res) ? ' · ' + errMsg(res) : ''));
-  if (model !== (pr.getProperty('AI_MODEL_OK') || cfg.model)) pr.setProperty('AI_MODEL_OK', model);
+  if (!cfg.prefer && model !== (pr.getProperty('AI_MODEL_OK') || cfg.model)) pr.setProperty('AI_MODEL_OK', model);
   const j = JSON.parse(res.getContentText());
   const t = (((j.candidates || [])[0] || {}).content || {}).parts || [];
   return { text: t.filter(x => !x.thought).map(x => x.text || '').join(''), model };
@@ -991,8 +1009,18 @@ function aiAssist_(text, u) {
     '— รายการคำสั่งที่ผู้ใช้คนนี้ใช้ได้ —', botHelpLines_(u).filter(x => /^\?/.test(x)).join('\n'),
     '— ความรู้ —', kbText_()
   ].join('\n');
+  if (BOT_STAT_.uid) { try { lineCall_('post', 'https://api.line.me/v2/bot/chat/loading/start', { chatId: BOT_STAT_.uid, loadingSeconds: 20 }); } catch (e) {} }   // ขึ้น "กำลังพิมพ์…" (ไม่นับโควตา · เฉพาะแชทส่วนตัว)
+  const parse = t => JSON.parse(String(t).replace(/^```(json)?|```$/g, '').trim());
   let out, model = '';
-  try { const r = geminiCall_(sys, String(text).slice(0, 500), cfg); model = r.model; out = JSON.parse(String(r.text).replace(/^```(json)?|```$/g, '').trim()); }
+  try {
+    const r = geminiCall_(sys, String(text).slice(0, 500), cfg); model = r.model;
+    try { out = parse(r.text); }
+    catch (e) {                                                    // รุ่น Lite ตอบไม่เป็น JSON → ลองรุ่น Flash ปกติอีกครั้ง
+      if (!/lite/.test(model)) throw e;
+      const full = (JSON.parse(CacheService.getScriptCache().get('ai_models') || '[]')).filter(m => !/lite/.test(m))[0] || 'gemini-flash-latest';
+      out = parse(geminiCall_(sys, String(text).slice(0, 500), Object.assign({}, cfg, { prefer: full })).text);
+    }
+  }
   catch (e) { BOT_STAT_.ai = 'gemini:fail'; console.log('AI: ' + e.message); return null; }
   BOT_STAT_.ai = 'gemini';
   const say = String(out && out.say || '').slice(0, 600);
