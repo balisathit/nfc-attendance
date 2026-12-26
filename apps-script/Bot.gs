@@ -947,18 +947,31 @@ function geminiCall_(sys, user, cfg) {
     payload: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts: [{ text: user }] }],
       generationConfig: { temperature: 0.2, maxOutputTokens: 1024, responseMimeType: 'application/json' } }) });
   const pr = PropertiesService.getScriptProperties();
-  let model = pr.getProperty('AI_MODEL_OK') || cfg.model, res = call(model);
-  if (res.getResponseCode() === 404) {
+  const list = () => {                               // รุ่น flash ที่ key นี้ใช้ได้ (จำไว้ 6 ชม.)
+    const c = CacheService.getScriptCache(), h = c.get('ai_models');
+    if (h) return JSON.parse(h);
     const ls = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { muteHttpExceptions: true, headers: { 'x-goog-api-key': cfg.key } });
     const ms = ls.getResponseCode() === 200 ? (JSON.parse(ls.getContentText()).models || []) : [];
-    const ok = ms.filter(m => /flash/.test(m.name) && !/image|tts|audio|live|embed|lite/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0).map(m => m.name.replace(/^models\//, ''));
-    if (ok.length) { model = ok[0]; pr.setProperty('AI_MODEL_OK', model); res = call(model); }
+    const ok = ms.filter(m => /flash/.test(m.name) && !/image|tts|audio|live|embed|preview|exp/.test(m.name) && (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0).map(m => m.name.replace(/^models\//, ''));
+    try { c.put('ai_models', JSON.stringify(ok), 21600); } catch (e) {}
+    return ok;
+  };
+  const errMsg = r => { try { return String((JSON.parse(r.getContentText()).error || {}).message || '').slice(0, 120); } catch (e) { return ''; } };
+  let model = pr.getProperty('AI_MODEL_OK') || cfg.model, res = call(model), code = res.getResponseCode();
+  // 503/500 = เซิร์ฟเวอร์ Gemini รุ่นนี้ยุ่ง → รอแป๊บลองใหม่ 1 ครั้ง · ยังไม่ได้/ไม่พบรุ่น → ลองรุ่น flash อื่นที่ใช้ได้
+  if (code === 503 || code === 500) { Utilities.sleep(700); res = call(model); code = res.getResponseCode(); }
+  if (code === 404 || code === 503 || code === 500) {
+    const alt = list().filter(m => m !== model).sort((a, b) => (/lite/.test(a) ? 1 : 0) - (/lite/.test(b) ? 1 : 0));
+    for (let i = 0; i < alt.length && i < 3; i++) {
+      res = call(alt[i]); code = res.getResponseCode();
+      if (code === 200) { model = alt[i]; if (code === 200) pr.setProperty('AI_MODEL_OK', model); break; }
+    }
   }
-  const code = res.getResponseCode();
-  if (code !== 200) throw new Error((code === 429 ? 'โควตา Gemini หมด' : 'Gemini ตอบ ' + code) + '');
+  if (code !== 200) throw new Error((code === 429 ? 'โควตา Gemini หมด' : code === 503 ? 'Gemini ไม่ว่าง (503) ลองใหม่อีกครั้ง' : 'Gemini ตอบ ' + code) + (errMsg(res) ? ' · ' + errMsg(res) : ''));
+  if (model !== (pr.getProperty('AI_MODEL_OK') || cfg.model)) pr.setProperty('AI_MODEL_OK', model);
   const j = JSON.parse(res.getContentText());
   const t = (((j.candidates || [])[0] || {}).content || {}).parts || [];
-  return { text: t.map(x => x.text || '').join(''), model };
+  return { text: t.filter(x => !x.thought).map(x => x.text || '').join(''), model };
 }
 // แปลข้อความที่บอทไม่เข้าใจ → { ans, kind } หรือ null (ใช้ข้อความเดิม)
 function aiAssist_(text, u) {
