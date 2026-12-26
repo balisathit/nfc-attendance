@@ -508,7 +508,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-26b';
+const WEB_VER = '2569-12-26c';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1504,6 +1504,7 @@ function adminPanel(body, getApw) {
       if (g('xT')) g('xT').onclick = () => confirm('ลบแถวที่บันทึกด้วยนาฬิกาทดสอบทั้งหมดในชีต "บันทึกเวลา"? (ย้อนกลับไม่ได้)') && call({ op: 'cleartest' }).then(() => { MEM.stale(); load({ fresh: true }); });
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
+      if (g('bsBox')) botStatsUI(g('bsBox'), '', getApw);
       if (g('rmOn')) g('rmOn').onclick = () => confirm('ติดตั้งเมนูปุ่มให้ทุกคนในแชท MONDAY?') && call({ op: 'richmenu' }).then(() => toast('ติดตั้งเมนูแล้ว ✓ ปิดแล้วเปิดแชท MONDAY ใหม่เพื่อดู'));
       if (g('rmOff')) g('rmOff').onclick = () => confirm('ถอดเมนูปุ่มออกจากแชท MONDAY?') && call({ op: 'richmenu', value: 'remove' });
       if (g('bkNow')) g('bkNow').onclick = () => call({ op: 'backupnow' }).then(() => toast('สำรองข้อมูลแล้ว ✓'));
@@ -1558,7 +1559,27 @@ function botBox(r) {
     ${quotaLine(r.health && r.health.quota)}
     ${b.token ? `<hr><div class="eyebrow">เมนูปุ่มใต้ช่องพิมพ์ (Rich Menu)</div>
     <p class="muted small" style="margin:2px 0 6px">ครู: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ · ช่วยเหลือ<br>โทรโข่ง: ⏰ เวลางาน (ปุ่มแรก) · แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ<br>ฝ่ายบุคคล/ผู้บริหาร/แอดมิน 2 แท็บ — งานฝ่ายบุคคล: สรุปวันนี้ · ใครยังไม่มา · ใครลา · คำขอค้าง · เปิดเว็บ · ช่วยเหลือ / ของฉัน: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · ขอกลับก่อน · วันหยุด · ไม่กินโควตาข้อความ</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}`;
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}
+    <hr><div class="eyebrow">สถิติการใช้บอท</div><div id="bsBox"><p class="muted small">กำลังโหลด…</p></div>`;
+}
+// สถิติการใช้บอท MONDAY (แอดมินเท่านั้น) — นับทุกข้อความที่บุคลากรพิมพ์ถาม
+async function botStatsUI(box, month, getApw) {
+  let r;
+  try { r = await api({ action: 'botStats', apw: getApw(), month: month || '' }); } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; return; }
+  const TH = ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
+  const mName = m => TH[+m.slice(5, 7) - 1] + ' ' + String(+m.slice(0, 4) + 543).slice(2);
+  const months = r.months.length ? r.months : [r.month];
+  const max = Math.max(1, ...r.days.map(x => x.n)), cmax = Math.max(1, ...r.cmds.map(x => x.n));
+  const bar = (n, m) => `<span style="display:inline-block;height:10px;border-radius:5px;background:var(--pri,#B8456E);width:${Math.max(4, Math.round(n / m * 100))}%"></span>`;
+  box.innerHTML = !r.total && !r.months.length ? `<p class="muted small">ยังไม่มีข้อมูล — เริ่มนับตั้งแต่อัปเดตระบบรอบนี้ (ทุกข้อความที่บุคลากรพิมพ์ถามบอท · การตอบกลับไม่กินโควตา)</p>` : `
+    <div class="row" style="gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><select id="bsM" style="width:auto">${months.map(m => `<option value="${m}" ${m === r.month ? 'selected' : ''}>${mName(m)}</option>`).join('')}</select>
+      <span><b>${r.total}</b> ข้อความ · ${r.people.length} คน${r.group ? ' · ในกลุ่ม ' + r.group : ''} · บอทไม่เข้าใจ ${r.unknown} (${r.total ? Math.round(r.unknown / r.total * 100) : 0}%)</span></div>
+    <details open><summary class="small"><b>คำสั่งที่ใช้</b></summary><table class="t small" style="width:100%">${r.cmds.map(c => `<tr><td style="width:40%">${esc(c.cmd)}</td><td style="width:12%;text-align:right">${c.n}</td><td>${bar(c.n, cmax)}</td></tr>`).join('')}</table></details>
+    <details><summary class="small"><b>รายคน</b></summary><table class="t small" style="width:100%">${r.people.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td style="text-align:right">${p.n}</td><td class="muted">ล่าสุด ${esc(p.last)}</td></tr>`).join('')}</table></details>
+    <details><summary class="small"><b>รายวัน</b></summary><table class="t small" style="width:100%">${r.days.map(d => `<tr><td style="width:30%">${+d.d.slice(8)} ${TH[+d.d.slice(5, 7) - 1]}</td><td style="width:12%;text-align:right">${d.n}</td><td>${bar(d.n, max)}</td></tr>`).join('')}</table></details>
+    <details><summary class="small"><b>คำที่บอทไม่เข้าใจ</b> (เก็บ 30 ตัวอักษร · 30 วันล่าสุด)</summary>${r.unk.length ? `<table class="t small" style="width:100%">${r.unk.map(x => `<tr><td class="muted" style="white-space:nowrap">${esc(x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.text)}</td></tr>`).join('')}</table>` : '<p class="muted small">ไม่มี</p>'}</details>
+    <p class="muted small">เริ่มนับ ${esc(r.since || '-')} · ดูได้เฉพาะแอดมิน</p>`;
+  const sel = box.querySelector('#bsM'); if (sel) sel.onchange = () => botStatsUI(box, sel.value, getApw);
 }
 function quotaLine(q) {
   if (!q) return '<p class="muted small" style="margin-top:8px">โควตาข้อความ: ยังอ่านไม่ได้ (ตั้งโทเคน MONDAY ก่อน)</p>';

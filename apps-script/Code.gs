@@ -506,6 +506,7 @@ function doGet(e) {
       case 'logout': return json_(logout_(p));
       case 'logoutAll': return json_(logoutAll_(p));
       case 'setMode': return json_(setModeApi_(p));
+      case 'botStats': checkAdmin_(p); return json_(botStats_(p.month));   // สถิติการใช้บอท · แอดมินเท่านั้น
       case 'requestEdit': return write_(requestEdit_, p);
       case 'requests': return json_(requests_(p));
       case 'decideRequest': return write_(decideRequest_, p);
@@ -926,6 +927,7 @@ function backupNightly() {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet(), folder = backupFolder_();
     const name = 'สำรอง ' + ss.getName() + ' ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HHmm');
+    try { botStatPrune_(); } catch (e) {}                       // ข้อความที่บอทไม่เข้าใจ เก็บแค่ 30 วัน
     DriveApp.getFileById(ss.getId()).makeCopy(name, folder);
     const files = [], it = folder.getFiles();
     while (it.hasNext()) files.push(it.next());
@@ -942,7 +944,7 @@ function backupNightly() {
  * ย้ายแถวที่เก่ากว่าวันที่ before ออกไปไว้ไฟล์ "เก็บถาวร …" ในโฟลเดอร์สำรอง (ชีตหลักเล็กลง เว็บเร็วขึ้น)
  * เก็บไว้ในชีตหลัก: บุคคล ตั้งค่า การลา วันหยุด ปีการศึกษา ผู้ใช้ และคำขอที่ยังรอพิจารณา
  * สำรองข้อมูลทั้งไฟล์ก่อนย้ายทุกครั้ง · dry = ดูจำนวนอย่างเดียว */
-function archiveSheets_() { return [[SH_LOG, 1], [SH_EVT, 1], [SH_ADJ, 0], [SH_LOAN, 0], [SH_EARLY, 0], [SH_SUM, 0], [SH_WT, 0], ['คำขอแก้เวลา', 4]]; }
+function archiveSheets_() { return [[SH_LOG, 1], [SH_EVT, 1], [SH_ADJ, 0], [SH_LOAN, 0], [SH_EARLY, 0], [SH_SUM, 0], [SH_WT, 0], ['คำขอแก้เวลา', 4], [SH_BSTAT, 0]]; }
 function archive_(before, dry) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   before = isoDate_(before);
