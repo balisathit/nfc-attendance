@@ -888,6 +888,8 @@ function migrateLeaveNames() {
   v.forEach(r => { if (LEAVE_OLD[String(r[0]).trim()]) { r[0] = LEAVE_OLD[String(r[0]).trim()]; n++; } });
   if (n) rg.setValues(v);
   if (sh.getRange(1, 12).getValue() === '') sh.getRange(1, 1, 1, LEAVE_HEADER.length).setValues([LEAVE_HEADER]);
+  // ช่องประเภทมีรายการเลือกที่ตั้งไว้เดิม (ลาอื่นๆ) → เปลี่ยนเป็นประเภทตามระเบียบ ไม่งั้นบันทึก "ลากิจพิเศษ" ไม่ได้
+  try { const rg = sh.getRange(2, 4, sh.getMaxRows() - 1, 1); if (rg.getDataValidation()) rg.setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(LEAVE_TYPES, true).setAllowInvalid(false).build()); } catch (e) {}
   return n;
 }
 function authorize() {
