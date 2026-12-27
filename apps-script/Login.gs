@@ -3,7 +3,7 @@
 
 /* ========================= ล็อกอิน LINE + บทบาท =========================
  * เว็บ → LIFF → ID token → Apps Script ตรวจกับ LINE (ใช้แค่ Channel ID ไม่มีรหัสลับ) → ออก sess 30 วัน
- * ครั้งแรก: เลือกชื่อตัวเอง + เลขบัตรประชาชน 4 ตัวท้าย (คอลัมน์ L แท็บบุคคล เก็บแค่ 4 ตัว เข้ารหัสทางเดียว · ล็อกอินสำเร็จแล้วลบทิ้ง) · ผิด 5 ครั้ง = ล็อก
+ * ครั้งแรก: เลือกชื่อตัวเอง + วันเดือนเกิด DDMM (คนที่ตั้งไว้ก่อน 27 ธ.ค. 69 ใช้เลขบัตรประชาชน 4 ตัวท้ายแบบเดิม) (คอลัมน์ L แท็บบุคคล เก็บแค่ 4 ตัว เข้ารหัสทางเดียว · ล็อกอินสำเร็จแล้วลบทิ้ง) · ผิด 5 ครั้ง = ล็อก
  * เฉพาะบุคลากรโรงเรียน (ประเภท ผู้บริหาร/ครู/บุคลากร) · นักศึกษาฝึกสอนและบัตรสำรองล็อกอินไม่ได้
  * รหัส ADMIN_PASSWORD / HR_PASSWORD / TEACHER_PASSWORD ยังใช้ได้เป็นทางสำรองฉุกเฉิน */
 const SH_USER = 'ผู้ใช้';
@@ -29,6 +29,11 @@ function pinSalt_() {
   if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); pr.setProperty('PIN_SALT', s); }
   return s;
 }
+// เลขยืนยันตัวตนครั้งแรก: แบบใหม่ = วันเดือนเกิด DDMM (ค่าเข้ารหัสขึ้นต้น #b) · แบบเดิม = เลขบัตร ปชช. 4 ตัวท้าย (ขึ้นต้น # · ยังใช้ได้)
+function birthOk_(d) { if (!/^\d{4}$/.test(d)) return false; const dd = +d.slice(0, 2), mm = +d.slice(2); return mm >= 1 && mm <= 12 && dd >= 1 && dd <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mm - 1]; }
+function birthHash_(key, pin) { return '#b' + pinHash_(key, 'b' + pin).slice(1, 32); }
+function pinKind_(h) { h = String(h || '').trim(); return !h ? '' : h.indexOf('#b') === 0 ? 'birth' : 'id4'; }
+function pinMatch_(key, pin, h) { return pinKind_(h) === 'birth' ? birthHash_(key, pin) === h : pinHash_(key, pin) === h; }
 function pinHash_(key, pin) { return '#' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pinSalt_() + '|' + key + '|' + pin, Utilities.Charset.UTF_8)).slice(0, 32); }
 // แปลงเลข 4 ตัวท้ายที่แอดมินพิมพ์ในคอลัมน์ L เป็นค่าเข้ารหัส (ตัวเลขจริงไม่ค้างในชีต)
 function hashPhones_() {
@@ -37,8 +42,9 @@ function hashPhones_() {
     const raw = String(r[P.PHONE] == null ? '' : r[P.PHONE]).trim();
     if (!raw || raw[0] === '#') return;
     const d = raw.replace(/\D/g, '');
-    const pin = d.length >= 4 ? d.slice(-4) : ('0000' + d).slice(-4);
-    sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? pinHash_(personKey_(r), pin) : '');
+    // พิมพ์ 4 หลักที่เป็นวันเดือนจริง = วันเดือนเกิด · ยาวกว่านั้น = เลขบัตรแบบเดิม (เอา 4 ตัวท้าย)
+    const v = !d ? '' : d.length === 4 && birthOk_(d) ? birthHash_(personKey_(r), d) : pinHash_(personKey_(r), d.length >= 4 ? d.slice(-4) : ('0000' + d).slice(-4));
+    sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(v);
   });
 }
 function hashPhones() { hashPhones_(); Logger.log('เข้ารหัสเลข 4 ตัวท้ายแล้ว'); }
@@ -215,7 +221,7 @@ function login_(p) {
   list.filter(x => x.status === 'ใช้งาน').forEach(x => taken[x.key] = 1);
   const admins = String(settings_().ADMIN_LINE_IDS || '').split(/[,\s]+/).filter(x => x);
   return { ok: true, need: 'verify', lineName: L.name, firstAdmin: admins.indexOf(L.sub) >= 0,
-           people: peopleRows_().rows.filter(r => isStaff_(r) && !taken[personKey_(r)]).map(r => ({ key: personKey_(r), name: String(r[P.NAME]) })) };
+           people: peopleRows_().rows.filter(r => isStaff_(r) && !taken[personKey_(r)]).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), kind: pinKind_(r[P.PHONE]) })) };
 }
 function verify_(p) {
   const L = lineVerify_(p.idToken);
@@ -238,17 +244,18 @@ function verify_(p) {
       const h = String(r[P.PHONE] || '').trim();
       if (!h) throw new Error('ยังไม่ได้ลงเลขยืนยันตัวตนของท่านในระบบ ติดต่อฝ่ายบุคคล/แอดมิน');
       const pin = String(p.pin || '').replace(/\D/g, '');
-      if (pin.length !== 4 || pinHash_(key, pin) !== h) {
+      const kind = pinKind_(h);
+      if (pin.length !== 4 || !pinMatch_(key, pin, h)) {
         const wrong = (u ? u.wrong : 0) + 1;
         const st = wrong >= PIN_TRIES ? 'ล็อก' : 'รอยืนยัน';
         if (u) sh.getRange(u.row, 2, 1, 6).setValues([[L.name, key, r[P.NAME], 'ครู', st, wrong]]);
         else sh.appendRow([L.sub, L.name, key, r[P.NAME], 'ครู', st, wrong, '', nowText_(), '']);
-        throw new Error(st === 'ล็อก' ? 'ใส่ผิดครบ ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก' : 'เลขบัตรประชาชน 4 ตัวท้ายไม่ตรง (เหลืออีก ' + (PIN_TRIES - wrong) + ' ครั้ง)');
+        throw new Error(st === 'ล็อก' ? 'ใส่ผิดครบ ' + PIN_TRIES + ' ครั้ง ระบบล็อกไว้ ติดต่อแอดมินให้ปลดล็อก' : (kind === 'birth' ? 'วันเดือนเกิดไม่ตรง (พิมพ์วัน 2 หลัก + เดือน 2 หลัก เช่น 14 เม.ย. = 1404)' : 'เลขบัตรประชาชน 4 ตัวท้ายไม่ตรง') + ' (เหลืออีก ' + (PIN_TRIES - wrong) + ' ครั้ง)');
       }
     }
     // บทบาทเริ่มต้น: แอดมินคนแรก / ประเภท "ผู้บริหาร" / นอกนั้นครู — แอดมินปรับภายหลัง
     const role = isAdmin ? 'แอดมิน' : String(r[P.TYPE]).trim() === 'ผู้บริหาร' ? 'ผู้บริหาร' : 'ครู';
-    const vals = [L.sub, L.name, key, r[P.NAME], role, 'ใช้งาน', 0, nowText_(), nowText_(), isAdmin ? 'ADMIN_LINE_IDS' : 'ยืนยันด้วยเลขบัตร 4 ตัวท้าย'];
+    const vals = [L.sub, L.name, key, r[P.NAME], role, 'ใช้งาน', 0, nowText_(), nowText_(), isAdmin ? 'ADMIN_LINE_IDS' : pinKind_(r[P.PHONE]) === 'birth' ? 'ยืนยันด้วยวันเดือนเกิด' : 'ยืนยันด้วยเลขบัตร 4 ตัวท้าย'];
     if (u) sh.getRange(u.row, 1, 1, vals.length).setValues([vals]); else sh.appendRow(vals);
     sh.getRange('A:C').setNumberFormat('@');
     if (role !== 'ครู') { try { richMenuFor_(L.sub, ROLES[role]); } catch (e) {} }

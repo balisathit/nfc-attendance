@@ -271,7 +271,7 @@ function setWho(v) { try { localStorage.setItem('nfc_by', v); } catch (e) {} }
 
 /* ---------- ล็อกอิน LINE ----------
  * config → (มี LIFF) โหลด SDK → liff.login → ID token → Apps Script ตรวจ → sess 30 วัน เก็บในเครื่อง
- * ครั้งแรกเลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย · รหัส ADMIN/HR ยังใช้ได้เป็นทางสำรอง */
+ * ครั้งแรกเลือกชื่อ + วันเดือนเกิด DDMM (หรือเลขบัตร 4 ตัวท้ายแบบเดิม) · รหัส ADMIN/HR ยังใช้ได้เป็นทางสำรอง */
 const AUTH = { cfg: null, me: null, liff: false };
 function sess() { try { return localStorage.getItem('nfc_sess') || ''; } catch (e) { return S._sess || ''; } }
 function setSess(t) { try { t ? localStorage.setItem('nfc_sess', t) : localStorage.removeItem('nfc_sess'); } catch (e) { S._sess = t; } }
@@ -463,10 +463,15 @@ function meModal() {
 }
 function verifyModal(r, tok) {
   const m = modal(`<div class="eyebrow">ล็อกอินครั้งแรก · LINE: ${esc(r.lineName)}</div><h2>ยืนยันตัวตน</h2>
-    <p class="muted small">เลือกชื่อของท่าน${r.firstAdmin ? '' : ' แล้วใส่เลขบัตรประชาชน 4 ตัวท้ายของท่าน'} · ทำครั้งเดียว ครั้งต่อไปเข้าได้เลย · เฉพาะบุคลากรโรงเรียน</p>
-    <form id="vF"><select id="vK" required style="width:100%;margin:6px 0"><option value="">— เลือกชื่อ —</option>${r.people.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join('')}</select>
-    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เลข</p>' : '<label for="vP" class="small" style="display:block;margin-top:6px">เลขบัตรประชาชน 4 ตัวท้าย</label><input id="vP" class="pin4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="4 ตัวท้าย" required style="width:100%;margin:4px 0 6px;font-size:20px;letter-spacing:6px;text-align:center">'}
+    <p class="muted small">เลือกชื่อของท่าน${r.firstAdmin ? '' : ' แล้วใส่วันเดือนเกิดของท่าน'} · ทำครั้งเดียว ครั้งต่อไปเข้าได้เลย · เฉพาะบุคลากรโรงเรียน</p>
+    <form id="vF"><select id="vK" required style="width:100%;margin:6px 0"><option value="">— เลือกชื่อ —</option>${r.people.map(p => `<option value="${esc(p.key)}" data-kind="${esc(p.kind || '')}">${esc(p.name)}</option>`).join('')}</select>
+    ${r.firstAdmin ? '<p class="small">ท่านอยู่ในรายชื่อแอดมินคนแรก ไม่ต้องใส่เลข</p>' : '<label for="vP" class="small" id="vL" style="display:block;margin-top:6px">วันเดือนเกิด 4 หลัก</label><input id="vP" class="pin4" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="เช่น 1404" required style="width:100%;margin:4px 0 6px;font-size:20px;letter-spacing:6px;text-align:center"><p class="muted small" id="vH">พิมพ์ <b>วันที่เกิด 2 หลัก</b> ต่อด้วย <b>เดือนเกิด 2 หลัก</b> ติดกัน ไม่ต้องเว้นวรรคหรือขีด · ไม่ต้องใส่ปี<br>เช่น เกิด 14 เมษายน → <b>1404</b> · เกิด 5 มกราคม → <b>0501</b> · เกิด 30 ธันวาคม → <b>3012</b></p>'}
     <div id="vE"></div><button class="btn pri" id="vB">ยืนยัน</button></form>`);
+  const vK = m.querySelector('#vK'), vL = m.querySelector('#vL'), vH = m.querySelector('#vH'), vP = m.querySelector('#vP');
+  if (vK && vL) vK.onchange = () => { const old = (vK.selectedOptions[0] || {}).dataset && vK.selectedOptions[0].dataset.kind === 'id4';
+    vL.textContent = old ? 'เลขบัตรประชาชน 4 ตัวท้าย' : 'วันเดือนเกิด 4 หลัก';
+    vH.innerHTML = old ? 'ชื่อนี้แอดมินตั้งไว้เป็น<b>เลขบัตรประชาชน 4 ตัวท้าย</b> (แบบเดิม) · ใส่ 4 ตัวสุดท้ายของเลขบัตร' : 'พิมพ์ <b>วันที่เกิด 2 หลัก</b> ต่อด้วย <b>เดือนเกิด 2 หลัก</b> ติดกัน ไม่ต้องเว้นวรรคหรือขีด · ไม่ต้องใส่ปี<br>เช่น เกิด 14 เมษายน → <b>1404</b> · เกิด 5 มกราคม → <b>0501</b> · เกิด 30 ธันวาคม → <b>3012</b>';
+    vP.placeholder = old ? '4 ตัวท้าย' : 'เช่น 1404'; };
   m.querySelector('#vF').onsubmit = async e => {
     e.preventDefault();
     const b = m.querySelector('#vB'); b.disabled = true;
@@ -538,7 +543,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-27b';
+const WEB_VER = '2569-12-27c';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1756,10 +1761,10 @@ function usersBox(r) {
       ${u.status === 'ใช้งาน' ? `<button class="btn sm" data-kick="${esc(u.uid)}" title="ให้ออกจากระบบทุกเครื่อง (เช่น มือถือหาย)">ออกทุกเครื่อง</button> ` : ''}${u.status === 'ใช้งาน' ? `<button class="btn sm" data-st="${esc(u.uid)}|ระงับ">ระงับ</button>` : `<button class="btn sm pri" data-st="${esc(u.uid)}|ใช้งาน">${u.status === 'ล็อก' ? 'ปลดล็อก' : 'เปิดใช้งาน'}</button>`}
       <button class="linkbtn" data-del="${esc(u.uid)}">ลบ</button></div></div>`).join('') || '<p class="muted small">ยังไม่มีใครล็อกอิน</p>';
   const ph = r.phones.map(x => `<div class="row" style="gap:6px;align-items:center;padding:3px 0"><span style="flex:1">${x.set ? '✅' : '⬜'} ${esc(x.name)}</span>
-    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? 'มีแล้ว (ใส่ใหม่=เปลี่ยน)' : '4 ตัวท้าย'}" title="${x.set ? 'มีเลข 4 ตัวท้ายแล้ว — พิมพ์ใหม่แล้วกดบันทึกเพื่อเปลี่ยน' : 'เลขบัตรประชาชน 4 ตัวท้าย'}" maxlength="13" style="width:190px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
+    <input data-ph="${esc(x.key)}" inputmode="numeric" placeholder="${x.set ? (x.kind === 'id4' ? 'มีแล้ว (เลขบัตรแบบเดิม)' : 'มีแล้ว (ใส่ใหม่=เปลี่ยน)') : 'วันเดือนเกิด เช่น 1404'}" title="${x.set ? 'ตั้งไว้แล้ว — พิมพ์วันเดือนเกิดใหม่แล้วกดบันทึกเพื่อเปลี่ยน' : 'วันเดือนเกิด 4 หลัก: วัน 2 หลัก + เดือน 2 หลัก'}" maxlength="4" style="width:190px"><button class="btn sm" data-phs="${esc(x.key)}">บันทึก</button></div>`).join('');
   return `<section data-sec="users"><div class="eyebrow">ผู้ใช้ LINE (${r.users.length}) · เปลี่ยนบทบาท ระงับ ปลดล็อก</div>${users}</section>
-    <section data-sec="pin"><div class="eyebrow">เลขยืนยันตัวตนครั้งแรก (บัตร ปชช. 4 ตัวท้าย) · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</div>
-    <p class="muted small">เก็บแค่ 4 ตัวท้ายแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</section>`;
+    <section data-sec="pin"><div class="eyebrow">เลขยืนยันตัวตนครั้งแรก (วันเดือนเกิด) · รอล็อกอิน ${r.phones.filter(x => x.set).length}/${r.phones.length}</div>
+    <p class="muted small">ใส่วันเดือนเกิด 4 หลักติดกัน (วัน 2 หลัก + เดือน 2 หลัก เช่น 14 เม.ย. = 1404 · 5 ม.ค. = 0501) · เก็บแบบเข้ารหัส และลบทิ้งเองเมื่อคนนั้นล็อกอินสำเร็จ · คนที่ตั้งเลขบัตร 4 ตัวท้ายไว้ก่อนแล้ว ยังใช้เลขเดิมได้ · ✅ = รอล็อกอิน · ⬜ = ยังไม่มีเลข หรือล็อกอินแล้ว</p>${ph}</section>`;
 }
 // บอท MONDAY: token (รหัสลับ ตั้งได้อย่างเดียว ไม่แสดงกลับ) · ลิงก์ webhook · สวิตช์
 function botBox(r) {

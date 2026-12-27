@@ -269,7 +269,7 @@ function botEvent_(ev) {
   const u = asMode_(usersBot_().find(x => x.uid === ev.source.userId));
   if (ev.type === 'follow') return botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
     ? 'สวัสดีค่ะ ' + callName_(u) + ' หนู MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
-    : 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + เลขบัตรประชาชน 4 ตัวท้าย)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยค่ะ');
+    : 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + วันเดือนเกิด 4 หลัก เช่น 14 เม.ย. = 1404)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยค่ะ');
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const text = String(ev.message.text || '').trim();
   const hasQ = text[0] === '?' || text[0] === '？';

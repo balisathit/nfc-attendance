@@ -609,7 +609,7 @@ function adminAct_(p, r) {
     else if (op === 'cleartest') { what = 'ลบข้อมูลทดสอบ'; }
     else if (op === 'setuser') { what = 'จัดการผู้ใช้ LINE'; const u = users_().list.find(x => x.uid === String(p.uid || ''));
       who = u ? u.name || u.key : ''; d = p.del === '1' ? 'ลบผู้ใช้' : [p.role ? 'บทบาท ' + (ROLE[p.role] || p.role) : '', p.status ? 'สถานะ ' + p.status : ''].filter(x => x).join(' · '); }
-    else if (op === 'setphone') { what = 'ตั้งเลขยืนยันตัวตน'; const x = peopleRows_().rows.find(v => personKey_(v) === String(p.key || '')); who = x ? String(x[P.NAME]) : ''; d = p.value ? 'เปลี่ยนเลข 4 ตัวท้าย' : 'ล้าง'; }
+    else if (op === 'setphone') { what = 'ตั้งเลขยืนยันตัวตน'; const x = peopleRows_().rows.find(v => personKey_(v) === String(p.key || '')); who = x ? String(x[P.NAME]) : ''; d = p.value ? 'ตั้งวันเดือนเกิด' : 'ล้าง'; }
     else if (op === 'backupnow') { what = 'สำรองข้อมูลตอนนี้'; }
     else if (op === 'ai') { if (p.value === 'test') return; what = 'AI ของบอท'; d = p.value === 'off' ? 'ปิด' : 'เปิด'; }
     else if (op === 'richmenu') { what = 'เมนู MONDAY'; d = p.value === 'remove' ? 'ถอดเมนู' : 'ติดตั้ง/อัปเดตเมนู'; }
@@ -1114,7 +1114,19 @@ function attendText_(d, date, when) {
       (x.leave.self ? ' · ลงเอง' + (x.leave.via ? ' ผ่าน ' + x.leave.via : '') + (x.leave.at ? ' ' + x.leave.at.slice(11, 16) : '') : '') + (x.leave.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ' : '')) +
     (when === 'morning' ? pendingText_() : '') +
     (when === 'morning' ? recentLeaveText_(date) : '') +
+    (when === 'morning' ? newBindText_(date) : '') +
     (when === 'evening' ? list('🏃 กลับก่อน', early, x => nm(x) + ' ' + x.out + (x.earlyReq ? ' (แจ้งไว้ ' + x.earlyReq + ')' : '')) : '');
+}
+// สรุปเช้า: ใครผูกบัญชี LINE ใหม่ตั้งแต่สรุปเช้าครั้งก่อน (กันคนสวมรอยด้วยวันเกิดของคนอื่น)
+function newBindText_(date) {
+  let L = [];
+  try {
+    const since = addDays_(date, -1) + ' ' + (String(settings_().MORNING_TIME || '09:00').trim() || '09:00');
+    L = users_().list.filter(u => { const at = String(u.at || '').slice(0, 16); return u.status === 'ใช้งาน' && at >= since && u.by !== 'ADMIN_LINE_IDS'; });
+  } catch (e) {}
+  if (!L.length) return '';
+  return '\n\n🔗 ผูกบัญชี LINE ใหม่ (' + L.length + ')\n' + L.map(u => '• ' + u.name + ' (LINE: ' + u.lineName + ') ' + String(u.at).slice(5, 16).replace(/(\d+)-(\d+) /, '$2/$1 ')).join('\n') +
+    '\nถ้าไม่ใช่ตัวจริง: ระงับได้ที่หน้าแอดมิน → ผู้ใช้ LINE';
 }
 // สรุปเช้า: คำขอลาที่ยังรออนุมัติทั้งหมด (กด "คำขอลา" ในเมนู MONDAY เพื่ออนุมัติ)
 function pendingText_() {
@@ -2626,8 +2638,8 @@ function admin_(p) {
       const { sh, rows } = peopleRows_();
       const i = rowOf_(p.key, rows);
       const d = String(p.value || '').replace(/\D/g, '');
-      if (d && d.length < 4) throw new Error('ใส่ตัวเลข 4 ตัวท้าย');
-      sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? pinHash_(personKey_(rows[i]), d.slice(-4)) : '');
+      if (d && !birthOk_(d)) throw new Error('ใส่วันเดือนเกิด 4 หลักติดกัน: วัน 2 หลัก + เดือน 2 หลัก เช่น 14 เม.ย. = 1404 · 5 ม.ค. = 0501');
+      sh.getRange(i + 2, P.PHONE + 1).setNumberFormat('@').setValue(d ? birthHash_(personKey_(rows[i]), d) : '');
     } else if (op === 'setbot') {
       const t = String(p.value || '').trim();
       if (t.length < 50) throw new Error('Channel access token สั้นผิดปกติ ตรวจว่าคัดลอกมาครบ');
@@ -2660,5 +2672,5 @@ function admin_(p) {
            testTime: testTime_(s2), testCount: countTest_(), devices: devices_(), now: Date.now(), logHr: String(s2.LOG_FOR_HR).toUpperCase() === 'TRUE', sarabun: sarabunId_(),
            line: isLineOn_(), users: isLineOn_() ? users_().list.map(u => ({ uid: u.uid, lineName: u.lineName, key: u.key, name: u.name, role: u.role, status: u.status, wrong: u.wrong, at: u.at, last: u.last })) : [],
            bot: botInfo_(), health: (() => { try { return health_(); } catch (e) { return { err: String(e.message || e) }; } })(),
-           phones: peopleRows_().rows.filter(isStaff_).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), set: !!String(r[P.PHONE] || '').trim() })) };
+           phones: peopleRows_().rows.filter(isStaff_).map(r => ({ key: personKey_(r), name: String(r[P.NAME]), set: !!String(r[P.PHONE] || '').trim(), kind: pinKind_(r[P.PHONE]) })) };
 }
