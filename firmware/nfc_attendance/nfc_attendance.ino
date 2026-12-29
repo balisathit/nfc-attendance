@@ -31,12 +31,14 @@
  *         หน้าอัปเดตเครื่องมีไอคอน
  *  - 2.5: ตรวจใบรับรอง HTTPS ของ Google (เลิก setInsecure) กัน WiFi ปลอมดักรหัสเครื่อง/ปลอมการแตะ
  *         ถ้าต่อไม่ได้เพราะใบรับรอง การแตะยังเข้าคิวตามเดิม · แก้ปัญหาชั่วคราวได้ด้วย #define TLS_VERIFY 0 ใน config.h
+ *  - 2.6: เปิดเครื่องใหม่ตอนเน็ตล่ม (ไม่รู้เวลา) → จำว่าแตะไปแล้วกี่วินาที ส่งเป็น age ให้ชีตคิดเวลาแตะจริง (ต้องใช้คู่กับ Code.gs 29 ธ.ค. 69)
+ *         ถ้าไฟดับซ้ำก่อนเน็ตกลับมา คิดไม่ได้ → ชีตขึ้น "รอตรวจสอบเวลา"
  *
  * ไลบรารี: MFRC522 (GithubCommunity 1.4.x) · GxEPD2 · U8g2_for_Adafruit_GFX
  * บอร์ด: ESP32 Dev Module (Partition: Default 4MB with spiffs — ใช้เป็น LittleFS)
  */
 
-#define FW_VERSION "2.5.0"
+#define FW_VERSION "2.6.0"
 
 #include "config.h"
 #ifndef OTA_PASS
@@ -212,12 +214,21 @@ void beepError()   { beep(400); }
 // ======================================================================
 bool timeReady() { return time(nullptr) > 1700000000; }
 
+// 2.6: แตะตอนยังไม่รู้เวลา (ไฟดับ/รีเซ็ต + เน็ตล่ม) → จำว่าแตะที่วินาทีไหนนับจากจ่ายไฟ แล้วส่ง "แตะไปแล้วกี่วินาที" (age)
+// ตัวนับอยู่ใน RTC memory: รีสตาร์ทด้วยโปรแกรม (WiFi หลุดนาน) ค่ายังอยู่ · ไฟดับ ค่าหาย → bootId เปลี่ยน รายการเก่าจึงไม่ถูกคิดเวลาผิด
+RTC_NOINIT_ATTR uint32_t rtcMagic, bootId, upBase, upLast;
+uint32_t upSec() { return upLast = upBase + (uint32_t)(esp_timer_get_time() / 1000000); }   // esp_timer ไม่วนกลับเหมือน millis()
+void initUptime() {
+  esp_reset_reason_t why = esp_reset_reason();
+  if (why == ESP_RST_POWERON || why == ESP_RST_BROWNOUT || rtcMagic != 0x4E464336) { rtcMagic = 0x4E464336; bootId = esp_random() | 1; upLast = 0; }
+  upBase = upLast;
+}
+
 String clean(const String &s) { String o = s; o.replace("\t", " "); o.replace("\n", " "); o.replace("\r", " "); return o; }
 
 // เหตุการณ์ → ต่อท้ายไฟล์ /events.txt (type \t uid \t detail \t ms \t ts) แล้ว netTask ทยอยส่งพร้อมเวลาจริง
 void addEvent(const String &type, const String &uid, const String &detail, uint32_t ms) {
   long ts = timeReady() ? (long)time(nullptr) : 0;
-  Serial.printf("เหตุการณ์: %s %s %s\n", type.c_str(), uid.c_str(), detail.c_str());
   FS_LOCK();
   File chk = LittleFS.open(EVENT_FILE, "r");
   size_t sz = chk ? chk.size() : 0;
@@ -540,7 +551,6 @@ bool refreshPeople() {
   f.close();
   FS_UNLOCK();
   parsePeopleHeader(nl > 0 ? body.substring(0, nl) : body);
-  Serial.printf("โหลดรายชื่อ %d คน · ตรงเวลา %d · เลิก %d · ตัด %d\n", peopleCount, onTimeMin, leaveMin, cutoffMin);
   return true;
 }
 
@@ -653,7 +663,11 @@ int queueCount() {
 void queueAdd(const String &uid, time_t ts) {
   FS_LOCK();
   File f = LittleFS.open(QUEUE_FILE, "a");
-  if (f) { f.printf("%s\t%ld\n", uid.c_str(), (long)ts); f.close(); }
+  if (f) {
+    if (ts > 0) f.printf("%s\t%ld\n", uid.c_str(), (long)ts);
+    else f.printf("%s\t0\t%u\t%u\n", uid.c_str(), (unsigned)upSec(), (unsigned)bootId);
+    f.close();
+  }
   FS_UNLOCK();
 }
 
@@ -737,7 +751,6 @@ bool sendStatus() {
   rttSum = 0; rttN = 0; readFailCount = 0;
   String resp;
   bool ok = httpGet(url, resp);
-  Serial.printf("สถานะ: WiFi %d dBm · รอส่ง %d · %s\n", rssi, queueCount(), ok ? resp.substring(0, 20).c_str() : "ส่งไม่สำเร็จ");
   return ok;
 }
 
@@ -782,13 +795,13 @@ void netTask(void *arg) {
 
     std::vector<String> c = splitTab(line);
     String url = baseUrl("tap") + "&uid=" + c[0] + "&ts=" + (c.size() > 1 ? c[1] : "0") + "&dev=" + DEVICE_NAME;
+    if (c.size() > 3 && strtoul(c[3].c_str(), nullptr, 10) == bootId) url += "&age=" + String(upSec() - (uint32_t)strtoul(c[2].c_str(), nullptr, 10));
     String resp;
     uint32_t t0 = millis();
     esp_task_wdt_reset();
     if (!httpGet(url, resp)) { retries++; vTaskDelay(pdMS_TO_TICKS(RETRY_MS)); continue; }   // เน็ตหลุด → เก็บไว้ ลองใหม่
     uint32_t ms = millis() - t0;
     resp.trim();
-    Serial.printf("ส่ง %s → %s (%lu ms)\n", c[0].c_str(), resp.substring(0, 40).c_str(), (unsigned long)ms);
     rttSum += ms; rttN++;
     if (retries > 0) addEvent("ส่งไม่สำเร็จ", c[0], "ลองใหม่ " + String(retries) + " ครั้ง แล้วส่งได้", ms);
     else if (ms > SLOW_MS) addEvent("ตอบช้า", c[0], "", ms);
@@ -1151,6 +1164,7 @@ void setup() {
   fsLock = xSemaphoreCreateMutex();
   stLock = xSemaphoreCreateMutex();
   Serial.begin(115200);
+  initUptime();
   delay(300);
   pinMode(BUZZER_PIN, OUTPUT);
   digitalWrite(BUZZER_PIN, LOW);
@@ -1254,6 +1268,7 @@ void wifiWatch(uint32_t now) {
 void loop() {
   esp_task_wdt_reset();
   uint32_t now = millis();
+  upSec();                                  // จดเวลานับไว้ใน RTC เผื่อรีสตาร์ท
   server.handleClient();
   startMdnsIfReady();
   if (otaActive) return;                    // ระหว่างอัปเดต ไม่รับบัตร ไม่วาดจอ

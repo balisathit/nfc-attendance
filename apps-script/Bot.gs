@@ -737,9 +737,10 @@ function botCommand_(cmd, u) {
     botNeed_(u, BOT_SEE);
     const date = botDate_(rest.join(' ')) || today;
     const d = dayCached_(date);
-    const late = d.people.filter(x => x.in && x.inNote !== 'ตรงเวลา').sort((a, b) => a.in.localeCompare(b.in));
+    const uns = d.people.filter(x => x.inNote === UNSURE).length;
+    const late = d.people.filter(x => x.in && x.inNote !== 'ตรงเวลา' && x.inNote !== UNSURE).sort((a, b) => a.in.localeCompare(b.in));
     return '⏱ มาสาย ' + thDate_(date) + ' · ' + late.length + ' คน (ตรงเวลาถึง ' + d.dayTimes.on + ')\n' +
-      (late.map((x, i) => (i + 1) + '. ' + x.name + ' ' + x.in + (x.inNote === 'มาหลังเที่ยง' ? ' (หลังเที่ยง)' : '')).join('\n') || 'ไม่มีใครสาย 👍');
+      (late.map((x, i) => (i + 1) + '. ' + x.name + ' ' + x.in + (x.inNote === 'มาหลังเที่ยง' ? ' (หลังเที่ยง)' : '')).join('\n') || 'ไม่มีใครสาย 👍') + (uns ? '\n\n🕒 รอตรวจสอบเวลา ' + uns + ' คน (เครื่องไม่มีเวลาตอนแตะ ยังไม่นับสาย)' : '');
   }
 
   if (head === 'ลงเวลาแทน') {

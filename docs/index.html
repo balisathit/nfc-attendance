@@ -24,7 +24,7 @@
 :root{
   --p:#D65C86;--p2:#DE5C8E;--pd:#B8456E;--pt:#F6D9E1;--ink:#2a1f25;--mute:#6f6268;--bg:#faf6f8;--paper:#fff;--soft:#f6eef2;--line:#eadde3;
   --gold:#e3a72f;--goldt:#fff4dc;--green:#2e9b5f;--greent:#e3f5ea;--red:#d64545;--redt:#fde8e8;--bluet:#e8f0fd;--violett:#f2ebfd;
-  --s-o:#7fcf9c;--s-l:#f2c35b;--s-a:#f39a6b;--s-v:#9ec0f0;--s-d:#c9aef0;--s-x:#ef7f8f;--s-h:#ece4e8;--s-n:#f6f1f3;
+  --s-o:#7fcf9c;--s-l:#f2c35b;--s-a:#f39a6b;--s-v:#9ec0f0;--s-d:#c9aef0;--s-x:#ef7f8f;--s-h:#ece4e8;--s-n:#f6f1f3;--s-u:#a9dcd6;
   --bw:2.5px;--sh:0 4px 0 var(--ink);--r:22px;
   --wt:-1px -1px 0 #5a1a36,1px -1px 0 #5a1a36,-1px 1px 0 #5a1a36,1px 1px 0 #5a1a36,0 2px 0 #5a1a36;
 }
@@ -157,6 +157,7 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 @media(max-width:640px){.r1 .nm1 small{display:none}.r1 .nm1{font-size:14.5px}.tc{font-size:14px}.lh,.r1{grid-template-columns:22px minmax(0,1fr) 58px 58px 32px;gap:4px;padding:7px 6px}}
 .tc{font-family:Mitr,sans-serif;font-size:15px;text-align:center;border:2px solid var(--ink);border-radius:10px;padding:1px 0;white-space:nowrap;position:relative}
 .tc.o{background:var(--s-o)}.tc.l{background:var(--s-l)}.tc.a{background:var(--s-a)}.tc.x{background:var(--s-x);font-family:Plex,sans-serif;font-size:12.5px;font-weight:600}
+.tc.u{background:var(--s-u);font-family:Plex,sans-serif;font-size:12.5px;font-weight:600}
 .tc.none{border-color:var(--line);color:var(--mute);font-size:13px;font-family:Plex,sans-serif}
 .tc.lv{grid-column:span 2;font-family:Plex,sans-serif;font-size:13px;font-weight:600;background:var(--s-v)}.tc.lv.d{background:var(--s-d)}
 .tc sup{position:absolute;top:-7px;right:-5px;font-size:11px;background:#fff;border:1.5px solid var(--ink);border-radius:99px;line-height:1;padding:2px 3px;font-family:Plex,sans-serif}
@@ -250,7 +251,7 @@ const isAdminLine = () => !!(AUTH.me && AUTH.me.role === 'admin' && !viewAs());
 const pages = () => ALL_PAGES.filter(p => !p[3] || (p[3] === 'a' ? isAdminLine() : p[3] === 'l' ? isAdminLine() || (isHr() && !!(AUTH.cfg && AUTH.cfg.logHr)) : isHr()));
 const PERIODS = [['7', '7 วัน'], ['30', '30 วัน'], ['month', 'เดือนนี้'], ['term', 'ภาคเรียน'], ['year', 'ปีการศึกษา']];
 const S = { page: 'day', period: '30', date: today(), month: today().slice(0, 7), data: null, info: null, edit: null, etab: 'time', draft: null, busy: false, timer: null };
-const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลังเที่ยง', v: 'ลา', d: 'ไปราชการ', x: 'ขาด', n: 'ไม่มีเวร' };
+const STATUS = { o: 'ตรงเวลา', l: 'สาย', a: 'มาหลังเที่ยง', u: 'รอตรวจสอบเวลา', v: 'ลา', d: 'ไปราชการ', x: 'ขาด', n: 'ไม่มีเวร' };
 
 /* ---------- ตัวช่วย ---------- */
 function today() { return new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 10); }
@@ -545,7 +546,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-27d';
+const WEB_VER = '2569-12-29';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -763,7 +764,7 @@ function renderDash(d) {
 }
 /* ---------- ของฉัน (ครู) · ปฏิทินรายเดือนของคนหนึ่งคน ---------- */
 function myStat(d, p) {
-  const c = { o: 0, l: 0, a: 0, v: 0, d: 0, x: 0, n: 0 }, arr = [];
+  const c = { o: 0, l: 0, a: 0, u: 0, v: 0, d: 0, x: 0, n: 0 }, arr = [];
   d.workdays.forEach(x => { const k = p.s[x]; if (k && c[k] !== undefined) c[k]++; const t = String(p.t[x] || '').slice(0, 5); if (/^\d\d:\d\d$/.test(t) && (k === 'o' || k === 'l' || k === 'a')) arr.push(toMin(t)); });
   const came = c.o + c.l + c.a;
   return { c, came, on: pct(c.o, came), avg: arr.length ? hm(Math.round(arr.reduce((a, b) => a + b, 0) / arr.length)) : '' };
@@ -892,14 +893,15 @@ function ordLink(l) {
   const t = 'คำสั่งที่ ' + esc(l.order);
   return l.orderUrl ? `<a href="${esc(l.orderUrl)}" target="_blank" rel="noopener">${t} 📄</a>` : t;
 }
-const CLS = n => n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a';
+const UNSURE = 'รอตรวจสอบเวลา';
+const CLS = n => n === UNSURE ? 'u' : n === 'ตรงเวลา' || n === 'ปกติ' ? 'o' : n === 'สาย' ? 'l' : 'a';
 function renderDay(d) {
   const t = today(), past = S.date < t, future = S.date > t;
-  const c = { in: 0, on: 0, late: 0, after: 0, lv: 0, du: 0, abs: 0, early: 0, out: 0 };
+  const c = { in: 0, on: 0, late: 0, after: 0, lv: 0, du: 0, abs: 0, early: 0, out: 0, un: 0 };
   const ppl = d.people.filter(p => !p.offDuty || p.in || p.leave);   // ครูพิเศษที่วันนี้ไม่มีเวร ไม่นับ
   ppl.forEach(p => {
     if (p.leave) { if (p.leave.type === 'ไปราชการ') c.du++; else c.lv++; }
-    if (p.in) { c.in++; if (p.inNote === 'ตรงเวลา') c.on++; else if (p.inNote === 'สาย') c.late++; else c.after++; }
+    if (p.in) { c.in++; if (p.inNote === 'ตรงเวลา') c.on++; else if (p.inNote === UNSURE) c.un++; else if (p.inNote === 'สาย') c.late++; else c.after++; }
     else if (!p.leave) c.abs++;
     if (p.out) c.out++;
     if (p.outNote === 'กลับก่อนเวลา') c.early++;
@@ -924,7 +926,8 @@ function renderDay(d) {
     if (p.leave && !p.in) {
       cells = `<div class="tc lv ${p.leave.type === 'ไปราชการ' ? 'd' : ''}" title="${esc((p.leave.order ? 'คำสั่งที่ ' + p.leave.order + (p.leave.orderSubj ? ' ' + p.leave.orderSubj : '') + ' · ' : '') + lvWho(p.leave) + (p.leave.note ? ' · ' + p.leave.note : ''))}">${p.leave.orderUrl ? `<a href="${esc(p.leave.orderUrl)}" target="_blank" rel="noopener" style="color:inherit" aria-label="เปิดไฟล์คำสั่งที่ ${esc(p.leave.order)}">` : ''}${esc(p.leave.type)}${p.leave.part !== 'เต็มวัน' ? ' · ' + esc(p.leave.part.replace('ครึ่ง', '')) : ''}${p.leave.orderUrl ? ' 📄</a>' : ''}${p.leave.warn ? '<sup title="' + esc(p.leave.warn) + '">⚠</sup>' : ''}${p.leave.status === 'รออนุมัติ' ? '<sup title="รออนุมัติ ' + esc(p.leave.req || '') + '">⏳</sup>' : ''}</div>`;
     } else {
-      const inC = p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.act, 'a') || mk(p.manual && p.manual.in, 'm')}</div>`
+      const inC = p.in && p.inNote === UNSURE ? `<div class="tc u" title="เครื่องไม่มีเวลาตอนแตะ · ชีตได้รับ ${esc(p.in)} น. · รอฝ่ายบุคคลใส่เวลา">รอเวลา</div>`
+        : p.in ? `<div class="tc ${CLS(p.inNote)}" title="${esc(p.inNote)}">${esc(p.in)}${mk(p.exempt && !(p.manual && p.manual.in), 'x') || mk(p.act, 'a') || mk(p.manual && p.manual.in, 'm')}</div>`
         : p.offDuty ? `<div class="tc none" title="วันนี้ไม่มีเวร (${esc(p.sched)})">ไม่มีเวร</div>`
         : future || !d.workday ? `<div class="tc none">—</div>` : `<div class="tc x">${past ? 'ไม่มา' : 'ยังไม่มา'}</div>`;
       const er = p.earlyReq ? ' · แจ้งกลับก่อนไว้ ' + p.earlyReq : '';
@@ -940,13 +943,14 @@ function renderDay(d) {
   return `<div class="bar"><input type="date" id="pick" value="${S.date}">${S.date !== t ? '<button class="btn sm" id="toToday">วันนี้</button>' : ''}<button class="btn sm" id="reload">รีเฟรช</button>
     <span class="meta">${thDate(d.date)}${d.updated ? ' · อัปเดต ' + d.updated + ' น.' : ''}</span></div>
   ${hol}
+  ${c.un ? `<div class="daybar"><span>🕒 <b>${c.un} คน รอตรวจสอบเวลาเข้า</b> — เครื่องไม่มีเวลาตอนแตะ (ไฟดับ/เน็ตล่ม) ยังไม่นับสาย</span>${hr ? '<button class="addlv" id="unFix">ใส่เวลา</button>' : ''}</div>` : ''}
   ${wtBar(d)}${hr ? reqBar() : ''}${spareBar(d, hr)}
   ${d.summaryOn === false ? '<div class="daybar hol"><span>⚠️ สรุปประจำวันยังไม่ทำงาน — ผู้ดูแลระบบเปิด Apps Script แล้วกด Run ฟังก์ชัน installTriggers 1 ครั้ง</span></div>' : ''}
   <div class="stats">
     <div class="st">มาแล้ว <b>${c.in}/${ppl.length}</b></div><div class="st">ตรงเวลา <b style="color:var(--green)">${c.on}</b></div>
     <div class="st">สาย <b style="color:#b07a10">${c.late + c.after}</b></div><div class="st">${past ? 'ไม่มา' : 'ยังไม่มา'} <b style="color:var(--red)">${c.abs}</b></div>
     <div class="st">ลา <b style="color:#3b6cc4">${c.lv}</b></div><div class="st">ไปราชการ <b style="color:#7a4fc4">${c.du}</b></div>
-    <div class="st">ออกงานแล้ว <b>${c.out}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
+    ${c.un ? `<div class="st">รอเวลา <b style="color:#1f7d74">${c.un}</b></div>` : ''}<div class="st">ออกงานแล้ว <b>${c.out}</b></div><div class="st">กลับก่อน <b>${c.early}</b></div>
   </div>
   <div class="list"><div class="lh">${sh('day', '#', 'ที่', 'span', 'text-align:center')}${sh('day', 'name', 'ชื่อ', 'span', 'text-align:center')}${sh('day', 'in', 'เข้า', 'span', 'text-align:center')}${sh('day', 'out', 'ออก', 'span', 'text-align:center')}<span></span></div>
     ${rows || '<div class="empty">ไม่มีรายชื่อ</div>'}</div>
@@ -1466,7 +1470,7 @@ function bindPage() {
     const m = p.manual || {};
     S.edit = p.key;
     S.etab = p.leave && !p.in ? 'leave' : 'time';
-    S.draft = { tin: m.in || p.in || '', tout: m.out || p.out || '', note: m.note || '', type: p.leave ? p.leave.type : '', part: p.leave ? p.leave.part : 'เต็มวัน', lnote: p.leave ? p.leave.note : '', by: who() };
+    S.draft = { tin: m.in || (p.inNote === UNSURE ? '' : p.in) || '', tout: m.out || p.out || '', note: m.note || '', type: p.leave ? p.leave.type : '', part: p.leave ? p.leave.part : 'เต็มวัน', lnote: p.leave ? p.leave.note : '', by: who() };
     render();
   });
   const keep = () => {
@@ -1575,6 +1579,7 @@ function bindPage() {
   if ($('lvClear')) $('lvClear').onclick = () => { if (confirm('ลบรายการลา/ไปราชการของวันนี้?')) write({ action: 'clearLeave', date: S.date, key: S.edit }); };
   // วันหยุด
   if ($('actSet')) $('actSet').onclick = () => { const n = prompt('ชื่อกิจกรรม (ทุกคนที่ไม่ได้ลาจะนับว่ามาตรงเวลา)', 'กิจกรรมโรงเรียน'); if (n && n.trim()) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันกิจกรรม · ' + n.trim() }); };
+  if ($('unFix')) $('unFix').onclick = unsureModal;
   if ($('devBroken')) $('devBroken').onclick = () => { if (confirm('เครื่องสแกนเสียทั้งวัน?\n\nทุกคนที่ไม่ได้ลาจะนับว่ามาตรงเวลา (เหมือนวันกิจกรรม)\nคนที่แตะได้ยังเก็บเวลาจริงไว้ · ลา/ไปราชการ ติ๊กทับได้ตามปกติ\nยกเลิกได้ภายหลัง')) write({ action: 'setHoliday', from: S.date, to: S.date, name: 'วันกิจกรรม · เครื่องสแกนเสีย (นับว่ามา)' }); };
   if ($('holSet')) $('holSet').onclick = () => { const n = prompt('ชื่อวันหยุด', 'วันหยุด'); if (n) write({ action: 'setHoliday', from: S.date, to: S.date, name: n.trim(), by: who() }); };
   if ($('holClear')) $('holClear').onclick = () => { if (confirm('ยกเลิกรายการของวันนี้ แล้วกลับไปใช้ปฏิทินปกติ?')) write({ action: 'clearHoliday', date: S.date }); };
@@ -1620,6 +1625,24 @@ function bindPage() {
   if ($('spAdd')) $('spAdd').onclick = () => { if (confirm('เพิ่มบัตรสำรองอีก 1 ใบ?')) write({ action: 'addSpare' }); };
 }
 function toast(t) { alert(t); }
+// วันที่เครื่องไม่มีเวลา: ใส่เวลาเข้าหลายคนในหน้าเดียว (เรียงตามลำดับที่แตะ) · เว้นว่าง = ยังไม่แก้
+function unsureModal() {
+  const L = (S.data.people || []).filter(p => p.in && p.inNote === UNSURE).sort((a, b) => a.in.localeCompare(b.in)), date = S.date;
+  const m = modal(`<div class="eyebrow">รอตรวจสอบเวลา · ${thDate(date)}</div><h2>ใส่เวลาเข้า ${L.length} คน</h2>
+    <p class="muted small">เครื่องไม่มีเวลาตอนแตะ จึงรู้แค่ว่าแตะก่อนเวลาที่ระบบได้รับ · ใส่เวลาจริงที่ยืนยันกับเจ้าตัวแล้ว · คนที่เว้นว่างจะยังรอตรวจสอบ · ไม่คิดค่าปรับลืมลงเวลา</p>
+    <form id="uF"><div class="row" style="margin:8px 0"><label class="small">เวลาเดียวกัน <input type="time" id="uAll"></label><button type="button" class="btn sm" id="uFill">ใส่ให้ช่องที่ว่าง</button></div>
+    ${L.map(p => `<label class="row" style="justify-content:space-between;gap:10px;padding:6px 0;border-top:1px solid var(--line)"><span>${esc(p.name)}<small class="muted" style="display:block">ระบบได้รับ ${esc(p.in)} น.</small></span><input type="time" data-uk="${esc(p.key)}" max="${esc(p.in)}" aria-label="เวลาเข้าของ ${esc(p.name)}"></label>`).join('')}
+    <div class="row" style="margin-top:12px"><button class="btn pri">บันทึก</button></div></form>`);
+  const inp = [...m.querySelectorAll('[data-uk]')];
+  m.querySelector('#uFill').onclick = () => { const v = m.querySelector('#uAll').value; if (v) inp.forEach(x => { if (!x.value) x.value = v; }); };
+  m.querySelector('#uF').onsubmit = e => {
+    e.preventDefault();
+    const items = inp.filter(x => x.value).map(x => ({ key: x.dataset.uk, tin: x.value }));
+    if (!items.length) return toast('ยังไม่ได้ใส่เวลาให้ใคร');
+    m.remove();
+    write({ action: 'setAdjustMany', date, items: JSON.stringify(items), note: 'เครื่องไม่มีเวลาตอนแตะ', by: who() });
+  };
+}
 
 // บันทึก (ลา / วันหยุด) — ถ้าใช้งานจริงแล้วจะถามรหัสฝ่ายบุคคลครั้งแรก
 async function write(params) {
