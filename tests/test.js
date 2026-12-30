@@ -903,5 +903,15 @@ J({ action: 'admin', op: 'setuser', uid: 'U2', role: 'mega', sess: sa });
   let k = 0, p = ''; for (; k < 9999; k++) { p = String(k).padStart(4, '0'); if (E.ctx.pinHash_('T001', p)[1] === 'b') break; }
   ok(E.ctx.pinMatch_('T001', p, E.ctx.pinHash_('T001', p)) && !E.ctx.pinMatch_('T001', p === '0101' ? '0202' : '0101', E.ctx.pinHash_('T001', p)), 'รหัสยืนยันแบบเลขบัตรที่ขึ้นต้น b ใช้ได้');
 }
+{ // ---- ประวัติการลาทุกคน (แจ้งล่าสุดอยู่บน) ----
+  const g = (req, from, to, n, at, x) => Object.assign({ req, from, to, n, at, type: 'ลาป่วย', part: 'เต็มวัน' }, x || {});
+  const H = E.ctx.leaveHist_([{ key: 'A', name: 'เอ', groups: [g('L1', '2027-01-04', '2027-01-05', 2, '2026-12-20 08:00'), g('D1', '2027-01-06', '2027-01-08', 3, '2026-12-29 15:20', { type: 'ไปราชการ', order: '38' })] },
+    { key: 'B', name: 'บี', groups: [g('D1', '2027-01-06', '2027-01-07', 2, '2026-12-29 15:20', { type: 'ไปราชการ', order: '38' }), g('L2', '2026-12-30', '2026-12-30', 1, '2026-12-30 07:00', { part: 'ครึ่งเช้า' }), g('', '2026-12-21', '2026-12-21', 1, '')] }]);
+  ok(H.map(x => x.req).join() === 'L2,D1,,L1', 'ประวัติการลา: เรียงตามวันที่แจ้ง ใหม่สุดก่อน', H.map(x => x.req));
+  ok(H[1].people.length === 2 && H[1].to === '2027-01-08' && H[0].people[0].days === 0.5, 'ประวัติการลา: คำสั่งเดียวกันรวมเป็นรายการเดียว · ครึ่งวันนับ 0.5', H.slice(0, 2));
+  const a = J({ action: 'myLeave', all: '1', sess: J({ action: 'login', idToken: 'tok:UADM:x' }).sess }), t = J({ action: 'myLeave', all: '1', sess: J({ action: 'login', idToken: 'tok:U2:Bee' }).sess });
+  ok(Array.isArray(a.hist) && a.hist.length && a.hist.every(x => x.people[0].name && x.people[0].days > 0), 'ประวัติการลา: แอดมินเห็นของทุกคน', a.hist && a.hist[0]);
+  ok(t.ok && t.hist === undefined && t.all === undefined, 'ประวัติการลา: ครูขอ all=1 ก็ไม่ได้ของคนอื่น', Object.keys(t));
+}
 console.log(fail ? `\n${fail} ข้อไม่ผ่าน` : '\nผ่านทุกข้อ');
 process.exit(fail ? 1 : 0);

@@ -5,7 +5,7 @@
  * แชทส่วนตัว + กลุ่มไลน์ (เปิดได้ที่แท็บแอดมิน: MONDAY_GROUP) · Provider เดียวกับช่องล็อกอิน → userId ตรงกับแท็บ "ผู้ใช้" รู้บทบาททันที
  * Webhook: URL ของเว็บแอปนี้ + ?k=<รหัสลับ> (Apps Script อ่าน X-Line-Signature ไม่ได้ จึงใช้รหัสในลิงก์แทน)
  * Channel access token เก็บใน Script Properties (MONDAY_TOKEN) — ตั้งจากแท็บแอดมินบนเว็บ ไม่อยู่ในชีต */
-const BOT_VER = '2569-12-30e';   // รุ่นไฟล์นี้ — หน้าสุขภาพระบบใช้เทียบว่าวางครบและ Deploy แล้ว
+const BOT_VER = '2569-12-30f';   // รุ่นไฟล์นี้ — หน้าสุขภาพระบบใช้เทียบว่าวางครบและ Deploy แล้ว
 const MONTH_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 function thDate_(iso) { const [y, m, d] = iso.split('-').map(Number); return d + ' ' + MONTH_TH[m - 1] + ' ' + String(y + 543).slice(2); }
 function botHook_() {

@@ -1051,7 +1051,7 @@ function yearCheck_() {
 }
 
 /* สุขภาพระบบ (หน้าแอดมิน): ทริกเกอร์ · สำรองข้อมูลล่าสุด · โควตา LINE · ขนาดชีต · รหัสสำรองถูกพักไหม */
-const CODE_VER = '2569-12-30e';   // รุ่นไฟล์นี้ (Code.gs) — แก้พร้อม BOT_VER และ GS_VER ในหน้าเว็บ
+const CODE_VER = '2569-12-30f';   // รุ่นไฟล์นี้ (Code.gs) — แก้พร้อม BOT_VER และ GS_VER ในหน้าเว็บ
 // ข้อผิดพลาดที่ระบบเจอเองแต่ผู้ใช้ไม่เห็น เก็บ 15 เรื่องล่าสุด แสดงในหน้าสุขภาพระบบ (ตัดรหัส LINE ออก)
 function logErr_(where, e) {
   try {
@@ -1944,8 +1944,34 @@ function myLeave_(p) {
                 me: meRow ? mk(meRow) : null, backLimit: meRow ? leaveBackLimit_(meRow, today) : '' };
   if (v && HR_ROLES.indexOf(v.role) >= 0 && !v.viewAs) out.pending = pendingLeave_();
   if (canDuty_(v)) out.duty = dutyList_(addDays_(today, -180));
-  if (p.all === '1' && v && HR_ROLES.indexOf(v.role) >= 0) out.all = rows.map(mk).map(o => ({ key: o.key, name: o.name, tot: o.tot, biz: o.biz, n: o.groups.length }));
+  if (p.all === '1' && v && HR_ROLES.indexOf(v.role) >= 0) {
+    const every = rows.map(mk);
+    out.hist = leaveHist_(every);
+    out.all = every.map(o => ({ key: o.key, name: o.name, tot: o.tot, biz: o.biz, n: o.groups.length }));
+  }
   return out;
+}
+
+// ประวัติการลาของทุกคน เรียงตามวันที่แจ้ง ใหม่สุดก่อน (เฉพาะฝ่ายบุคคล/ผู้บริหาร/แอดมิน) · ไปราชการคำสั่งเดียวกันรวมเป็นรายการเดียว
+function leaveHist_(people) {
+  const out = [], duty = {};
+  people.forEach(o => o.groups.forEach(g => {
+    const half = g.part !== 'เต็มวัน', days = half ? g.n / 2 : g.n, d = /^D\d+$/.test(g.req) ? g.req : '';
+    const who = { key: o.key, name: o.name, days };
+    let x = d && duty[d];
+    if (x) {
+      const w = x.people.find(q => q.key === o.key);
+      if (w) w.days += days; else x.people.push(who);
+      if (g.from < x.from) x.from = g.from; if (g.to > x.to) x.to = g.to;
+      return;
+    }
+    x = { from: g.from, to: g.to, type: g.type, part: g.part, note: g.note, at: g.at, by: g.by, via: g.via, self: g.self, status: g.status, req: g.req, decidedBy: g.decidedBy, decidedAt: g.decidedAt,
+          warn: g.warn, legacy: g.legacy, order: g.order, orderUrl: g.orderUrl, orderSubj: g.orderSubj, people: [who] };
+    if (d) duty[d] = x;
+    out.push(x);
+  }));
+  const k = x => (x.at || x.from) + '|' + x.from;
+  return out.sort((a, b) => k(b).localeCompare(k(a))).slice(0, 1000);
 }
 
 /* ========================= รายงานค่าปรับประจำเดือน (ใช้ภายใน) =========================

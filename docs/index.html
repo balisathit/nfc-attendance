@@ -69,6 +69,16 @@ main{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 110px}
 .seg button.on{background:var(--p);color:#fff;border-color:var(--ink);text-shadow:var(--wt)}
 .seg.sm{gap:2px;padding:2px;border-radius:12px;flex:0 0 auto}.seg.sm button{font-size:.76rem;line-height:1.5;padding:2px 8px;border-width:1.5px;border-radius:9px}
 .hhd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.bdg{display:inline-block;background:#fff;color:var(--ink);text-shadow:none;border:1.5px solid var(--ink);border-radius:9px;padding:0 6px;font-size:12px;line-height:1.4}
+.lvfm label{display:flex;flex-direction:column;gap:3px}.lvfm{display:flex;flex-direction:column;gap:12px;margin-top:8px}.lvfm input{width:100%;box-sizing:border-box;margin:0}.lvfm .r2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;max-width:520px}
+.lvst{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:6px}.lvst .st{flex-wrap:wrap}.lvst .st>div{flex:1 1 100%}
+.lvbt{display:flex;gap:8px;margin-top:8px}
+.mine{margin-top:10px}.mine summary{cursor:pointer;font-weight:600;color:var(--pd)}
+#lhM{width:auto;padding:5px 10px;font-size:14px}.lhf{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}.lhf input{flex:0 1 190px;padding:6px 12px;box-sizing:border-box;margin:0}
+.lhd{margin-top:12px;padding:3px 10px;background:var(--soft);border-radius:8px;font-size:13.5px;font-weight:600}
+.lvh{display:grid;grid-template-columns:42px minmax(0,1fr) auto;gap:10px;padding:9px 6px;border-bottom:1.5px dashed var(--line)}.lvh .lvt{color:var(--mute);font-size:13.5px;padding-top:2px}.lvh .lvn{font-weight:700;font-size:17px;white-space:nowrap;text-align:right}
+.lvh .nm1{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:center}.lvh .nm1 summary{cursor:pointer;font-weight:700}.lvh .s2{margin:3px 0;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+@media (max-width:560px){.lhf input{flex:1 1 100%}.lvh{gap:8px;padding:9px 0}}
 .seg button:disabled{opacity:.4;cursor:not-allowed}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:14px;padding:7px 12px;min-height:44px}
 .btn{font:inherit;font-weight:600;border:var(--bw) solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;padding:7px 16px;min-height:44px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 0 var(--ink)}
@@ -568,14 +578,14 @@ function nav() {
   bn.style.gridTemplateColumns = many ? '' : `repeat(${pages().length},1fr)`;
   document.getElementById('tabs').innerHTML = pages().map(([k, t]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}">${t}</button>`).join('');
   document.getElementById('bnav').innerHTML = pages().map(([k, t, ic]) => `<button data-go="${k}" class="${S.page === k ? 'on' : ''}"><svg viewBox="0 0 24 24">${ic}</svg><span>${t}</span></button>`).join('');
-  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; nav(); load(); window.scrollTo(0, 0); });
+  document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { S.page = b.dataset.go; S.edit = null; S.lvTab = 'form'; nav(); load(); window.scrollTo(0, 0); });
   if (many) {
     const on = bn.querySelector('.on');
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const GS_VER = '2569-12-30e';   // รุ่น Code.gs/Bot.gs ที่หน้าเว็บนี้ต้องการ
-const WEB_VER = '2569-12-30e';
+const GS_VER = '2569-12-30f';   // รุ่น Code.gs/Bot.gs ที่หน้าเว็บนี้ต้องการ
+const WEB_VER = '2569-12-30f';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1305,7 +1315,7 @@ function renderFines(d) {
     <div class="fd"><div class="scroll"><table class="t" id="fineT"><thead><tr><th>ชื่อ</th><th class="num">สาย (ครั้ง)</th><th class="num">บาท</th><th class="num">ลืมลงเวลา</th><th class="num">บาท</th><th class="num">กลับก่อน</th><th class="num">บาท</th><th class="num">ลากิจ/กิจพิเศษ (ครั้ง)</th><th class="num">บาท</th><th class="num">รวม (บาท)</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div></div>
   <div class="card"><div class="eyebrow">เกณฑ์ที่ใช้คิด</div>${rules}</div>`;
 }
-function lvKeep() { const f = S.lvForm; if (!f) return; if ($('lfFrom')) f.from = $('lfFrom').value || f.from; if ($('lfTo')) f.to = $('lfTo').value || f.to; if ($('lfNote')) f.note = $('lfNote').value; if (f.to < f.from) f.to = f.from; }
+function lvKeep() { const $ = id => document.getElementById(id), f = S.lvForm; if (!f) return; if ($('lfFrom')) f.from = $('lfFrom').value || f.from; if ($('lfTo')) f.to = $('lfTo').value || f.to; if ($('lfNote')) f.note = $('lfNote').value; if (f.to < f.from) f.to = f.from; }
 /* ================= วันลา: ลงลาเอง · ยอดลา · (ฝ่ายบุคคล) ยอดทุกคน ================= */
 function renderLeave(d) {
   const me = d.me, y = d.year, q = d.quota || {}, t = today();
@@ -1313,18 +1323,18 @@ function renderLeave(d) {
   const hr = isHr();
   const bar = (v, max) => `<div style="background:#eee;border-radius:9px;height:9px;overflow:hidden;margin-top:4px"><div style="width:${Math.min(100, v / max * 100)}%;height:100%;background:${v > max ? 'var(--red)' : 'var(--pd)'}"></div></div>`;
   const form = !AUTH.me && lineOn() ? '<div class="card"><p>เข้าสู่ระบบด้วย LINE ก่อนแจ้งลา</p></div>' : !me ? '' : `<div class="card"><div class="eyebrow">แจ้งแล้วขึ้น "รออนุมัติ" (นับเป็นลาไปก่อน ไม่ขึ้นขาด) · ฝ่ายบุคคล/ผู้บริหารอนุมัติในเว็บหรือ MONDAY · ใบลากระดาษยังยื่นตามระเบียบโรงเรียน</div><h2>📝 แจ้งลา</h2>
-    <div class="choices">${(d.selfTypes || []).map(x => `<button class="${f.type === x ? 'on' : ''}" data-lft="${esc(x)}">${esc(x)}</button>`).join('')}</div>
+    <div class="lvfm"><div class="choices">${(d.selfTypes || []).map(x => `<button class="${f.type === x ? 'on' : ''}" data-lft="${esc(x)}">${esc(x)}</button>`).join('')}</div>
     <div class="choices">${(d.parts || []).map(x => `<button class="${f.part === x ? 'on' : ''}" data-lfp="${esc(x)}">${esc(x)}</button>`).join('')}</div>
-    <div class="row"><label class="small">ตั้งแต่ <input type="date" id="lfFrom" value="${esc(f.from)}" min="${esc(d.backLimit || '')}"></label><label class="small">ถึง <input type="date" id="lfTo" value="${esc(f.to)}" min="${esc(f.from)}"></label></div>
-    <div class="row"><input id="lfNote" placeholder="เหตุผล เช่น ไปงานบวชญาติ / ไม่สบาย" value="${esc(f.note)}" style="flex:1 1 260px"><button class="btn pri" id="lfSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'แจ้งลา'}</button></div>
-    <p class="muted small" style="margin:6px 0 0">ลงย้อนหลังได้ไม่เกิน ${d.back} วันทำการ (ถึง ${d.backLimit ? thDate(d.backLimit) : '-'}) · ข้ามวันหยุด/วันพระให้เอง · ลากิจ ครั้งละไม่เกิน ${d.max['ลากิจ']} วัน · ลากิจพิเศษ ไม่เกิน ${d.max['ลากิจพิเศษ']} วัน · ไปราชการ ครูลงเองไม่ได้ · พิมพ์ใน MONDAY ก็ได้ เช่น "ลาป่วย วันนี้"</p></div>`;
+    <div class="r2"><label class="small">ตั้งแต่<input type="date" id="lfFrom" value="${esc(f.from)}" min="${esc(d.backLimit || '')}"></label><label class="small">ถึง<input type="date" id="lfTo" value="${esc(f.to)}" min="${esc(f.from)}"></label></div>
+    <input id="lfNote" placeholder="เหตุผล เช่น ไปงานบวชญาติ / ไม่สบาย" value="${esc(f.note)}"><div><button class="btn pri" id="lfSave" ${S.busy ? 'disabled' : ''}>${S.busy ? '<span class="spin"></span>กำลังบันทึก' : 'แจ้งลา'}</button></div>
+    </div><p class="muted small" style="margin:10px 0 0">ลงย้อนหลังได้ไม่เกิน ${d.back} วันทำการ (ถึง ${d.backLimit ? thDate(d.backLimit) : '-'}) · ข้ามวันหยุด/วันพระให้เอง · ลากิจ ครั้งละไม่เกิน ${d.max['ลากิจ']} วัน · ลากิจพิเศษ ไม่เกิน ${d.max['ลากิจพิเศษ']} วัน · ไปราชการ ครูลงเองไม่ได้ · พิมพ์ใน MONDAY ก็ได้ เช่น "ลาป่วย วันนี้"</p></div>`;
   const tot = me ? me.tot : null;
   const sum = me ? `<div class="card"><div class="eyebrow">ปีการศึกษา ${y ? esc(y.year) + ' · ' + thShort(y.from) + ' – ' + thShort(y.to) : '-'} · ช่วงปิดภาคไม่นับ</div><h2>ยอดลาของฉัน</h2>
-    <div class="stats"><div class="st">ลาป่วย <b>${fmt(tot['ลาป่วย'])}/${q.sick}</b>${bar(tot['ลาป่วย'], q.sick)}</div><div class="st">ลากิจ + กิจพิเศษ <b>${fmt(me.biz)}/${q.biz}</b>${bar(me.biz, q.biz)}</div>
+    <div class="lvst"><div class="st">ลาป่วย <b>${fmt(tot['ลาป่วย'])}/${q.sick}</b>${bar(tot['ลาป่วย'], q.sick)}</div><div class="st">ลากิจ + กิจพิเศษ <b>${fmt(me.biz)}/${q.biz}</b>${bar(me.biz, q.biz)}</div>
       <div class="st">ลากิจ <b>${fmt(tot['ลากิจ'])}</b></div><div class="st">ลากิจพิเศษ <b>${fmt(tot['ลากิจพิเศษ'])}</b></div>${tot['ลาคลอด'] ? `<div class="st">ลาคลอด <b>${fmt(tot['ลาคลอด'])}</b></div>` : ''}${tot['ไปราชการ'] ? `<div class="st">ไปราชการ <b>${fmt(tot['ไปราชการ'])}</b></div>` : ''}</div>
-    ${me.groups.length ? `<table class="t" style="margin-top:10px"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รายละเอียด</th><th></th></tr></thead><tbody>${me.groups.map(g => `<tr><td style="white-space:nowrap">${thShort(g.from)}${g.to !== g.from ? ' – ' + thShort(g.to) : ''}${g.n > 1 ? ` <span class="muted small">(${g.n} วัน)</span>` : ''}</td>
+    ${me.groups.length ? `<details class="mine" ${hr ? '' : 'open'}><summary>รายการของฉัน (${me.groups.length})</summary><div class="scroll"><table class="t" style="margin-top:6px"><thead><tr><th>วันที่</th><th>ประเภท</th><th>รายละเอียด</th><th></th></tr></thead><tbody>${me.groups.map(g => `<tr><td style="white-space:nowrap">${thShort(g.from)}${g.to !== g.from ? ' – ' + thShort(g.to) : ''}${g.n > 1 ? ` <span class="muted small">(${g.n} วัน)</span>` : ''}</td>
       <td><b>${esc(g.type)}</b>${g.part !== 'เต็มวัน' ? ' · ' + esc(g.part) : ''}${g.status === 'รออนุมัติ' ? ' <span class="chip l">⏳ รออนุมัติ</span>' : ''}</td><td class="muted small">${g.order ? ordLink(g) + (g.orderSubj ? ' ' + esc(g.orderSubj) : '') + ' · ' : ''}${esc(g.note || '')}${g.note ? ' · ' : ''}${esc(lvWho(g))}${g.warn ? ' · ⚠ ' + esc(g.warn) : ''}</td>
-      <td class="num">${g.self && g.from > t ? `<button class="linkbtn" data-lvc="${g.from}|${g.to}">ยกเลิก</button>` : ''}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">ยังไม่มีการลาในปีนี้</div>'}</div>` : '';
+      <td class="num">${g.self && g.from > t ? `<button class="linkbtn" data-lvc="${g.from}|${g.to}">ยกเลิก</button>` : ''}</td></tr>`).join('')}</tbody></table></div></details>` : '<div class="empty">ยังไม่มีการลาในปีนี้</div>'}</div>` : '';
   const all = hr && d.all ? `<div class="card"><div class="eyebrow">ฝ่ายบุคคล · ผู้บริหาร · ปีการศึกษา ${y ? esc(y.year) : '-'}</div><h2>ยอดลาทุกคน</h2>
     <div class="scroll"><table class="t"><thead><tr><th>ชื่อ</th><th class="num">ลาป่วย</th><th class="num">ลากิจ</th><th class="num">ลากิจพิเศษ</th><th class="num">กิจ+พิเศษ</th><th class="num">ลาคลอด</th><th class="num">ไปราชการ</th></tr></thead><tbody>
     ${d.all.map(o => `<tr><td class="nmc"><b>${esc(o.name)}</b></td><td class="num">${o.tot['ลาป่วย'] > q.sick ? `<span class="chip x">${fmt(o.tot['ลาป่วย'])}</span>` : fmt(o.tot['ลาป่วย'])}</td><td class="num">${fmt(o.tot['ลากิจ'])}</td><td class="num">${fmt(o.tot['ลากิจพิเศษ'])}</td>
@@ -1335,10 +1345,56 @@ function renderLeave(d) {
       <div><b>${esc(x.name)}</b> <span class="muted small">${esc(x.id)}</span></div>
       <div><b>${esc(x.type)}</b>${x.part !== 'เต็มวัน' ? ' · ' + esc(x.part) : ''} · ${thShort(x.from)}${x.to !== x.from ? ' – ' + thShort(x.to) + ' (' + x.days + ' วัน)' : ''}</div>
       <div class="muted small">${esc(x.note || '')}${x.note ? ' · ' : ''}ผ่าน ${esc(x.via || 'หน้าเว็บ')} ${esc((x.at || '').slice(5, 16))}${x.warn ? '<br>⚠ ' + esc(x.warn) : ''}</div>
-      <div class="row" style="gap:8px;margin-top:6px"><button class="btn sm pri" data-lvok="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>✅ อนุมัติ</button><button class="btn sm" data-lvno="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>ไม่อนุมัติ</button></div></div>`).join('')
+      <div class="lvbt"><button class="btn sm pri" data-lvok="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>✅ อนุมัติ</button><button class="btn sm" data-lvno="${esc(x.id)}" ${S.busy ? 'disabled' : ''}>ไม่อนุมัติ</button></div></div>`).join('')
       : '<div class="empty">ไม่มีคำขอลาที่รออนุมัติ 👍</div>'}</div>` : '';
-  return pd + dutyCard(d) + form + sum + all;
+  const n = hr && d.pending ? d.pending.length : 0, tab = S.lvTab === 'hist' ? 'hist' : 'form';
+  const seg = `<div class="seg" role="group" aria-label="หน้าย่อยการลา" style="margin:0 0 12px">${[['form', '📝 แจ้งลา'], ['hist', hr ? '📊 ยอดลาและประวัติ' : '📊 วันลาของฉัน']].map(([k, x]) => `<button data-lvtab="${k}" class="${tab === k ? 'on' : ''}" aria-pressed="${tab === k}">${x}${k === 'form' && n ? ` <span class="bdg">${n}</span>` : ''}</button>`).join('')}</div>`;
+  return seg + (tab === 'form' ? pd + form + dutyCard(d) || '<div class="card"><p class="muted">บัญชีนี้ยังไม่ได้ผูกกับรายชื่อบุคลากร จึงแจ้งลาไม่ได้</p></div>' : (sum + (hr ? histLv(d) : '') + all || '<div class="card"><p class="muted">เข้าสู่ระบบด้วย LINE เพื่อดูวันลาของท่าน</p></div>'));
 }
+/* ประวัติการลาทุกคน: ใหม่สุดอยู่บน (ตามวันที่แจ้ง) · กรองในหน้า ไม่ต้องโหลดใหม่ */
+const LH_T = [['', 'ทั้งหมด'], ['ลาป่วย', 'ป่วย'], ['ลากิจ', 'กิจ'], ['ลากิจพิเศษ', 'กิจพิเศษ'], ['ลาคลอด', 'คลอด'], ['ไปราชการ', 'ราชการ']], LH_N = 20;
+const lhAt = x => String(x.at || x.from).slice(0, 10), dnum = n => n === 0.5 ? '½' : fmt(n);
+function histLv(d) {
+  if (!d.hist) return '';
+  const f = S.lh || (S.lh = { q: '', t: '', m: '', n: LH_N }), ms = [...new Set(d.hist.map(x => lhAt(x).slice(0, 7)))].sort().reverse();
+  if (f.m && !ms.includes(f.m)) f.m = '';
+  const has = new Set(d.hist.map(x => x.type));
+  return `<div class="card" id="lhC"><div class="hhd"><div><div class="eyebrow">ฝ่ายบุคคล · ผู้บริหาร · แอดมิน</div><h2>🗂 ประวัติการลา</h2></div>
+      <select id="lhM" aria-label="เดือนที่แจ้ง"><option value="">ทุกเดือน</option>${ms.map(m => `<option value="${m}" ${f.m === m ? 'selected' : ''}>${TH_MS[+m.slice(5) - 1]} ${String(+m.slice(0, 4) + 543).slice(2)}</option>`).join('')}</select></div>
+    <div class="lhf"><input id="lhQ" placeholder="ค้นชื่อ" aria-label="ค้นชื่อ" value="${esc(f.q)}"><div class="choices">${LH_T.filter(([k]) => !k || k !== 'ลาคลอด' || has.has(k)).map(([k, t]) => `<button data-lht="${k}" class="${f.t === k ? 'on' : ''}" aria-pressed="${f.t === k}">${t}</button>`).join('')}</div></div>
+    <div id="lhL">${lhList(d)}</div></div>`;
+}
+function lhList(d) {
+  const f = S.lh, w = f.q.trim().toLowerCase();
+  const L = d.hist.filter(x => (!f.t || x.type === f.t) && (!f.m || lhAt(x).slice(0, 7) === f.m) && (!w || x.people.some(p => p.name.toLowerCase().includes(w))));
+  if (!L.length) return '<div class="empty">ไม่พบรายการ</div>';
+  const sum = L.reduce((a, x) => a + x.people.filter(p => !w || p.name.toLowerCase().includes(w)).reduce((b, p) => b + p.days, 0), 0);
+  let day = '';
+  const row = x => {
+    const h = lhAt(x), head = h !== day ? `<div class="lhd">${h === today() ? 'วันนี้ · ' : ''}${thShort(h)}</div>` : ''; day = h;
+    const p = x.people, ds = p.map(q => q.days), mx = Math.max(...ds), v = x.type === 'ไปราชการ' ? 'd' : 'v';
+    const more = p.length > 1 ? `<details><summary>${esc(p[0].name)} และอีก ${p.length - 1} คน</summary><div class="small">${p.map(q => esc(q.name) + ' · ' + dnum(q.days) + ' วัน').join('<br>')}</div></details>` : `<b>${esc(p[0].name)}</b>`;
+    return head + `<div class="lvh"><div class="lvt">${x.at ? esc(x.at.slice(11, 16)) : '–'}</div><div><div class="nm1">${more}${x.status === 'รออนุมัติ' ? '<span class="chip l">⏳ รออนุมัติ</span>' : ''}</div>
+      <div class="s2"><span class="chip ${v}">${esc(x.type)}${x.part !== 'เต็มวัน' ? ' · ' + esc(x.part) : ''}</span><span>${thShort(x.from)}${x.to !== x.from ? ' – ' + thShort(x.to) : ''}</span></div>
+      <div class="muted small">${[x.order ? ordLink(x) + (x.orderSubj ? ' ' + esc(x.orderSubj) : '') : '', esc(x.note || ''), esc(lhWho(x)), x.warn ? '⚠ ' + esc(x.warn) : ''].filter(y => y).join(' · ')}</div></div>
+      <div class="lvn">${dnum(mx)} วัน${p.length > 1 ? `<div class="muted small">× ${p.length} คน</div>` : ''}</div></div>`;
+  };
+  const left = L.length - f.n;
+  return `<p class="muted small" style="margin:8px 0 0">พบ ${L.length} รายการ · รวม ${fmt(sum)} วัน</p>${L.slice(0, f.n).map(row).join('')}${left > 0 ? `<div style="text-align:center;margin-top:12px"><button class="btn sm" id="lhMore">ดูเพิ่มอีก ${Math.min(LH_N, left)} รายการ</button></div>` : ''}`;
+}
+// "ลงเอง ผ่าน MONDAY · อนุมัติโดย …" (เวลาแสดงด้านซ้ายแล้ว · สถานะรออนุมัติมีป้ายแล้ว)
+function lhWho(x) { return ((x.self ? 'ลงเอง' : x.by ? 'ลงโดย ' + x.by : '') + (x.via ? ' ผ่าน ' + x.via : '')).trim() + (x.decidedBy && x.self ? ' · อนุมัติโดย ' + x.decidedBy : ''); }
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-lvtab]'), c = e.target.closest('[data-lht]');
+  if (t) { lvKeep(); S.lvTab = t.dataset.lvtab; render(); return; }
+  if (c) { S.lh.t = c.dataset.lht; S.lh.n = LH_N; document.querySelectorAll('[data-lht]').forEach(b => { b.classList.toggle('on', b === c); b.setAttribute('aria-pressed', b === c); }); }
+  else if (e.target.id === 'lhMore') S.lh.n += LH_N; else return;
+  document.getElementById('lhL').innerHTML = lhList(S.data);
+});
+['input', 'change'].forEach(ev => document.addEventListener(ev, e => {
+  if (e.target.id === 'lhQ') S.lh.q = e.target.value; else if (e.target.id === 'lhM') S.lh.m = e.target.value; else return;
+  S.lh.n = LH_N; document.getElementById('lhL').innerHTML = lhList(S.data);
+}));
 
 /* ================= ไปราชการตามคำสั่ง (แอดมิน = งานสารบรรณ) ================= */
 const dutyDays = x => thShort(x.from) + (x.to !== x.from ? ' – ' + thShort(x.to) : '') + (x.part !== 'เต็มวัน' ? ' · ' + x.part : '');
