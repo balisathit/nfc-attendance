@@ -2097,6 +2097,7 @@ function grid_(from, to) {
   const leave = readLeave_(from, to);
   const att = attendance_(from, to, rows, { workdays, leave });
   const list = rows.map(r => ({ key: personKey_(r), name: String(r[P.NAME]), group: String(r[P.GROUP] || ''), hide: isHide_(r), grp: grp_(r), s: {}, t: {} }));
+  if (workdays.length <= DET_DAYS) list.forEach(o => gridDet_(o, workdays, att.rec[o.key], leave));
   const arrivals = [];
   const sum = { personDays: 0, arrivals: 0, onTime: 0, late: 0, afterNoon: 0, unsure: 0, leave: 0, duty: 0, absent: 0 };
   const byK = {}; rows.forEach(r => { byK[personKey_(r)] = r; });
@@ -2119,7 +2120,20 @@ function grid_(from, to) {
       sum.absent += Math.max(0, 1 - part);
     } else { o.s[d] = 'x'; sum.absent++; }
   }));
-  return { from, to, workdays, holidays, people: list, arrivals, sum };
+  return { from, to, workdays, holidays, people: list, arrivals, sum, det: workdays.length <= DET_DAYS };
+}
+
+// รายละเอียดสำหรับมุมมอง "ย่อ เข้า–ออก" / "เวลาจริง" (ช่วงไม่เกิน DET_DAYS วันทำงาน ไม่ให้ข้อมูลใหญ่จนแคชไม่ได้)
+// out[i] ตรงกับ workdays[i]: '16:32' ปกติ · '!15:45' กลับก่อน · '' ไม่มีเวลาออก    lv = { วันที่: 'กิจ' | 'กิจ|เช้า' | 'กิจ|บ่าย' }
+const DET_DAYS = 45;
+const LEAVE_SHORT = { 'ลาป่วย': 'ป่วย', 'ลากิจ': 'กิจ', 'ลากิจพิเศษ': 'พิเศษ', 'ลาคลอด': 'คลอด', 'ไปราชการ': 'ราชการ' };
+function gridDet_(o, days, rec, leave) {
+  o.lv = {};
+  o.out = days.map(d => {
+    const x = rec[d], l = leave[d + '|' + o.key];
+    if (l) o.lv[d] = (LEAVE_SHORT[l.type] || 'ลา') + (l.part === 'ครึ่งเช้า' ? '|เช้า' : l.part === 'ครึ่งบ่าย' ? '|บ่าย' : '');
+    return x && x.out ? (earlyCounts_(x, l) ? '!' : '') + x.out : '';
+  });
 }
 
 function dashboard_(p) {
@@ -2135,7 +2149,7 @@ function dashboard_(p) {
   const info = info_();
   return { ok: true, open: info.open, terms: info.terms, onTime: info.onTime, from, to: cur.to,
            workdays: cur.workdays, holidays: Object.keys(cur.holidays).length, people: cur.people,
-           arrivals: cur.arrivals, sum: cur.sum, prev: { sum: prev.sum, workdays: prev.workdays.length } };
+           det: cur.det, arrivals: cur.arrivals, sum: cur.sum, prev: { sum: prev.sum, workdays: prev.workdays.length } };
 }
 
 /* ========================= สอนสวนดอก (วันหยุด) ========================= */
