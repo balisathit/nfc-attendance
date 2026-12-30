@@ -67,6 +67,8 @@ main{max-width:1100px;margin:0 auto;padding:16px max(4vw,14px) 110px}
 .seg{display:inline-flex;gap:4px;padding:4px;border:var(--bw) solid var(--ink);border-radius:18px;background:var(--soft);max-width:100%;overflow-x:auto}
 .seg button{flex:0 0 auto;border:2px solid transparent;background:none;color:var(--mute);font:inherit;font-weight:600;padding:5px 13px;border-radius:13px;white-space:nowrap;cursor:pointer}
 .seg button.on{background:var(--p);color:#fff;border-color:var(--ink);text-shadow:var(--wt)}
+.seg.sm{gap:2px;padding:2px;border-radius:12px;flex:0 0 auto}.seg.sm button{font-size:.76rem;line-height:1.5;padding:2px 8px;border-width:1.5px;border-radius:9px}
+.hhd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
 .seg button:disabled{opacity:.4;cursor:not-allowed}
 input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border:2px solid var(--ink);border-radius:14px;padding:7px 12px;min-height:44px}
 .btn{font:inherit;font-weight:600;border:var(--bw) solid var(--ink);background:#fff;color:var(--ink);border-radius:16px;padding:7px 16px;min-height:44px;cursor:pointer;white-space:nowrap;box-shadow:0 3px 0 var(--ink)}
@@ -566,7 +568,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-30c';
+const WEB_VER = '2569-12-30d';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -929,9 +931,9 @@ function heatCard(d) {
   const lg = v === 'c' ? Object.entries(STATUS).map(([k, t]) => L(k, t)).join('') + L('h', 'วันหยุด (ไม่แสดง)')
     : L('o', 'มาตรงเวลา', s && 'ม') + L('l', 'สาย', s && 'ส') + L('a', 'มาหลังเที่ยง', s && 'ท') + (s ? L('o', 'ออกปกติ', 'อ') : '') + L('e', 'กลับก่อน', s && 'ก') + L('m', 'ไม่ได้แตะออก', '–')
       + L('u', 'รอตรวจสอบเวลา', '?') + L('v', 'ลา (ล = ครึ่งวัน)') + L('d', 'ไปราชการ (ร = ครึ่งวัน)') + L('x', 'ขาด') + L('n', 'ไม่มีเวร / ยังไม่ออก');
-  const seg = d.det && !tiny ? `<div class="seg" role="group" aria-label="มุมมองปฏิทิน" style="margin:4px 0 8px">${HV.map(([k, t]) => `<button data-hv="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${t}</button>`).join('')}</div>` : '';
-  return `<div class="card" id="heatC"><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>
-    <p class="muted small" style="margin:2px 0 6px">1 กรอบ = 1 วันทำงาน · กดที่ช่องเพื่อดูรายละเอียด${pick ? ' · กดชื่อเพื่อดูปฏิทินรายเดือนของคนนั้น' : ''}${tiny ? ' · เลือกช่วงไม่เกิน 45 วันทำงาน จึงดูแบบเข้า–ออกได้' : ''}</p>${seg}
+  const seg = d.det && !tiny ? `<div class="seg sm" role="group" aria-label="มุมมองปฏิทิน">${HV.map(([k, t]) => `<button data-hv="${k}" class="${v === k ? 'on' : ''}" aria-pressed="${v === k}">${t}</button>`).join('')}</div>` : '';
+  return `<div class="card" id="heatC"><div class="hhd"><div class="eyebrow">ปฏิทินรายบุคคล</div>${seg}</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>
+    <p class="muted small" style="margin:2px 0 6px">1 กรอบ = 1 วันทำงาน · กดที่ช่องเพื่อดูรายละเอียด${pick ? ' · กดชื่อเพื่อดูปฏิทินรายเดือนของคนนั้น' : ''}${tiny ? ' · เลือกช่วงไม่เกิน 45 วันทำงาน จึงดูแบบเข้า–ออกได้' : ''}</p>
     <div class="heat v${v} ${tiny ? 'tiny' : ''}" style="--cs:${cs}px"><table><tr><th></th>${head}</tr>${rows}</table></div>
     <div class="hdt small" id="hdt" aria-live="polite"></div>
     <div class="lg">${lg}</div></div>`;
