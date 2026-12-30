@@ -133,7 +133,13 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 .mgrid button.h{border-color:var(--line);background:var(--s-h);color:var(--mute)}
 .mgrid button.f{border:2px dashed var(--line);background:#fff;color:var(--mute);cursor:default}
 .mgrid button.out{visibility:hidden}
-.mgrid button.sel{outline:3px solid var(--pink);outline-offset:1px}
+.mgrid button.sel{outline:3px solid var(--p);outline-offset:1px}
+.mcal.big{grid-template-columns:repeat(auto-fit,minmax(min(100%,480px),1fr))}.mcal.big>div{container-type:inline-size}
+.big .mgrid{gap:7px}.big .mgrid button{height:auto;min-height:74px;display:flex;flex-direction:column;align-items:stretch;overflow:hidden;border-radius:12px;text-align:left}
+.big .mgrid button b{padding:1px 8px;line-height:1.5}.big .mgrid button em{margin:auto;font-style:normal;font-weight:500;font-size:12px}
+.io2{display:flex;flex:1;border-top:2px solid var(--ink)}.io2 span{flex:1;min-width:0;text-align:center;font-size:14.5px;padding:3px 0;line-height:1.3}.io2 span+span{border-left:2px solid var(--ink)}.io2 i{display:block;font-style:normal;font-weight:500;font-size:11.5px;min-height:15px}
+.big .w1{flex:1;border-top:2px solid var(--ink);display:flex;align-items:center;justify-content:center;font-size:14.5px}
+@container (max-width:620px){.big .mgrid{gap:5px}.big .mgrid button{min-height:66px;border-radius:10px}.big .mgrid button b{font-size:12px;padding:0 5px}.io2{flex-direction:column}.io2 span{font-size:12.5px;padding:1px 0;display:flex;align-items:center;justify-content:center}.io2 span+span{border-left:0;border-top:1.5px solid var(--ink)}.io2 i,.big .mgrid button em{display:none}.big .w1{font-size:11.5px}}
 .mgrid button.tdy{box-shadow:inset 0 -4px 0 var(--ink)}
 .mdet{margin-top:10px;border:2px solid var(--ink);border-radius:12px;padding:8px 12px;background:var(--soft);font-size:14px;min-height:20px}
 .kpi .k .cmp{font-size:12.5px;color:var(--mute);margin-top:2px}
@@ -568,7 +574,8 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-30d';
+const GS_VER = '2569-12-30e';   // รุ่น Code.gs/Bot.gs ที่หน้าเว็บนี้ต้องการ
+const WEB_VER = '2569-12-30e';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -788,8 +795,10 @@ function renderDash(d) {
 function myStat(d, p) {
   const c = { o: 0, l: 0, a: 0, u: 0, v: 0, d: 0, x: 0, n: 0 }, arr = [];
   d.workdays.forEach(x => { const k = p.s[x]; if (k && c[k] !== undefined) c[k]++; const t = String(p.t[x] || '').slice(0, 5); if (/^\d\d:\d\d$/.test(t) && (k === 'o' || k === 'l' || k === 'a')) arr.push(toMin(t)); });
+  const io = { e: 0, m: 0 };                                        // กลับก่อน / ไม่ได้แตะออก (มีเมื่อเซิร์ฟเวอร์ส่งรายละเอียดมา)
+  if (d.det) d.workdays.forEach((x, i) => { const o = p.s[x] ? heatDay(d, p, x, i) : null; if (o && o.b && io[o.b[0]] !== undefined) io[o.b[0]]++; });
   const came = c.o + c.l + c.a;
-  return { c, came, on: pct(c.o, came), avg: arr.length ? hm(Math.round(arr.reduce((a, b) => a + b, 0) / arr.length)) : '' };
+  return { io, c, came, on: pct(c.o, came), avg: arr.length ? hm(Math.round(arr.reduce((a, b) => a + b, 0) / arr.length)) : '' };
 }
 function myCard(d) {
   const p = d.people[0];
@@ -805,19 +814,27 @@ function myCard(d) {
 }
 function myCalCard(d, p) {
   if (!p) return '';
-  return `<div class="card"><div class="eyebrow">ปฏิทินของฉัน</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>${monthCal(d, p)}</div>`;
+  return `<div class="card"><div class="eyebrow">ปฏิทินของฉัน</div><h2>${thShort(d.from)} – ${thShort(d.to)}</h2>${d.det ? (m => `<p class="small" style="margin:0 0 8px">กลับก่อน <b>${m.io.e}</b> · ไม่ได้แตะออก <b>${m.io.m}</b></p>`)(myStat(d, p)) : ''}${monthCal(d, p)}</div>`;
 }
 // ฝ่ายบุคคล/ผู้บริหาร: กดชื่อในตาราง → ปฏิทินรายเดือนของคนนั้น
 function pkCard(d) {
   const p = d.people.find(x => x.key === S.pk);
   if (!p) return '';
-  return `<div class="card" id="pkCard"><div class="row" style="justify-content:space-between"><div><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>${esc(p.name)}</h2></div><button class="btn sm" data-pk="">ปิด</button></div>
-    ${(() => { const m = myStat(d, p); return `<p class="small" style="margin:0 0 8px">มาตรงเวลา <b>${m.came ? m.on + '%' : '–'}</b> · สาย/หลังเที่ยง <b>${m.c.l + m.c.a}</b> · ลา <b>${m.c.v}</b> · ไปราชการ <b>${m.c.d}</b> · ขาด <b>${m.c.x}</b>${m.avg ? ' · เฉลี่ยมาถึง ' + m.avg + ' น.' : ''}</p>`; })()}
+  return `<div class="card" id="pkCard"><div class="hhd"><div><div class="eyebrow">ปฏิทินรายบุคคล</div><h2>${esc(p.name)}</h2></div><button class="btn sm" data-pk="">ปิด</button></div>
+    ${(() => { const m = myStat(d, p); return `<p class="small" style="margin:0 0 8px">มาตรงเวลา <b>${m.came ? m.on + '%' : '–'}</b> · สาย/หลังเที่ยง <b>${m.c.l + m.c.a}</b>${d.det ? ` · กลับก่อน <b>${m.io.e}</b> · ไม่ได้แตะออก <b>${m.io.m}</b>` : ''} · ลา <b>${m.c.v}</b> · ไปราชการ <b>${m.c.d}</b> · ขาด <b>${m.c.x}</b>${m.avg ? ' · เฉลี่ยมาถึง ' + m.avg + ' น.' : ''}</p>`; })()}
     ${monthCal(d, p)}</div>`;
 }
-// ปฏิทินรายเดือน จ.–ส. (อาทิตย์หยุดเสมอ) · สีเดียวกับหน้ารายวัน · วันหยุด/วันพระสีเทา · แตะวันดูรายละเอียด
+// คำสั้นใต้เวลาในช่องวัน
+const IO_IN = { o: 'เข้า', l: 'สาย', a: 'หลังเที่ยง', u: 'รอตรวจ', v: 'ลาเช้า', d: 'ราชการ' }, IO_OUT = { o: 'ออก', e: 'กลับก่อน', m: 'ไม่แตะ', n: '', v: 'ลาบ่าย', d: 'ราชการ' };
+function dayBox(o) {
+  if (o.w) return `<span class="w1" style="background:var(--s-${o.w[0]})">${esc(o.w[1])}</span>`;
+  const t = v => /^[ลร]$/.test(v) ? 'ลา' : v, one = (a, L) => `<span style="background:var(--s-${a[0]})">${esc(a[2] === 'ร' ? 'ราชการ' : t(a[2]))}<i>${L[a[0]] || ''}</i></span>`;
+  return `<span class="io2">${one(o.a, IO_IN)}${one(o.b, IO_OUT)}</span>`;
+}
+// ปฏิทินรายเดือน จ.–ส. (อาทิตย์หยุดเสมอ) · แต่ละวันแสดงเวลาเข้า–ออก (ช่วงไม่เกิน 45 วันทำงาน) · ตัดสัปดาห์ที่หยุดทั้งแถว · สีเดียวกับหน้ารายวัน · วันหยุด/วันพระสีเทา · แตะวันดูรายละเอียด
 function monthCal(d, p) {
-  const work = new Set(d.workdays), t = today();
+  const work = new Set(d.workdays), t = today(), wi = {}, big = !!d.det; d.workdays.forEach((x, i) => { wi[x] = i; });
+  let cut = 0;
   const months = []; for (let m = d.from.slice(0, 7); m <= d.to.slice(0, 7); m = addDays(m + '-28', 5).slice(0, 7)) months.push(m);
   const W = ['จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'];
   const html = months.map(m => {
@@ -831,7 +848,10 @@ function monthCal(d, p) {
       if (dow === 0) { if (wk[wk.length - 1].length) wk.push([]); continue; }
       wk[wk.length - 1].push(x);
     }
-    wk.filter(w => w.some(x => x && x >= d.from && x <= d.to)).forEach(w => w.forEach(x => {
+    const inw = wk.filter(w => w.some(x => x && x >= d.from && x <= d.to)), show = inw.filter(w => w.some(x => work.has(x)));
+    cut += inw.length - show.length;
+    if (!show.length) return '';
+    show.forEach(w => w.forEach(x => {
       if (!x) { cells += '<button class="out" tabindex="-1" aria-hidden="true"></button>'; return; }
       const day = +x.slice(8);
       const inR = x >= d.from && x <= d.to, k = p.s[x];
@@ -840,15 +860,20 @@ function monthCal(d, p) {
       else if (x > t) cls = 'f';
       else if (!work.has(x)) { cls = 'h'; st = 'วันหยุด'; }
       else if (k) st = STATUS[k];
+      if (big && inR && x <= t && work.has(x) && k) {
+        const o = heatDay(d, p, x, wi[x]), dt = esc(thDate(x) + ' · ' + o.full);
+        cells += `<button class="${x === t ? 'tdy' : ''}" data-cd="${dt}" aria-label="${dt}"><b>${day}</b>${dayBox(o)}</button>`; return;
+      }
       const bg = inR && work.has(x) && k ? ` style="background:var(--s-${k})"` : '';
       const det = esc(thDate(x) + ' · ' + (st || (x > t ? 'ยังไม่ถึงวัน' : inR ? 'ไม่มีข้อมูล' : 'นอกช่วงที่เลือก')) + (p.t[x] ? ' · ' + p.t[x] + ' น.' : ''));
-      cells += `<button class="${cls}${x === t ? ' tdy' : ''}"${bg} data-cd="${det}" aria-label="${det}">${day}</button>`;
+      cells += `<button class="${cls}${x === t ? ' tdy' : ''}"${bg} data-cd="${det}" aria-label="${det}">${big ? `<b>${day}</b>${st ? `<em>${st}</em>` : ''}` : day}</button>`;
     }));
     return `<div><h3>${TH_MF[+m.slice(5, 7) - 1]} ${+m.slice(0, 4) + 543}</h3><div class="mgrid">${cells}</div></div>`;
   }).join('');
-  return `<div class="mcal">${html}</div>
-    <div class="mdet" aria-live="polite" aria-atomic="true">แตะวันที่เพื่อดูเวลาเข้า–ออก</div>
-    <div class="lg">${Object.entries(STATUS).filter(([k]) => k !== 'n').map(([k, s]) => `<span><i style="background:var(--s-${k})"></i>${s}</span>`).join('')}<span><i style="background:var(--s-h)"></i>วันหยุด/วันพระ</span></div>`;
+  return `<div class="mcal ${big ? 'big' : ''}">${html || '<div class="empty">ยังไม่มีวันทำงานในช่วงนี้</div>'}</div>
+    ${cut ? '<div class="muted small" style="margin-top:6px">ไม่แสดงสัปดาห์ที่ไม่มีวันทำงาน</div>' : ''}
+    <div class="mdet" aria-live="polite" aria-atomic="true">แตะวันที่เพื่อดูรายละเอียด</div>
+    <div class="lg">${Object.entries(STATUS).filter(([k]) => k !== 'n').map(([k, s]) => `<span><i style="background:var(--s-${k})"></i>${s}</span>`).join('')}${big ? '<span><i style="background:var(--s-e)"></i>กลับก่อน</span><span><i style="background:var(--s-m)"></i>ไม่ได้แตะออก</span>' : ''}<span><i style="background:var(--s-h)"></i>วันหยุด/วันพระ</span></div>`;
 }
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-cd]');
@@ -1949,6 +1974,8 @@ function healthBox(r) {
     ${ok(!h.pwLocked, h.pwLocked ? 'รหัสสำรองถูกพัก 15 นาที (มีคนใส่รหัสผิดหลายครั้ง) · ล็อกอิน LINE ใช้ได้ปกติ' : 'รหัสสำรองใช้ได้ปกติ')}
     ${ok(!h.devDown.length, h.devDown.length ? 'เครื่องเงียบ: ' + h.devDown.map(d => esc(d.name) + ' ตั้งแต่ ' + esc(String(d.since).slice(11, 16))).join(', ') : 'เครื่องสแกนส่งสถานะปกติ')}
     ${quotaLine(h.quota)}
+    ${ok(h.ver === GS_VER && h.botVer === GS_VER, h.ver === GS_VER && h.botVer === GS_VER ? 'Apps Script เป็นรุ่นล่าสุด (' + esc(h.ver) + ')' : 'Apps Script ยังไม่ตรงกับหน้าเว็บ (ต้องการ ' + GS_VER + ' · Code.gs ' + esc(h.ver || 'รุ่นเก่า') + ' · Bot.gs ' + esc(h.botVer || 'รุ่นเก่า') + ') — วางไฟล์ให้ครบ แล้ว Deploy → New version')}
+    ${h.errs ? (h.errs.length ? `<hr><div class="eyebrow">ข้อผิดพลาดที่ระบบเจอเอง (14 วัน)</div>${h.errs.slice(0, 8).map(x => `<div class="small" style="padding:3px 0">⚠️ ${esc(String(x.at).slice(5, 16))} · <b>${esc(x.w)}</b>${x.n > 1 ? ' ×' + x.n : ''}<br><span class="muted">${esc(x.m)}</span></div>`).join('')}` : ok(true, 'ไม่พบข้อผิดพลาดใน 14 วันที่ผ่านมา')) : ''}
     ${h.yearCheck ? `<hr><div class="eyebrow">เช็กลิสต์ขึ้นปีการศึกษา ${h.yearCheck.year}</div>${h.yearCheck.items.map(x => `<div class="small" style="padding:3px 0">${x.auto ? (x.ok ? '✅' : '⚠️') : '☐'} ${esc(x.t)}</div>`).join('')}<p class="muted small">✅/⚠️ ระบบตรวจให้ · ☐ ต้องดูเอง</p>` : ''}
     <hr><div class="eyebrow">ปิดปีข้อมูล</div>
     <p class="muted small" style="margin:2px 0 6px">ย้ายบันทึกเวลา / Log / การแก้เวลา / ยืมบัตร ที่เก่ากว่าวันที่เลือก ไปไว้ไฟล์ "เก็บถาวร" ในโฟลเดอร์สำรอง · ชีตหลักเล็กลง เว็บเร็วขึ้น · การลา วันหยุด บุคคล ผู้ใช้ ยังอยู่ครบ · สำรองทั้งไฟล์ให้ก่อนทุกครั้ง · รายงานเดือนที่ย้ายออกไปจะดูบนเว็บไม่ได้แล้ว (ดูในไฟล์เก็บถาวร)</p>

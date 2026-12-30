@@ -19,6 +19,7 @@
 | `docs/` | หน้าเว็บรายงาน: แดชบอร์ด · รายวัน (ติ๊กลา/ไปราชการ) · รายเดือน · วันหยุด · ปุ่มผู้ดูแลระบบ |
 | `apps-script/Code.gs` | หลังบ้าน วางใน Google Sheet (ส่วนขยาย → Apps Script) |
 | `firmware/nfc_attendance/` | โปรแกรมเครื่องสแกน (Arduino, บอร์ด ESP32 Dev Module) |
+| `tests/` | ระบบจำลอง + ด่านตรวจก่อนส่งโค้ด (`bash tests/check.sh`) · กติกากลางอยู่ใน `CLAUDE.md` |
 | `firmware/tests/` | โค้ดทดสอบอุปกรณ์ทีละชิ้น 01–05 |
 
 `config.h` (รหัส WiFi, DEVICE_KEY) **ไม่อยู่ใน repo** — คัดลอก `config.example.h` เป็น `config.h` แล้วใส่ค่าเอง

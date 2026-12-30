@@ -487,6 +487,7 @@ function doGet(e) {
   VIEWER_ = undefined;
   try {
     switch (p.action) {
+      case 'ver': return text_(CODE_VER + '\t' + (typeof BOT_VER !== 'undefined' ? BOT_VER : '-'));
       case 'ping': return text_('PONG\t' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm:ss'));
       case 'people': return people_(p);
       case 'tap': return tap_(p);
@@ -601,7 +602,7 @@ function act_(action, p, r) {
     }
     const by = String(p.by || (VIEWER_ && VIEWER_.name) || '').slice(0, 60) || 'ไม่ระบุ';
     logEvent_(new Date(), p.__via || 'หน้าเว็บ', label, '', who, d + ' · โดย ' + by, '');
-  } catch (e) {}
+  } catch (e) { logErr_('บันทึก Log (' + action + ')', e); }
 }
 // งานในหน้าแอดมิน (ไม่เก็บค่ารหัส/โทเคน/เลข 4 ตัวท้าย — เก็บแค่ว่าเปลี่ยน)
 function adminAct_(p, r) {
@@ -1050,6 +1051,20 @@ function yearCheck_() {
 }
 
 /* สุขภาพระบบ (หน้าแอดมิน): ทริกเกอร์ · สำรองข้อมูลล่าสุด · โควตา LINE · ขนาดชีต · รหัสสำรองถูกพักไหม */
+const CODE_VER = '2569-12-30e';   // รุ่นไฟล์นี้ (Code.gs) — แก้พร้อม BOT_VER และ GS_VER ในหน้าเว็บ
+// ข้อผิดพลาดที่ระบบเจอเองแต่ผู้ใช้ไม่เห็น เก็บ 15 เรื่องล่าสุด แสดงในหน้าสุขภาพระบบ (ตัดรหัส LINE ออก)
+function logErr_(where, e) {
+  try {
+    const msg = String(e && e.message || e).replace(/U[0-9a-f]{32}/g, 'U…').replace(/Bearer\s+\S+/g, '…').slice(0, 200), pr = PropertiesService.getScriptProperties();
+    console.log('ผิดพลาด [' + where + '] ' + msg);
+    let L = []; try { L = JSON.parse(pr.getProperty('ERR_LOG') || '[]'); } catch (x) {}
+    const same = L.find(x => x.w === where && x.m === msg);
+    if (same) { same.n = (same.n || 1) + 1; same.at = nowText_(); L = [same].concat(L.filter(x => x !== same)); }
+    else L.unshift({ at: nowText_(), w: where, m: msg, n: 1 });
+    pr.setProperty('ERR_LOG', JSON.stringify(L.slice(0, 15)));
+  } catch (x) {}
+}
+function errList_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('ERR_LOG') || '[]').filter(x => x.at.slice(0, 10) >= addDays_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), -14)); } catch (e) { return []; } }
 function health_() {
   const pr = PropertiesService.getScriptProperties();
   let trig = [];
@@ -1065,7 +1080,7 @@ function health_() {
   let yc = null; try { yc = yearCheck_(); } catch (e) {}
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), ly = leaveYear_(today) || defaultLeaveYear_(today);
   return { triggers: TRIGGERS.map(n => ({ name: n, on: trig.indexOf(n) >= 0 })), backup: bk, backupUrl: folderUrl, cells, cellLimit: 10000000,
-           sheets: big.slice(0, 5), quota, pwLocked: pwLocked_(), devDown: devDownList_(), archive: arc, yearCheck: yc,
+           sheets: big.slice(0, 5), quota, pwLocked: pwLocked_(), devDown: devDownList_(), archive: arc, yearCheck: yc, errs: errList_(), ver: CODE_VER, botVer: typeof BOT_VER !== 'undefined' ? BOT_VER : '',
            archiveDefault: ly ? ly.from : addDays_(today, -365) };
 }
 

@@ -33,7 +33,7 @@ function pinSalt_() {
 function birthOk_(d) { if (!/^\d{4}$/.test(d)) return false; const dd = +d.slice(0, 2), mm = +d.slice(2); return mm >= 1 && mm <= 12 && dd >= 1 && dd <= [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mm - 1]; }
 function birthHash_(key, pin) { return '#b' + pinHash_(key, 'b' + pin).slice(1, 32); }
 function pinKind_(h) { h = String(h || '').trim(); return !h ? '' : h.indexOf('#b') === 0 ? 'birth' : 'id4'; }
-function pinMatch_(key, pin, h) { return pinKind_(h) === 'birth' ? birthHash_(key, pin) === h : pinHash_(key, pin) === h; }
+function pinMatch_(key, pin, h) { return (pinKind_(h) === 'birth' && birthHash_(key, pin) === h) || pinHash_(key, pin) === h; }   // เลขบัตรแบบเดิมเข้ารหัสแล้วบังเอิญขึ้นต้น #b ได้ (1 ใน 16) → ตรวจทั้งสองแบบ
 function pinHash_(key, pin) { return '#' + hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, pinSalt_() + '|' + key + '|' + pin, Utilities.Charset.UTF_8)).slice(0, 32); }
 // แปลงเลข 4 ตัวท้ายที่แอดมินพิมพ์ในคอลัมน์ L เป็นค่าเข้ารหัส (ตัวเลขจริงไม่ค้างในชีต)
 function hashPhones_() {

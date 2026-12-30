@@ -5,6 +5,7 @@
  * แชทส่วนตัว + กลุ่มไลน์ (เปิดได้ที่แท็บแอดมิน: MONDAY_GROUP) · Provider เดียวกับช่องล็อกอิน → userId ตรงกับแท็บ "ผู้ใช้" รู้บทบาททันที
  * Webhook: URL ของเว็บแอปนี้ + ?k=<รหัสลับ> (Apps Script อ่าน X-Line-Signature ไม่ได้ จึงใช้รหัสในลิงก์แทน)
  * Channel access token เก็บใน Script Properties (MONDAY_TOKEN) — ตั้งจากแท็บแอดมินบนเว็บ ไม่อยู่ในชีต */
+const BOT_VER = '2569-12-30e';   // รุ่นไฟล์นี้ — หน้าสุขภาพระบบใช้เทียบว่าวางครบและ Deploy แล้ว
 const MONTH_TH = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 function thDate_(iso) { const [y, m, d] = iso.split('-').map(Number); return d + ' ' + MONTH_TH[m - 1] + ' ' + String(y + 543).slice(2); }
 function botHook_() {
@@ -89,12 +90,23 @@ function richMenuInstall_() {
 // เปลี่ยนบทบาทแล้วเปลี่ยนเมนูตาม (ถ้าติดตั้งเมนูแล้ว)
 function richMenuFor_(uid, role) {
   const pr = PropertiesService.getScriptProperties(), hr = pr.getProperty('RM_hr'), mega = pr.getProperty('RM_mega');
-  if (!hr || !uid) return;
+  if (!hr || !uid) return false;
+  const id = HR_ROLES.indexOf(role) >= 0 ? hr : role === 'mega' ? mega : '', U = 'https://api.line.me/v2/bot/user/' + uid + '/richmenu';
   try {
-    if (HR_ROLES.indexOf(role) >= 0) lineCall_('post', 'https://api.line.me/v2/bot/user/' + uid + '/richmenu/' + hr);
-    else if (role === 'mega' && mega) lineCall_('post', 'https://api.line.me/v2/bot/user/' + uid + '/richmenu/' + mega);
-    else lineCall_('delete', 'https://api.line.me/v2/bot/user/' + uid + '/richmenu');
-  } catch (e) {}
+    if (id) lineCall_('post', U + '/' + id); else lineCall_('delete', U);
+    if (id) pr.setProperty('RML_' + uid, id); else pr.deleteProperty('RML_' + uid);
+    return true;
+  } catch (e) {
+    if (id || pr.getProperty('RML_' + uid)) logErr_('ตั้งเมนู LINE (' + (ROLE_TH[role] || role) + ')', e);
+    return false;
+  }
+}
+// คนที่ต้องใช้เมนูพิเศษแต่ยังไม่เคยตั้งสำเร็จ (เช่น ยืนยันตัวตนก่อนเพิ่มเพื่อน) → ตั้งให้ตอนเพิ่มเพื่อน/ทักบอท · ไม่สำเร็จ ลองใหม่ได้อีกใน 1 ชม.
+function richMenuHeal_(u, force) {
+  if (!u || u.status !== 'ใช้งาน' || !(HR_ROLES.indexOf(u.role) >= 0 || u.role === 'mega')) return;
+  const pr = PropertiesService.getScriptProperties(), id = pr.getProperty(u.role === 'mega' ? 'RM_mega' : 'RM_hr'), c = CacheService.getScriptCache(), k = 'rmh:' + u.uid;
+  if (!id || (!force && (pr.getProperty('RML_' + u.uid) === id || c.get(k)))) return;
+  if (!richMenuFor_(u.uid, u.role)) c.put(k, '1', 3600);
 }
 function richMenuRemove_() {
   const pr = PropertiesService.getScriptProperties();
@@ -122,8 +134,9 @@ function botReply_(replyToken, ans, extra) {
     if (q.length) m.quickReply = { items: q.slice(0, 13).map(t => { if (t && t.uri) return { type: 'action', action: { type: 'uri', label: qLabel_(t.label), uri: t.uri } };
       const a = Array.isArray(t) ? t : [t, t];
       return { type: 'action', action: { type: 'message', label: qLabel_(a[0]), text: String(a[1]).slice(0, 300) } }; }) };
-    botApi_('reply', { replyToken, messages: [m] });
-  } catch (e) {}
+    const r = botApi_('reply', { replyToken, messages: [m] });
+    if (r && r.getResponseCode() >= 300) logErr_('ตอบแชท LINE', 'LINE ตอบ ' + r.getResponseCode() + ': ' + String(r.getContentText() || '').slice(0, 120));
+  } catch (e) { logErr_('ตอบแชท LINE', e); }
 }
 /* เรื่องค้างของคนที่ทักบอท (แทนการส่งเตือนเอง ซึ่งกินโควตา) — แต่ละเรื่องแสดงครั้งเดียว
  * 1) วันทำงานก่อนหน้า แตะเข้าแต่ไม่แตะออก  2) วันนี้เลยเวลาเข้างานแล้วยังไม่แตะเข้า  3) มีคนแก้/ลงข้อมูลของท่าน (จาก Log) */
@@ -225,8 +238,9 @@ function botPush_(to, text, urgent) {
     }
     const r = botApi_('push', { to, messages: [botMsg_(text)] });
     if (q && r && r.getResponseCode() === 200) { q.used++; q.stop = !!(q.limit && q.used >= q.limit * QUOTA_STOP); CacheService.getScriptCache().put('lquota', JSON.stringify(q), 1200); }
+    if (r && r.getResponseCode() >= 300) { logErr_('ส่งแจ้งเตือน LINE', 'LINE ตอบ ' + r.getResponseCode() + ': ' + String(r.getContentText() || '').slice(0, 120)); return false; }
     return true;
-  } catch (e) { return false; }
+  } catch (e) { logErr_('ส่งแจ้งเตือน LINE', e); return false; }
 }
 function botPushRoles_(roles, text, urgent) {
   try { users_().list.filter(u => u.status === 'ใช้งาน' && roles.indexOf(u.role) >= 0).forEach(u => botPush_(u.uid, text, urgent)); } catch (e) {}
@@ -248,7 +262,7 @@ function doPost(e) {
   try {
     if (!e || !e.parameter || e.parameter.k !== botHook_()) return out;
     const body = JSON.parse((e.postData && e.postData.contents) || '{}');
-    (body.events || []).forEach(ev => { try { botEvent_(ev); } catch (er) { if (ev.replyToken) botReply_(ev.replyToken, '⚠️ ' + er.message); } });
+    (body.events || []).forEach(ev => { try { botEvent_(ev); } catch (er) { logErr_('บอทรับข้อความ', er); if (ev.replyToken) botReply_(ev.replyToken, '⚠️ ' + er.message); } });
   } catch (err) {}
   return out;
 }
@@ -267,9 +281,9 @@ function botEvent_(ev) {
   } else if (ev.source.type !== 'user') return;
   const t0 = Date.now();
   const u = asMode_(usersBot_().find(x => x.uid === ev.source.userId));
-  if (ev.type === 'follow') return botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
+  if (ev.type === 'follow') { botReply_(ev.replyToken, u && u.status === 'ใช้งาน'
     ? 'สวัสดีค่ะ ' + callName_(u) + ' หนู MONDAY ผู้ช่วยระบบลงเวลา 🕘\nพิมพ์ ?ช่วยเหลือ เพื่อดูคำสั่ง'
-    : 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + วันเดือนเกิด 4 หลัก เช่น 14 เม.ย. = 1404)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยค่ะ');
+    : 'สวัสดีค่ะ หนู MONDAY ผู้ช่วยระบบลงเวลา โรงเรียนบาลีสาธิตศึกษา 🕘\n\nก่อนใช้งาน กดลิงก์นี้เพื่อยืนยันตัวตน 1 ครั้ง (เลือกชื่อ + วันเดือนเกิด 4 หลัก เช่น 14 เม.ย. = 1404)\n' + site + '\n\nเสร็จแล้วกลับมาพิมพ์ ช่วยเหลือ ได้เลยค่ะ'); richMenuHeal_(u, true); return; }
   if (ev.type !== 'message' || !ev.message || ev.message.type !== 'text') return;
   const text = String(ev.message.text || '').trim();
   const hasQ = text[0] === '?' || text[0] === '？';
@@ -286,6 +300,7 @@ function botEvent_(ev) {
   // ตอบไปแล้ว ค่อยทำงานหลังบ้าน (ไม่ให้ครูรอ)
   const ms = Date.now() - t0;
   try { users_().sh.getRange(u.row, 9).setValue(nowText_()); } catch (e) {}
+  try { richMenuHeal_(u); } catch (e) {}
   try { botStatAdd_(u, inGroup, hasQ ? text.slice(1).trim() : text, ms); } catch (e) {}
 }
 
@@ -448,8 +463,36 @@ function botDate_(s, fwd) {
 }
 function botShort_(iso) { return +iso.slice(8) + '/' + +iso.slice(5, 7); }
 // ช่วงวันที่: "วันนี้" "พรุ่งนี้" "25/12" "5-7 ม.ค." "5 ม.ค. - 7 ม.ค." "5/1-7/1" → { from, to }
+const TH_MON_RE = '(ม\\.?ค\\.?|ก\\.?พ\\.?|มี\\.?ค\\.?|เม\\.?ย\\.?|พ\\.?ค\\.?|มิ\\.?ย\\.?|ก\\.?ค\\.?|ส\\.?ค\\.?|ก\\.?ย\\.?|ต\\.?ค\\.?|พ\\.?ย\\.?|ธ\\.?ค\\.?)';
 const TH_MON_BOT = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
 function botRange_(s) {
+  s = String(s || '');
+  const o = botRangeRaw_(s);
+  if (!o.used) return o;
+  const i = s.indexOf(o.used), pre = i > 0 ? /(?:ตั้งแต่\s*)?(?:วันที่\s*)?$/.exec(s.slice(0, i))[0] : '';   // "วันที่ 5/1" → ตัดคำว่า วันที่ ออกจากเหตุผลด้วย
+  if (pre) o.used = pre + o.used;
+  return o;
+}
+// "จนถึงวันที่ 29" "ถึงวันศุกร์" "ถึง 29 ธ.ค." → { to, i, used } · เลขเปล่าต้องมี "จนถึง" หรือ "วันที่" กำกับ (กัน "ถึง 5 โมง")
+function botUntil_(s) {
+  const m = /(จน\s*ถึง|จน|ถึง)\s*(วันที่\s*)?/.exec(s);
+  if (!m) return null;
+  const tail = s.slice(m.index + m[0].length);
+  let d = '', len = 0;
+  const n = /^(\d{1,2})(?![\d\/.:])(?!\s*(?:-|โมง|ทุ่ม|น\.|นาที|คน|บาท|วัน|ครั้ง|ชั่วโมง|ชม))/.exec(tail);
+  const o = botRangeRaw_(tail);
+  if (o.used && tail.indexOf(o.used) === 0) { d = o.to; len = o.used.length; }
+  else if (n && (m[2] || /จน/.test(m[1]))) { d = botDayNum_(n[1]); len = n[0].length; }
+  return d ? { to: d, i: m.index, used: m[0] + tail.slice(0, len) } : null;
+}
+// เลขวันอย่างเดียว → วันที่ที่จะถึงเร็วที่สุด (ผ่านไปแล้วในเดือนนี้ = เดือนหน้า)
+function botDayNum_(n) {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  let y = +today.slice(0, 4), m = +today.slice(5, 7);
+  for (let i = 0; i < 3; i++) { const x = isoDate_(y + '-' + ('0' + m).slice(-2) + '-' + ('0' + n).slice(-2)); if (x && x >= today) return x; if (++m > 12) { m = 1; y++; } }
+  return '';
+}
+function botRangeRaw_(s) {
   const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
   const mk = (d, m, y) => {
     let yy = y ? Number(y) : Number(today.slice(0, 4));
@@ -459,16 +502,28 @@ function botRange_(s) {
     return iso;
   };
   const mon = t => TH_MON_BOT.findIndex(x => x.replace(/\./g, '') === String(t || '').replace(/\./g, '')) + 1;
-  let m = /(\d{1,2})\s*(?:-|ถึง)\s*(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
+  let m = /(\d{1,2})\s*(?:-|–|ถึง)\s*(?:วันที่\s*)?(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
   if (m) { const mo = mon(m[3]); return { from: mk(m[1], mo, m[4]), to: mk(m[2], mo, m[4]), used: m[0] }; }
-  m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:-|ถึง)\s*(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(s);
+  m = /(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\s*(?:-|–|ถึง)\s*(?:วันที่\s*)?(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(s);
   if (m) return { from: mk(m[1], m[2], m[3]), to: mk(m[4], m[5], m[6] || m[3]), used: m[0] };
+  m = new RegExp('(\\d{1,2})\\s*' + TH_MON_RE + '\\s*(\\d{2,4})?\\s*(?:-|–|ถึง)\\s*(?:วันที่\\s*)?(\\d{1,2})\\s*' + TH_MON_RE + '\\s*(\\d{2,4})?').exec(s);   // 28 ธ.ค. - 2 ม.ค.
+  if (m) return { from: mk(m[1], mon(m[2]), m[3]), to: mk(m[4], mon(m[5]), m[6]), used: m[0] };
+  m = /วันที่\s*(\d{1,2})\s*(?:-|–|ถึง)\s*(?:วันที่\s*)?(\d{1,2})(?![\d\/.:])/.exec(s);                                          // วันที่ 28-29 (ไม่บอกเดือน)
+  if (m) { const f = botDayNum_(m[1]); let t = f && isoDate_(f.slice(0, 8) + ('0' + m[2]).slice(-2)); if (f && t && t >= f) return { from: f, to: t, used: m[0] }; }
+  const un = botUntil_(s);
+  if (un) {
+    const pre = s.slice(0, un.i), a = botRangeRaw_(pre);
+    if (!a.used) { if (un.to >= today) return { from: today, to: un.to, used: un.used, until: true }; }
+    else if (/^\s*$/.test(pre.slice(pre.indexOf(a.used) + a.used.length)) && un.to >= a.from) return { from: a.from, to: un.to, used: s.slice(s.indexOf(a.used), un.i) + un.used };
+  }
   m = /(\d{1,2})\s*(ม\.?ค\.?|ก\.?พ\.?|มี\.?ค\.?|เม\.?ย\.?|พ\.?ค\.?|มิ\.?ย\.?|ก\.?ค\.?|ส\.?ค\.?|ก\.?ย\.?|ต\.?ค\.?|พ\.?ย\.?|ธ\.?ค\.?)\s*(\d{2,4})?/.exec(s);
-  if (m) { const d = mk(m[1], mon(m[2]), m[3]); return { from: d, to: d, used: m[0] }; }
+  if (m) { const d = mk(m[1], mon(m[2]), m[3]); if (d) return { from: d, to: d, used: m[0] }; }
   const wk = botWeek_(s); if (wk) return wk;
   const wd = botWeekday_(s); if (wd) return { from: wd.date, to: wd.date, used: wd.used };
   const one = botDate_(s, true);
   if (one) { const u = (/วันนี้|เมื่อวาน|พรุ่งนี้|มะรืน/.exec(s) || /\d{4}-\d{2}-\d{2}/.exec(s) || /\d{1,2}\/\d{1,2}(?:\/\d{2,4})?/.exec(s) || [''])[0]; return { from: one, to: one, used: u }; }
+  m = /วันที่\s*(\d{1,2})(?![\d\/.:])/.exec(s);
+  if (m && botDayNum_(m[1])) { const d = botDayNum_(m[1]); return { from: d, to: d, used: m[0] }; }
   return { from: today, to: today, used: '' };
 }
 function botTime_(s) {
@@ -524,7 +579,7 @@ let EARLY_REQ_ON = false;   // แจ้งขอกลับก่อนผ่�
 const BOT_CMDS = ['ลิงก์', 'ลิงค์', 'ช่วยเหลือ', 'help', 'monday', 'คำสั่ง', 'เวลาฉัน', 'ยกเลิกเวลางาน', 'เวลางาน', 'ใครยังไม่สแกนวันนี้', 'ใครยังไม่สแกน',
   'ใครยังไม่มา', 'ใครยังไม่แตะ', 'ใครมาสาย', 'ลงเวลาแทน', 'ยืมบัตร', 'คืนบัตร', 'ฉัน',
   'ลาป่วย', 'ลากิจพิเศษ', 'ลากิจ', 'ลาคลอด', 'ยกเลิกลา', 'วันลาฉัน', 'วันลา',
-  'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง', 'คำขอลา',
+  'ลาของ', 'แจ้งลา', 'เดือนนี้ฉัน', 'ขอกลับก่อน', 'วันหยุด', 'สรุปวันนี้', 'ใครลา', 'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ลาแทน', 'ไปราชการ', 'ค่าปรับเดือนนี้', 'คำขอค้าง', 'คำขอลา',
   'ไม่อนุมัติ', 'อนุมัติ', 'ยกเลิกวันกิจกรรม', 'วันกิจกรรม', 'สถานะเครื่อง', 'โหมดครู', 'โหมดแอดมิน', 'สารบรรณ', 'หนังสือวันนี้', 'หาหนังสือ', 'คำสั่งล่าสุด', 'ประกาศล่าสุด', 'หนังสือถึงฉัน', 'ขอเลข', 'สารบรรณ'];
 // ฝ่ายบุคคล/ผู้บริหาร/แอดมิน ลงลาให้คนอื่น (อนุมัติทันที)
 function botLeaveFor_(u, who, ltype, rg, part, note) {
@@ -537,6 +592,100 @@ function botLeaveFor_(u, who, ltype, rg, part, note) {
       (note ? '\nเหตุผล: ' + note : '') + (r.warn && r.warn.length ? '\n\n⚠ ' + r.warn.join('\n⚠ ') : '') + '\nลงโดย ' + u.name,
     quick: [['↩️ ยกเลิกรายการนี้', 'ยกเลิกลา ' + String(who[P.CODE] || who[P.NAME]).split(/\s+/)[0] + ' ' + span]] };
 }
+/* ---------- เรื่องลาแบบพิมพ์ธรรมชาติ ----------
+ * ถาม: "ครูสมชายลาถึงวันไหน" · "ลาของ สมชาย" · "ลาถึงวันไหน" (ของตัวเอง) — ฝ่ายบุคคล/ผู้บริหาร/แอดมินดูได้ทุกคน ครูดูได้แค่ของตัวเอง
+ * สั่ง: "ครูสมชาย ลากิจ จนถึงวันที่ 29" (ชื่อขึ้นก่อน) → ขึ้นปุ่มยืนยันก่อนลงเสมอ
+ * คืน null = ไม่ใช่เรื่องนี้ ให้คำสั่งปกติทำต่อ */
+const ME_WORD = /^(ผม|ฉัน|ดิฉัน|หนู|เรา|อาตมา|ตัวเอง|ของฉัน|ของผม)$/;
+function botNatural_(raw, u, kw) {
+  const s = String(raw).replace(/\s+/g, ' ').replace(/\s*(ค่ะ|คะ|ครับ|คับ|ครับผม|นะ|จ้า|หรอ|เหรอ|\?|？)+\s*$/, '').trim();
+  const name = t => String(t || '').replace(/^(แล้ว|ของ)\s*/, '').trim();
+  // ----- ถาม -----
+  let m = /^(?:วัน|การ)?ลาของ\s*(.+)$/.exec(s) || /^(?:วันลา|การลา)\s+(.+)$/.exec(s), q = null;
+  if (m) q = name(m[1]).replace(/\s*(ถึง)?(วันไหน|เมื่อไร|เมื่อไหร่)(บ้าง)?$/, '');
+  else {
+    m = /^(.*?)\s*(?:ขอ)?(ลา|ยา|ไปราชการ)\s*(ป่วย|กิจ\s*พิเศษ|กิจ|คลอด)?\s*(จนถึง|ถึง|อยู่ถึง)?\s*(วันไหน|เมื่อไร|เมื่อไหร่|วันที่เท่าไร|วันที่เท่าไหร่|กี่วัน)(บ้าง)?$/.exec(s);
+    if (m && (m[1] ? !/^ใคร|^วัน/.test(m[1]) : m[2] !== 'ยา' && m[5] !== 'กี่วัน')) q = name(m[1]);
+  }
+  if (q !== null) {
+    if (!q || ME_WORD.test(q)) return u.key ? botLeaveOf_(peopleRows_().rows.find(r => personKey_(r) === u.key), u, true) : 'บัญชีของท่านไม่ได้ผูกกับรายชื่อ';
+    const f = botFind_(q);
+    if (!f.length) return null;
+    if (f.length === 1 && personKey_(f[0]) === u.key) return botLeaveOf_(f[0], u, true);
+    if (BOT_SEE.indexOf(u.role) < 0) return 'ดูได้เฉพาะการลาของท่านเองค่ะ (พิมพ์ วันลาฉัน) — เรื่องการลาของคนอื่น ถามฝ่ายบุคคลได้ค่ะ';
+    if (f.length > 1) return { text: '"' + q + '" ตรงหลายคน — เลือกคนที่ต้องการดูการลา 👇', quick: f.slice(0, 8).map(r => [String(r[P.NICK] || '').split(',')[0].trim() || firstName_(r[P.NAME]), botPre_() + 'ลาของ ' + (r[P.CODE] || r[P.NAME])]) };
+    return botLeaveOf_(f[0], u, false);
+  }
+  // ----- สั่ง: ชื่อขึ้นก่อนประเภท -----
+  if (kw) return null;
+  m = /^(.+?)\s*(?:จะ)?\s*(?:ขอ)?\s*(ลาป่วย|ลากิจ\s*พิเศษ|ลากิจ|ลาคลอด|ไปราชการ|ลา(?=\s|\d|วัน|พรุ่งนี้|มะรืน|ถึง|จนถึง|$))\s*(.*)$/.exec(s);
+  if (!m || /กี่|ไหม|มั้ย|ยังไง|อย่างไร|เท่าไ|หรือเปล่า|รึเปล่า|หรือยัง|รึยัง|วันไหน|เมื่อไ|ทำไม/.test(m[3])) return null;
+  const nm = name(m[1]), tail = m[3].trim(), type = m[2] === 'ลา' ? '' : m[2].replace(/\s+/g, '');
+  if (/^ขอ$/.test(nm) || ME_WORD.test(nm)) return type && type !== 'ไปราชการ' ? botCommand_(type + ' ' + (tail || 'วันนี้'), u, true) : null;
+  let f = botFindStrict_(nm);
+  if (!f.length && /^(ครู|คุณครู|พระ|พม|อาจารย์|นาย|นาง|ผอ)/.test(nm)) f = botFind_(nm);
+  if (!f.length) return null;
+  if (f.length > 1) return { text: '"' + nm + '" ตรงหลายคน — เลือกคนที่จะลา 👇', quick: f.slice(0, 8).map(r => [String(r[P.NICK] || '').split(',')[0].trim() || firstName_(r[P.NAME]), (botPre_() + (r[P.CODE] || r[P.NAME]) + ' ' + (type || 'ลา') + ' ' + tail).trim()]) };
+  const who = f[0], self = personKey_(who) === u.key;
+  if (self) return type && type !== 'ไปราชการ' ? botCommand_(type + ' ' + (tail || 'วันนี้'), u, true) : null;
+  if (HR_ROLES.indexOf(u.role) < 0) return 'ลงลาได้เฉพาะของตัวเองค่ะ — ถ้าจะลาให้ ' + who[P.NAME] + ' ติดต่อฝ่ายบุคคล';
+  return botAskLeave_(who, type, tail, u);
+}
+// สรุปให้ดูก่อน แล้วให้กดยืนยัน · ขาดวันที่/ประเภท → ถามต่อ และจำไว้ 5 นาที (พิมพ์แค่ "28-29 ธ.ค." ต่อได้)
+function botAskLeave_(who, type, tail, u) {
+  const code = String(who[P.CODE] || firstName_(who[P.NAME])), today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), pre = botPre_();
+  const rg = botRange_(tail), PART = /ครึ่ง\s*(เช้า|บ่าย)|(?:^|\s)(เช้า|บ่าย)(?=\s|$)/, pm = PART.exec(tail), part = pm ? 'ครึ่ง' + (pm[1] || pm[2]) : '';
+  const note = tail.replace(rg.used, ' ').replace(PART, ' ').replace(/\s+/g, ' ').trim(), base = { who: code, type, part, note };
+  const head = who[P.NAME] + (type ? ' · ' + type : '') + (part ? ' (' + part + ')' : '');
+  if (!rg.used) {
+    botCtx_({ leave: base });
+    const go = d => (pre + 'ลาแทน ' + [code, type, d, part, note].filter(x => x).join(' '));
+    return { text: '📝 ' + head + '\nลาวันไหนคะ — พิมพ์แค่วันที่ก็ได้ เช่น 28-29 ธ.ค. / ถึงวันที่ 29 หรือกดปุ่มด้านล่าง' + (note ? '\nเหตุผล: ' + note : ''), quick: [['วันนี้', go('วันนี้')], ['พรุ่งนี้', go('พรุ่งนี้')]] };
+  }
+  const days = personWorkdays_(who, rg.from, rg.to);
+  if (!days.length) { botCtx_({ leave: base }); return head + '\n' + thDate_(rg.from) + (rg.to !== rg.from ? ' – ' + thDate_(rg.to) : '') + ' ไม่มีวันทำงานค่ะ — พิมพ์วันที่ใหม่ได้เลย เช่น 28-29 ธ.ค.'; }
+  const a = days[0], b = days[days.length - 1], span = a === b ? botShort_(a) : botShort_(a) + '-' + botShort_(b);
+  const full = t => 'ลาแทน ' + [code, t, span, part, note].filter(x => x).join(' ');
+  const old = readLeave_(a, b), clash = days.filter(d => old[d + '|' + personKey_(who)]);
+  const info = '\n' + thDate_(a) + (a !== b ? ' – ' + thDate_(b) : '') + ' · ' + days.length + ' วันทำงาน' + (note ? '\nเหตุผล: ' + note : '') +
+    (clash.length ? '\n\n⚠ มีการลาอยู่แล้ว ' + clash.slice(0, 4).map(d => thDate_(d) + ' (' + old[d + '|' + personKey_(who)].type + ')').join(', ') + (clash.length > 4 ? ' …' : '') + ' — ยืนยันแล้วจะแทนที่ของเดิม' : '');
+  if (!type) { botCtx_({ leave: Object.assign(base, { span }) }); return { text: '📝 ' + head + info + '\n\nลาประเภทไหนคะ 👇', quick: ['ลาป่วย', 'ลากิจ', 'ลากิจพิเศษ', 'ไปราชการ', 'ลาคลอด'].map(t => [t, pre + full(t)]) }; }
+  botCtx_({ leave: base, full: full(type) });
+  return { text: '📝 ' + head + info + '\n\nยังไม่ได้ลงนะคะ — ถูกต้องกด ✅ ยืนยัน · ถ้าวันไม่ตรง พิมพ์วันที่ใหม่ได้เลย', quick: [['✅ ยืนยัน', pre + full(type)]] };
+}
+// การลาที่ยังไม่สิ้นสุดของคนหนึ่งคน (รวมที่กำลังลาอยู่)
+function botLeaveOf_(who, u, self) {
+  if (!who) return 'ไม่พบรายชื่อของท่าน';
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), all = upcomingLeave_(personKey_(who), addDays_(today, -45)), L = all.filter(g => g.to >= today);
+  const n = self ? 'ท่าน' : who[P.NAME], fmt = g => g.type + (g.part !== 'เต็มวัน' ? ' (' + g.part + ')' : '') + ' ' + thDate_(g.from) + (g.to !== g.from ? ' – ' + thDate_(g.to) : '') + ' · ' + g.n + ' วัน' + (g.status === LEAVE_PENDING ? ' · ⏳ รออนุมัติ' : '');
+  if (!L.length) { const p = all[all.length - 1]; return '📝 ' + n + ' ไม่มีการลาที่ยังไม่สิ้นสุดค่ะ' + (p ? '\nล่าสุด: ' + fmt(p) : ''); }
+  const g = L[0], on = g.from <= today;
+  return '📝 ' + n + (on ? ' ลาอยู่ ถึง ' + thDate_(g.to) : ' จะลา ' + thDate_(g.from) + (g.to !== g.from ? ' ถึง ' + thDate_(g.to) : '')) + '\n\n' + L.slice(0, 8).map(x => '• ' + fmt(x)).join('\n');
+}
+// ปุ่มในกลุ่มต้องขึ้นต้นด้วย ?
+function botPre_() { return BOT_STAT_.uid ? '' : '?'; }
+/* จำเรื่องที่ค้างถามของแต่ละคน 5 นาที (เฉพาะแชทส่วนตัว · ใช้ได้กับข้อความถัดไปข้อความเดียว)
+ * { leave, full } = คำสั่งลาที่รอวันที่/รอยืนยัน · { ai: [ข้อความผู้ใช้, คำถามกลับของ AI] } = ส่งให้ AI ครั้งถัดไป */
+let CTX_PREV_ = null;
+function botCtx_(o) { if (BOT_STAT_.uid) { try { CacheService.getScriptCache().put('bctx:' + BOT_STAT_.uid, JSON.stringify(o), 300); } catch (e) {} } }
+function botCtxTake_() {
+  if (!BOT_STAT_.uid) return null;
+  try { const c = CacheService.getScriptCache(), k = 'bctx:' + BOT_STAT_.uid, h = c.get(k); if (!h) return null; c.remove(k); return JSON.parse(h); } catch (e) { return null; }
+}
+function botResume_(cx, raw, u) {
+  if (!cx) return null;
+  const s = String(raw).replace(/\s*(ค่ะ|คะ|ครับ|คับ|จ้า|นะ)+\s*$/, '').trim();
+  if (cx.full && /^(ใช่|ใช่เลย|ยืนยัน|ตกลง|โอเค|โอเคร|ok|okay|ถูกต้อง|ลงเลย|ได้เลย)$/i.test(s)) return botCommand_(cx.full, u, true);
+  if (!cx.leave) return null;
+  if (/^(ไม่|ไม่ใช่|ยกเลิก|ไม่เอา|ไม่ต้อง)$/.test(s)) return 'ไม่ลงให้แล้วค่ะ';
+  const rg = botRange_(s), T = { 'ป่วย': 'ลาป่วย', 'กิจ': 'ลากิจ', 'กิจพิเศษ': 'ลากิจพิเศษ', 'คลอด': 'ลาคลอด', 'ราชการ': 'ไปราชการ' };
+  const left = s.replace(rg.used, ' ').replace(/ครึ่ง\s*(เช้า|บ่าย)|(^|\s)(เช้า|บ่าย)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
+  const t = T[left.replace(/^ลา|^ไป/, '').replace(/\s+/g, '')] || '';
+  if ((!rg.used && !t) || (left && !t)) return null;                // ไม่ใช่แค่วันที่/ประเภท → เป็นเรื่องใหม่
+  const f = botFind_(cx.leave.who); if (f.length !== 1 || HR_ROLES.indexOf(u.role) < 0) return null;
+  const pm = /(เช้า|บ่าย)/.exec(s);
+  return botAskLeave_(f[0], t || cx.leave.type, [rg.used || cx.leave.span || '', pm ? 'ครึ่ง' + pm[1] : cx.leave.part, cx.leave.note].filter(x => x).join(' '), u);
+}
 /* ข้อความช่วยเหลือ: หน้าแรกสั้น (ครูเห็นเท่านี้) · รายละเอียดแยกเป็นหัวข้อ "ช่วยเหลือ ลา / เวลา / ฝ่ายบุคคล / แอดมิน / สารบรรณ"
  * ปุ่มขึ้นต้นด้วย ? เพื่อให้กดในกลุ่มได้ด้วย · เรื่องสารบรรณไม่ขึ้นหน้าแรกของครู (มีในเมนูแล้ว · ผู้ใช้สั่ง 30 ธ.ค. 2569) */
 function botHelp_(u, topic) {
@@ -547,7 +696,7 @@ function botHelp_(u, topic) {
   if (/^(การ)?ลา/.test(t)) return page('📝 การลา', ['ลาป่วย วันนี้', 'ลาป่วย พรุ่งนี้ ครึ่งเช้า', 'ลากิจ 5-7 ม.ค. เหตุผล', 'ลากิจพิเศษ 5 ม.ค. เหตุผล', 'วันลาฉัน — ดูวันลาของท่าน', 'ยกเลิกลา [วันที่]'].concat(END), [['แจ้งลา', '?แจ้งลา'], ['วันลาฉัน', '?วันลาฉัน']]);
   if (/^(ลง)?เวลา/.test(t)) return page('🕘 เวลาและบัตร', ['เวลาฉัน [วันที่] — เวลาเข้า-ออกของท่าน', 'เดือนนี้ฉัน — มา/สาย/ลา/กลับก่อน', 'เวลางาน — เวลางานวันนี้', 'วันหยุด — วันหยุดที่ใกล้จะถึง', 'ยืมบัตร สำรอง1 — ลืมบัตร หยิบบัตรสำรองไปแตะ'].concat(EARLY_REQ_ON ? ['ขอกลับก่อน 14.30 เหตุผล'] : [], wt && !hr ? WT : [], END), [['เวลาฉัน', '?เวลาฉัน'], ['เดือนนี้ฉัน', '?เดือนนี้ฉัน']]);
   if (/^สารบรรณ|^หนังสือ/.test(t)) return page('📄 สารบรรณ', ['สารบรรณ ขอเลข / ถึงฉัน / ค้นเอกสาร / คำสั่ง / ประกาศ — เปิดหน้านั้น', 'หนังสือวันนี้ [วันที่] — หนังสือที่ออกเลขวันนั้น', 'หาหนังสือ คำค้น', 'คำสั่งล่าสุด · ประกาศล่าสุด', 'หนังสือถึงฉัน'].concat(END), [['หนังสือวันนี้', '?หนังสือวันนี้'], ['คำสั่งล่าสุด', '?คำสั่งล่าสุด']]);
-  if (/^(ฝ่าย)?บุคคล|^ผู้บริหาร/.test(t) && see) return page('👥 ฝ่ายบุคคล / ผู้บริหาร', ['— ดูข้อมูล —', 'สรุปวันนี้ · ใครยังไม่สแกนวันนี้ · ใครอยู่ตอนนี้', 'ใครมาสาย / ใครลา / ใครกลับก่อน [วันที่]'].concat(hr ? ['ค่าปรับเดือนนี้', '', '— ทำแทน —', 'ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', 'ลาแทน ชื่อ ลาป่วย [วันที่]', 'ไปราชการ ชื่อ 5-7 ม.ค. อบรม', 'ยืมบัตร สำรอง1 ชื่อ [วันที่] · คืนบัตร สำรอง1', '', '— อนุมัติ —', 'คำขอลา · อนุมัติ L3 · ไม่อนุมัติ L3 เหตุผล'] : [], wt ? ['', '— ตั้งเวลา —'].concat(WT) : [], hr ? ['วันกิจกรรม 23/12 ชื่องาน · ยกเลิกวันกิจกรรม 23/12'] : [], ['', 'ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส'], END.slice(1)), [['สรุปวันนี้', '?สรุปวันนี้'], ['ใครลา', '?ใครลา'], ['คำขอลา', '?คำขอลา']]);
+  if (/^(ฝ่าย)?บุคคล|^ผู้บริหาร/.test(t) && see) return page('👥 ฝ่ายบุคคล / ผู้บริหาร', ['— ดูข้อมูล —', 'สรุปวันนี้ · ใครยังไม่สแกนวันนี้ · ใครอยู่ตอนนี้', 'ใครมาสาย / ใครลา / ใครกลับก่อน [วันที่]', 'ลาของ สมชาย — ลาถึงวันไหน (ถามว่า สมชายลาถึงวันไหน ก็ได้)'].concat(hr ? ['ค่าปรับเดือนนี้', '', '— ทำแทน —', 'ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', 'ลาแทน ชื่อ ลาป่วย [วันที่]', 'สมชาย ลากิจ ถึงวันที่ 29 — พิมพ์แบบนี้ก็ได้ (กดยืนยันก่อนลง)', 'ไปราชการ ชื่อ 5-7 ม.ค. อบรม', 'ยืมบัตร สำรอง1 ชื่อ [วันที่] · คืนบัตร สำรอง1', '', '— อนุมัติ —', 'คำขอลา · อนุมัติ L3 · ไม่อนุมัติ L3 เหตุผล'] : [], wt ? ['', '— ตั้งเวลา —'].concat(WT) : [], hr ? ['วันกิจกรรม 23/12 ชื่องาน · ยกเลิกวันกิจกรรม 23/12'] : [], ['', 'ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส'], END.slice(1)), [['สรุปวันนี้', '?สรุปวันนี้'], ['ใครลา', '?ใครลา'], ['คำขอลา', '?คำขอลา']]);
   if (/^แอดมิน/.test(t) && adm) return page('⚙️ แอดมิน', ['สถานะเครื่อง', 'โหมดครู — พักบทบาทแอดมิน ใช้งานแบบครู', 'โหมดแอดมิน — กลับมาเป็นแอดมิน'], [['สถานะเครื่อง', '?สถานะเครื่อง'], ['โหมดครู', '?โหมดครู']]);
   const L = ['MONDAY ช่วยอะไรได้บ้าง 🕘', '', '🕘 เวลาฉัน · เดือนนี้ฉัน · วันหยุด', '📝 ลาป่วย วันนี้ · ลากิจ 5-7 ม.ค. เหตุผล', '      วันลาฉัน · ยกเลิกลา', '💳 ยืมบัตร สำรอง1 (ลืมบัตร)', '🔗 ลิงก์ (เข้าเว็บ)'];
   if (wt && !hr) L.push('⏰ เวลางาน กลับ 15.30 เหตุผล');
@@ -563,7 +712,7 @@ function botHelpLines_(u) {
       '?หนังสือวันนี้ [วันที่] — หนังสือที่ออกเลขวันนั้น · ?หาหนังสือ คำค้น · ?คำสั่งล่าสุด · ?ประกาศล่าสุด · ?หนังสือถึงฉัน', '?ลาป่วย วันนี้ · ?ลากิจ 5-7 ม.ค. เหตุผล · ?ลากิจพิเศษ … · ?ลาป่วย พรุ่งนี้ ครึ่งเช้า', '?ยกเลิกลา [วันที่] · ?วันลาฉัน'];
     L.push('?เดือนนี้ฉัน — สรุปเดือนนี้ (มา/สาย/ลา/กลับก่อน)', '?วันหยุด — วันหยุดที่ใกล้จะถึง');
     if (EARLY_REQ_ON) L.push('?ขอกลับก่อน 14.30 เหตุผล');
-    if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้');
+    if (BOT_SEE.indexOf(u.role) >= 0) L.push('', '— ฝ่ายบุคคล / ผู้บริหาร —', '?สรุปวันนี้ · ?ใครยังไม่สแกนวันนี้ · ?ใครมาสาย [วันที่]', '?ใครลา [วันที่] · ?ใครกลับก่อน [วันที่] · ?ใครอยู่ตอนนี้', '?ลาของ ชื่อ — คนนั้นลาอยู่/จะลาถึงวันไหน');
     if (WT_ROLES.indexOf(u.role) >= 0) L.push('?เวลางาน [วันที่] เข้า 9.00 กลับ 15.30 [เหตุผล]', '?ยกเลิกเวลางาน [วันที่]');
     if (HR_ROLES.indexOf(u.role) >= 0) L.push('?ลงเวลาแทน ชื่อ เข้า 8.10 [ออก 16.30] [วันที่] เหตุผล', '?ลาแทน ชื่อ ลาป่วย [วันที่] · ?ไปราชการ ชื่อ 5-7 ม.ค. อบรม',
       '?คำขอลา — อนุมัติคำขอลา/แก้เวลา · ?อนุมัติ L3 · ?ไม่อนุมัติ L3 เหตุผล', '?ค่าปรับเดือนนี้', '?วันกิจกรรม 23/12 ชื่องาน · ?ยกเลิกวันกิจกรรม 23/12', '?ยืมบัตร สำรอง1 ชื่อ [วันที่] (แจ้งแทนคนอื่น)', '?คืนบัตร สำรอง1');
@@ -572,12 +721,18 @@ function botHelpLines_(u) {
     L.push('', 'วันที่: วันนี้ / เมื่อวาน / 25/12 · ชื่อ: ชื่อจริง ชื่อเล่น หรือรหัส · บทบาทท่าน: ' + ROLE_TH[u.role]);
     return L;
 }
-function botCommand_(cmd, u) {
+function botCommand_(cmd, u, inner) {
   cmd = String(cmd).split(/(\s+)/).map(w => cellSafe_(w)).join('');   // กันข้อความกลายเป็นสูตรในชีต
   // แยกคำสั่งที่พิมพ์ติดกัน เช่น "เวลางานวันนี้ กลับ15.30" → เวลางาน | วันนี้ กลับ 15.30
   cmd = cmd.replace(/([ก-๙])(\d)/g, '$1 $2').replace(/(\d)([ก-๙])/g, '$1 $2');
   const low = cmd.toLowerCase();
   const kw = BOT_CMDS.filter(k => low.indexOf(k) === 0).sort((a, b) => b.length - a.length)[0];
+  // ต่อเรื่องที่ค้างถาม → คำถาม/คำสั่งลาแบบพิมพ์ธรรมชาติ → คำสั่งปกติ
+  if (!inner) {
+    if (!AI_DEPTH_) { CTX_PREV_ = botCtxTake_(); const c = botResume_(CTX_PREV_, cmd, u); if (c) { BOT_STAT_.cmd = 'ลาแทน'; return c; } }
+    const nt = botNatural_(cmd, u, kw);
+    if (nt) { if (!BOT_STAT_.cmd) BOT_STAT_.cmd = 'ลาของ'; return nt; }
+  }
   if (kw) cmd = kw + ' ' + cmd.slice(kw.length);
   cmd = cmd.replace(/^(\S+?)(วันนี้|เมื่อวาน|พรุ่งนี้)(?=\s|$)/, '$1 $2');
   const words = cmd.split(/\s+/).filter(x => x);
@@ -628,7 +783,7 @@ function botCommand_(cmd, u) {
     if (/ครึ่ง\s*เช้า|(^|\s)เช้า(\s|$)/.test(text)) part = 'ครึ่งเช้า';
     else if (/ครึ่ง\s*บ่าย|(^|\s)บ่าย(\s|$)/.test(text)) part = 'ครึ่งบ่าย';
     let note = text.replace(rg.used, ' ').replace(/ครึ่ง\s*(เช้า|บ่าย)|(^|\s)(เช้า|บ่าย)(?=\s|$)|(^|\s)(วันนี้|พรุ่งนี้|เมื่อวาน)(?=\s|$)/g, ' ').replace(/\s+/g, ' ').trim();
-    // "ลากิจ ยุ้ย 26/12-29/12" → คำแรกเป็นชื่อคน
+    // "ลากิจ สมชาย 26/12-29/12" → คำแรกเป็นชื่อคน
     const nm = note ? botLeadName_(note.split(' ')) : null;
     if (nm && personKey_(nm.who) !== u.key) {
       if (HR_ROLES.indexOf(u.role) < 0) return 'ลงลาได้เฉพาะของตัวเองค่ะ — ถ้าจะลาให้ ' + nm.who[P.NAME] + ' ติดต่อฝ่ายบุคคล\n(ถ้า "' + note.split(' ').slice(0, nm.n).join(' ') + '" คือเหตุผล พิมพ์วันที่ก่อน เช่น ' + head + ' วันนี้ ' + note + ')';
@@ -650,7 +805,7 @@ function botCommand_(cmd, u) {
     return { text: msg, quick: (selfOk ? [['✅ อนุมัติ ' + r.req, 'อนุมัติ ' + r.req]] : []).concat([['↩️ ยกเลิกรายการนี้', cancel], ['วันลาฉัน', 'วันลาฉัน']]) };
   }
   if (head === 'ยกเลิกลา') {
-    // "ยกเลิกลา" · "ยกเลิกลา 26/12" · "ยกเลิกลากิจ ยุ้ย" · "ยกเลิกลา ยุ้ย 26/12-29/12" (ฝ่ายบุคคล)
+    // "ยกเลิกลา" · "ยกเลิกลา 26/12" · "ยกเลิกลากิจ สมชาย" · "ยกเลิกลา สมชาย 26/12-29/12" (ฝ่ายบุคคล)
     const isHr = HR_ROLES.indexOf(u.role) >= 0;
     const TF = { 'ป่วย': 'ลาป่วย', 'กิจ': 'ลากิจ', 'กิจพิเศษ': 'ลากิจพิเศษ', 'คลอด': 'ลาคลอด', 'ราชการ': 'ไปราชการ', 'ไปราชการ': 'ไปราชการ' };
     let ws = rest.slice(), tf = '';
@@ -1049,7 +1204,7 @@ function botGuess_(w) {
  * ออกแบบให้เพิ่มผู้ให้บริการอื่นภายหลัง (AI_PROVIDERS) — ตอนนี้มี Gemini ตัวเดียว */
 let AI_DEPTH_ = 0;
 const SH_KB = 'ความรู้บอท';
-const AI_SAFE = ['หนังสือวันนี้', 'หาหนังสือ', 'คำสั่งล่าสุด', 'ประกาศล่าสุด', 'หนังสือถึงฉัน', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'วันหยุด', 'ลิงก์', 'สารบรรณ', 'ช่วยเหลือ', 'แจ้งลา', 'สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครมาสาย', 'ใครลา',
+const AI_SAFE = ['หนังสือวันนี้', 'หาหนังสือ', 'คำสั่งล่าสุด', 'ประกาศล่าสุด', 'หนังสือถึงฉัน', 'เวลาฉัน', 'เดือนนี้ฉัน', 'วันลาฉัน', 'วันหยุด', 'ลิงก์', 'สารบรรณ', 'ช่วยเหลือ', 'แจ้งลา', 'ลาของ', 'สรุปวันนี้', 'ใครยังไม่สแกนวันนี้', 'ใครมาสาย', 'ใครลา',
   'ใครกลับก่อน', 'ใครอยู่ตอนนี้', 'ค่าปรับเดือนนี้', 'คำขอลา', 'สถานะเครื่อง', 'เวลางาน'];
 const KB_DEFAULT = [
   'เวลาทำงาน: ตรงเวลาถ้ามาถึงไม่เกิน 08:30 · 08:31–12:00 = สาย · หลัง 12:00 = มาหลังเที่ยง · เลิกงาน 16:30 (ก่อนนั้น = กลับก่อน) · แตะบัตรเข้าได้ตั้งแต่ 06:30 แตะออก 16:30–18:00',
@@ -1157,9 +1312,10 @@ function aiAssist_(text, u) {
     'ปฏิทิน 21 วันข้างหน้า (ใช้คำนวณวันที่): ' + (() => { const t0 = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), D = ['อา.', 'จ.', 'อ.', 'พ.', 'พฤ.', 'ศ.', 'ส.'], o = [];
       for (let i = 0; i < 21; i++) { const x = addDays_(t0, i); o.push(D[new Date(x + 'T12:00:00Z').getUTCDay()] + ' ' + (+x.slice(8)) + '/' + (+x.slice(5, 7))); } return o.join(', '); })(),
     'วันที่ในคำสั่ง: แปลงคำอย่าง "อาทิตย์หน้า/สัปดาห์หน้า" (= จ.–ส. ของสัปดาห์ถัดไป) "วันจันทร์หน้า" "มะรืน" เป็นวันที่จริงแบบ วัน/เดือน หรือช่วง วัน/เดือน-วัน/เดือน จากปฏิทินด้านบนเสมอ (ยกเว้น วันนี้/พรุ่งนี้/เมื่อวาน ใช้คำเดิมได้) · ถ้ากำกวมว่าหมายถึงวันอาทิตย์หรือทั้งสัปดาห์ ให้ถือว่าเป็นทั้งสัปดาห์',
+    'ผู้ใช้อาจพิมพ์ผิดเล็กน้อย เช่น "ยา" หมายถึง "ลา" · ชื่อคนอาจอยู่ก่อนประเภทการลา เช่น "ครูสมชาย ลากิจ 5/1" = ลาแทน สมชาย ลากิจ 5/1',
     '— รายการคำสั่งที่ผู้ใช้คนนี้ใช้ได้ —', botHelpLines_(u).filter(x => /^\?/.test(x)).join('\n'),
     '— ความรู้ —', kbText_()
-  ].join('\n');
+  ].concat(CTX_PREV_ && CTX_PREV_.ai ? ['— ข้อความก่อนหน้านี้ (ใช้ต่อเรื่องได้ถ้าข้อความใหม่ตอบคำถามที่ค้าง) —', 'ผู้ใช้: ' + CTX_PREV_.ai[0], 'หนูถามกลับ: ' + CTX_PREV_.ai[1]] : []).join('\n');
   if (BOT_STAT_.uid) { try { lineCall_('post', 'https://api.line.me/v2/bot/chat/loading/start', { chatId: BOT_STAT_.uid, loadingSeconds: 20 }); } catch (e) {} }   // ขึ้น "กำลังพิมพ์…" (ไม่นับโควตา · เฉพาะแชทส่วนตัว)
   const parse = t => JSON.parse(String(t).replace(/^```(json)?|```$/g, '').trim());
   let out, model = '';
@@ -1187,6 +1343,7 @@ function aiAssist_(text, u) {
     }
     return { ans: { text: '🤖 ' + (say || 'เข้าใจว่าท่านต้องการ') + '\n\nคำสั่ง: ' + c + '\nกดปุ่มด้านล่างเพื่อยืนยัน (หรือพิมพ์ใหม่ถ้าไม่ใช่)', quick: [['✅ ยืนยัน', c], ['ช่วยเหลือ', 'ช่วยเหลือ']] }, kind: 'ขอยืนยัน' };
   }
+  if (say && /คะ|ไหม|\?|ไหน|เท่าไ/.test(say)) botCtx_({ ai: [(CTX_PREV_ && CTX_PREV_.ai ? CTX_PREV_.ai[0] + ' / ' : '') + String(text).slice(0, 200), say.slice(0, 200)] });   // AI ถามกลับ → จำไว้ให้ตอบต่อได้
   return say ? { ans: { text: '🤖 ' + say }, kind: 'ตอบ' } : null;
 }
 // หน้าเว็บแอดมิน: สถานะ / เปิดปิด / ทดสอบ
