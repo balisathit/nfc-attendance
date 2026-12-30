@@ -113,6 +113,8 @@ const DEFAULT_SETTINGS = [
   ['MONDAY_PUSH_SUMMARY', 'FALSE', 'บอท MONDAY: ส่งสรุปตอนเย็นให้ฝ่ายบุคคล ผู้บริหาร แอดมิน (TRUE/FALSE)'],
   ['MONDAY_PUSH_REQ', 'FALSE', 'บอท MONDAY: แจ้งฝ่ายบุคคลเมื่อมีคำขอแก้เวลาใหม่ (TRUE/FALSE)'],
   ['MONDAY_PUSH_DECISION', 'FALSE', 'บอท MONDAY: แจ้งครูเมื่อคำขอแก้เวลาได้รับการพิจารณา (TRUE/FALSE)'],
+  ['GIFT_ON', 'FALSE', 'บอท MONDAY: คำสั่งของขวัญปีใหม่ (ส่ง/ออก/เหลือ) TRUE = เปิด · สลับได้ที่หน้าแอดมิน'],
+  ['GIFT_SHEET_ID', '', 'บอท MONDAY: ID ของชีตทะเบียนของขวัญปีใหม่ (แท็บ ทะเบียน + ของขวัญครู) · เปลี่ยนทุกปี'],
   ['ADMIN_PASSWORD', '', 'รหัสผู้ดูแลระบบ ใช้ปุ่ม "ผู้ดูแลระบบ" บนหน้าเว็บ (สลับโหมดทดสอบ/ใช้งานจริง และตั้งรหัส) · ตั้งในชีตนี้เท่านั้น'],
 ];
 
@@ -2695,8 +2697,14 @@ function admin_(p) {
       setSetting_('SARABUN_SHEET_ID', id);
       CacheService.getScriptCache().remove('sarabun');
     } else if (op === 'botflag') {
-      if (['MONDAY_GROUP', 'MONDAY_PUSH_MORNING', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION', 'MONDAY_PUSH_DEVICE'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
+      if (['MONDAY_GROUP', 'MONDAY_PUSH_MORNING', 'MONDAY_PUSH_SUMMARY', 'MONDAY_PUSH_REQ', 'MONDAY_PUSH_DECISION', 'MONDAY_PUSH_DEVICE', 'GIFT_ON'].indexOf(p.key) < 0) throw new Error('ไม่รู้จักค่านี้');
+      if (p.key === 'GIFT_ON' && p.value === 'TRUE') giftCheck_();   // ชีตเปิดไม่ได้/ยังไม่ใส่ลิงก์ → แจ้ง ไม่เปิดให้
       setSetting_(p.key, p.value === 'TRUE' ? 'TRUE' : 'FALSE');
+    } else if (op === 'giftsheet') {             // ลิงก์ชีตทะเบียนของขวัญปีใหม่ (เปลี่ยนทุกปี)
+      const id = giftId_(p.value);
+      if (!id) throw new Error('วางลิงก์ Google Sheets ทะเบียนของขวัญ');
+      giftCheck_(id);                            // เปิดไม่ได้/แท็บไม่ครบ → แจ้งข้อผิดพลาด ไม่บันทึก
+      setSetting_('GIFT_SHEET_ID', id);
     } else if (op === 'morningtime') {
       const v = String(p.value || '').trim();
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new Error('ใส่เวลาแบบ 09:00');

@@ -546,7 +546,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-29';
+const WEB_VER = '2569-12-30';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1808,6 +1808,10 @@ function botBox(r) {
     ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น 17:00 (รายชื่อ + กลับก่อน) → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}
     ${sw('MONDAY_PUSH_DEVICE', 'เครื่องสแกนเงียบเกิน 30 นาที (วันทำงาน 07:00–16:45) → แอดมิน · แจ้งอีกครั้งเมื่อกลับมา · ส่งได้แม้โควตาใกล้หมด')}</div>
     ${quotaLine(r.health && r.health.quota)}
+    ${b.gift ? `<hr><div class="eyebrow">🎁 ของขวัญปีใหม่ ${b.flags.GIFT_ON ? '<span class="chip o">เปิดอยู่</span>' : '<span class="chip">ปิดอยู่</span>'}</div>
+    ${sw('GIFT_ON', 'เปิดคำสั่งของขวัญในบอท (ส่ง 31 · ออก 34 67 · เหลือ) — เปิดเฉพาะช่วงจัดงาน')}
+    <div class="row" style="margin-top:6px;flex-wrap:wrap"><input id="giftId" aria-label="ลิงก์ชีตทะเบียนของขวัญ" placeholder="${b.gift.sheet ? 'ตั้งชีตไว้แล้ว · วางลิงก์ใหม่เพื่อเปลี่ยน' : 'วางลิงก์ Google Sheets ทะเบียนของขวัญ'}" style="flex:1 1 280px" autocomplete="off"><button class="btn sm" id="giftSv">บันทึกชีต</button>${b.gift.sheet ? `<a class="btn sm" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(b.gift.sheet)}/edit">เปิดชีต</a>` : ''}</div>
+    <p class="muted small" style="margin:4px 0 0">ปีใหม่ถัดไป: ทำสำเนาชีต ใส่รายชื่อปีนั้น วางลิงก์ที่นี่ แล้วเปิดสวิตช์</p>` : ''}
     ${b.token ? `<hr><div class="eyebrow">เมนูปุ่มใต้ช่องพิมพ์ (Rich Menu)</div>
     <p class="muted small" style="margin:2px 0 6px">ครู: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ · ช่วยเหลือ<br>โทรโข่ง: ⏰ เวลางาน (ปุ่มแรก) · แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ<br>ฝ่ายบุคคล/ผู้บริหาร/แอดมิน 2 แท็บ — งานฝ่ายบุคคล: สรุปวันนี้ · ใครยังไม่มา · ใครลา · คำขอค้าง · เปิดเว็บ · ช่วยเหลือ / ของฉัน: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · ขอกลับก่อน · วันหยุด · ไม่กินโควตาข้อความ</p>
     <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}
@@ -1881,6 +1885,7 @@ function bindUsers(body, call) {
   if (cp) cp.onclick = () => { const i = body.querySelector('#botHook'); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } cp.textContent = 'คัดลอกแล้ว'; };
   if (body.querySelector('#lgFlag')) body.querySelector('#lgFlag').onchange = e => call({ op: 'logflag', value: e.target.checked ? 'TRUE' : 'FALSE' }).then(() => { if (AUTH.cfg) AUTH.cfg.logHr = e.target.checked; writeJ('nfc_cfg', AUTH.cfg); nav(); });
   if (body.querySelector('#mTimeSave')) body.querySelector('#mTimeSave').onclick = () => call({ op: 'morningtime', value: body.querySelector('#mTime').value });
+  if (body.querySelector('#giftSv')) body.querySelector('#giftSv').onclick = () => { const v = body.querySelector('#giftId').value.trim(); if (v) call({ op: 'giftsheet', value: v }); };
   body.querySelectorAll('[data-bf]').forEach(x => x.onchange = () => call({ op: 'botflag', key: x.dataset.bf, value: x.checked ? 'TRUE' : 'FALSE' }));
   body.querySelectorAll('[data-role]').forEach(x => x.onchange = () => call({ op: 'setuser', uid: x.dataset.role, role: x.value }));
   body.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const [uid, status] = b.dataset.st.split('|'); call({ op: 'setuser', uid, status }); });

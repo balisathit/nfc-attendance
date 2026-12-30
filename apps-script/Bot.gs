@@ -18,7 +18,7 @@ function botInfo_() {
   try { url = ScriptApp.getService().getUrl() || ''; } catch (e) {}
   const s = settings_();
   return { ai: aiInfo_(), richMenu: PropertiesService.getScriptProperties().getProperty('RM_AT') || '', token: !!PropertiesService.getScriptProperties().getProperty('MONDAY_TOKEN'), webhook: url ? url + '?k=' + botHook_() : '',
-           morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION'), MONDAY_PUSH_DEVICE: String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() !== 'FALSE' } };
+           gift: typeof giftInfo_ === 'function' ? giftInfo_() : null, morningTime: String(settings_().MORNING_TIME || '09:00'), flags: { GIFT_ON: botFlag_('GIFT_ON'), MONDAY_GROUP: botFlag_('MONDAY_GROUP'), MONDAY_PUSH_MORNING: String(settings_().MONDAY_PUSH_MORNING).toUpperCase() !== 'FALSE', MONDAY_PUSH_SUMMARY: botFlag_('MONDAY_PUSH_SUMMARY'), MONDAY_PUSH_REQ: botFlag_('MONDAY_PUSH_REQ'), MONDAY_PUSH_DECISION: botFlag_('MONDAY_PUSH_DECISION'), MONDAY_PUSH_DEVICE: String(settings_().MONDAY_PUSH_DEVICE).toUpperCase() !== 'FALSE' } };
 }
 /* ========================= Rich Menu (แถบปุ่มใต้ช่องพิมพ์ไลน์) =========================
  * ครู (ทุกคน · ค่าเริ่มต้น · 6 ปุ่ม) · ฝ่ายบุคคล/ผู้บริหาร/แอดมิน (ผูกรายคน · 2 แท็บ: งานฝ่ายบุคคล / ของฉัน)
@@ -278,7 +278,7 @@ function botEvent_(ev) {
   VIEWER_ = { role: u.role, key: u.key, name: u.name, uid: u.uid, via: 'line' };
   let ans;
   BOT_STAT_ = { uid: inGroup ? '' : u.uid };
-  try { ans = botCommand_((hasQ ? text.slice(1) : text).trim(), u); } catch (e) { ans = '⚠️ ' + e.message; BOT_STAT_.err = true; }
+  try { const q = (hasQ ? text.slice(1) : text).trim(); ans = (typeof giftCmd_ === 'function' && giftCmd_(q)) || botCommand_(q, u); } catch (e) { ans = '⚠️ ' + e.message; BOT_STAT_.err = true; }
   let extra = '';
   if (!inGroup) { try { extra = botNotices_(u); } catch (e) {} }     // เรื่องค้างของคนนี้ แนบท้ายคำตอบ (ไม่กินโควตา)
   try { ans = callYou_(ans, u); extra = callYou_(extra, u); } catch (e) {}
