@@ -157,6 +157,12 @@ input,select{font:inherit;font-size:16px;color:var(--ink);background:#fff;border
 @media(max-width:640px){.r1 .nm1 small{display:none}.r1 .nm1{font-size:14.5px}.tc{font-size:14px}.lh,.r1{grid-template-columns:22px minmax(0,1fr) 58px 58px 32px;gap:4px;padding:7px 6px}}
 .tc{font-family:Mitr,sans-serif;font-size:15px;text-align:center;border:2px solid var(--ink);border-radius:10px;padding:1px 0;white-space:nowrap;position:relative}
 .tc.o{background:var(--s-o)}.tc.l{background:var(--s-l)}.tc.a{background:var(--s-a)}.tc.x{background:var(--s-x);font-family:Plex,sans-serif;font-size:12.5px;font-weight:600}
+.subseg{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin:0 0 14px;border-bottom:2px solid var(--line)}
+.subseg::-webkit-scrollbar{display:none}
+.subseg button{flex:none;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;padding:8px 10px;font:inherit;font-size:14px;color:var(--mute);cursor:pointer;white-space:nowrap}
+.subseg button[aria-selected=true]{color:var(--ink);font-weight:700;border-bottom-color:var(--pd)}
+.subseg i{font-style:normal}
+@media (max-width:520px){.subseg i{display:none}.subseg{gap:0;justify-content:space-between}.subseg button{padding:8px 6px}}
 .tc.u{background:var(--s-u);font-family:Plex,sans-serif;font-size:12.5px;font-weight:600}
 .tc.none{border-color:var(--line);color:var(--mute);font-size:13px;font-family:Plex,sans-serif}
 .tc.lv{grid-column:span 2;font-family:Plex,sans-serif;font-size:13px;font-weight:600;background:var(--s-v)}.tc.lv.d{background:var(--s-d)}
@@ -546,7 +552,7 @@ function nav() {
     if (on) { const l = on.offsetLeft - (bn.clientWidth - on.offsetWidth) / 2; bn.scrollLeft = Math.max(0, l); }
   }
 }
-const WEB_VER = '2569-12-30';
+const WEB_VER = '2569-12-30b';
 const footer = () => `<footer>พัฒนาโดย พระมหากุลธร เพชรสมัย · <span class="muted small">เว็บ ${WEB_VER}${STANDALONE ? ' · ไอคอน' : ''}</span>${canHr() || (lineOn() && !AUTH.me) ? ` · <button id="viewBtn">${isHr() ? '👀 กลับเป็นมุมมองครู' : lineOn() && !canHr() ? '🔑 รหัสสำรองฝ่ายบุคคล' : '✎ โหมดฝ่ายบุคคล'}</button>` : ''}${isAdminLine() ? '' : ' · <button id="adminBtn">⚙ ผู้ดูแลระบบ</button>'}</footer>`;
 
 /* ---------- โหลดข้อมูลตามหน้า ---------- */
@@ -1753,6 +1759,12 @@ function adminPanel(body, getApw) {
       if (g('sbSv')) g('sbSv').onclick = () => g('sbId').value.trim() && call({ op: 'sarabun', value: g('sbId').value.trim() });
       if (g('goLive')) g('goLive').onclick = () => confirm((r.line ? 'เปิดใช้งานจริง? ทุกคนต้องเข้าสู่ระบบด้วย LINE เพื่อดูรายงาน' : 'เปิดใช้งานจริง? ทุกคนต้องใส่รหัสเพื่อดูรายงาน') + ' และนาฬิกาทดสอบจะถูกปิด' + (r.testCount ? '\n\nยังมีข้อมูลทดสอบ ' + r.testCount + ' แถว — แนะนำให้กด "ลบข้อมูลทดสอบ" ก่อน' : '')) && call({ op: 'mode', value: 'live' }).then(() => { MEM.clear(); load({ fresh: true }); });
       bindUsers(body, call);
+      body.querySelectorAll('[data-bt]').forEach(x => x.onclick = () => {
+        S.botTab = x.dataset.bt;
+        body.querySelectorAll('[data-bsec]').forEach(y => y.hidden = y.dataset.bsec !== S.botTab);
+        body.querySelectorAll('[data-bt]').forEach(y => y.setAttribute('aria-selected', y === x));
+        x.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      });
       if (g('bsBox')) botStatsUI(g('bsBox'), '', getApw);
       if (g('aiTog')) g('aiTog').onclick = () => call({ op: 'ai', value: /เปิด/.test(g('aiTog').textContent) ? 'on' : 'off' }).then(() => toast('บันทึกแล้ว'));
       if (g('aiTest')) g('aiTest').onclick = async () => { g('aiTest').disabled = true; try { const r = await api({ action: 'admin', op: 'ai', value: 'test', apw: getApw() }); toast('เชื่อมต่อได้ ✓ รุ่น ' + r.model); } catch (e) { toast('เชื่อมต่อไม่ได้: ' + e.message); } g('aiTest').disabled = false; };
@@ -1795,32 +1807,39 @@ function usersBox(r) {
 function botBox(r) {
   const b = r.bot;
   if (!b) return '';
-  const sw = (k, t) => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" data-bf="${k}" ${b.flags[k] ? 'checked' : ''}>${t}</label>`;
-  return `<div class="eyebrow">บอท MONDAY 🕘</div>
-    <div class="small">Channel access token: ${b.token ? '<span class="chip o">ตั้งแล้ว</span>' : '<span class="chip x">ยังไม่ได้ตั้ง</span>'}</div>
-    <div class="row" style="margin-top:6px"><input type="password" id="botTok" placeholder="วาง Channel access token (long-lived)" style="flex:1 1 320px;width:100%" autocomplete="off"><button class="btn sm" id="botTokSave">บันทึก token</button></div>
-    ${b.webhook ? `<div class="small" style="margin-top:6px">Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</div>
-    <div class="row"><input readonly id="botHook" value="${esc(b.webhook)}" style="flex:1 1 420px;width:100%;font-size:12px"><button class="btn sm" id="botHookCp">คัดลอก</button></div>` : ''}
-    <div style="margin-top:8px">${sw('MONDAY_GROUP', 'ใช้ในกลุ่มไลน์ได้ (ตอบตามบทบาทของคนที่พิมพ์ · ต้องล็อกอินเว็บแล้ว)')}
+  const sw = (k, t) => `<label class="small" style="display:flex;gap:8px;align-items:center;padding:3px 0"><input type="checkbox" style="flex:none" data-bf="${k}" ${b.flags[k] ? 'checked' : ''}>${t}</label>`;
+  // หน้าย่อย: เรียงตามที่ดูบ่อย · จำหน้าล่าสุดไว้ใน S.botTab (กดบันทึกแล้วอยู่หน้าเดิม)
+  const BT = [['stat', '📊 สถิติ'], ['push', '🔔 แจ้งเตือน'], b.ai && ['ai', '🤖 AI'], b.gift && ['gift', '🎁 ของขวัญ'], ['link', '🔧 เชื่อมต่อ']].filter(x => x);
+  const bt = BT.some(x => x[0] === S.botTab) ? S.botTab : 'stat';
+  const pg = (k, h) => `<div data-bsec="${k}" ${bt === k ? '' : 'hidden'}>${h}</div>`;
+  return `<div class="subseg" role="tablist" aria-label="หน้าย่อยบอท MONDAY">${BT.map(([k, t]) => `<button role="tab" data-bt="${k}" aria-selected="${bt === k}"><i>${t.split(' ')[0]} </i>${t.split(' ')[1]}</button>`).join('')}</div>
+    ${b.token ? '' : '<div class="msg" style="background:var(--goldt)">ยังไม่ได้ตั้ง token — บอทยังตอบไม่ได้ ตั้งที่หน้า "🔧 เชื่อมต่อ"</div>'}
+    ${pg('stat', `<div class="eyebrow">สถิติการใช้บอท</div><div id="bsBox"><p class="muted small">กำลังโหลด…</p></div>`)}
+    ${pg('push', `<div>
     <div class="muted small" style="margin:6px 0 2px">ส่งข้อความเอง (ใช้โควตาข้อความฟรีของ OA ต่อเดือน)</div>
     ${sw('MONDAY_PUSH_MORNING', 'สรุปตอนเช้า (รายชื่อยังไม่มา / มาสาย / ลา) → ฝ่ายบุคคล ผู้บริหาร แอดมิน · คนละ 1 ข้อความ')}
     <div class="row" style="margin:0 0 6px 26px"><span class="small">ส่งเวลา</span><input type="time" id="mTime" value="${esc(b.morningTime || '09:00')}" style="width:120px"><button class="btn sm" id="mTimeSave">บันทึกเวลา</button><span class="muted small">เฉพาะวันทำงาน (ไม่ส่งวันหยุด/วันพระ/วันกิจกรรม)</span></div>
     ${sw('MONDAY_PUSH_SUMMARY', 'สรุปตอนเย็น 17:00 (รายชื่อ + กลับก่อน) → ฝ่ายบุคคล ผู้บริหาร แอดมิน')}${sw('MONDAY_PUSH_REQ', 'มีคำขอแก้เวลาใหม่ → ฝ่ายบุคคล แอดมิน')}${sw('MONDAY_PUSH_DECISION', 'คำขอได้รับการพิจารณา → ครูเจ้าของคำขอ')}
     ${sw('MONDAY_PUSH_DEVICE', 'เครื่องสแกนเงียบเกิน 30 นาที (วันทำงาน 07:00–16:45) → แอดมิน · แจ้งอีกครั้งเมื่อกลับมา · ส่งได้แม้โควตาใกล้หมด')}</div>
-    ${quotaLine(r.health && r.health.quota)}
-    ${b.gift ? `<hr><div class="eyebrow">🎁 ของขวัญปีใหม่ ${b.flags.GIFT_ON ? '<span class="chip o">เปิดอยู่</span>' : '<span class="chip">ปิดอยู่</span>'}</div>
-    ${sw('GIFT_ON', 'เปิดคำสั่งของขวัญในบอท (ส่ง 31 · ออก 34 67 · เหลือ) — เปิดเฉพาะช่วงจัดงาน')}
-    <div class="row" style="margin-top:6px;flex-wrap:wrap"><input id="giftId" aria-label="ลิงก์ชีตทะเบียนของขวัญ" placeholder="${b.gift.sheet ? 'ตั้งชีตไว้แล้ว · วางลิงก์ใหม่เพื่อเปลี่ยน' : 'วางลิงก์ Google Sheets ทะเบียนของขวัญ'}" style="flex:1 1 280px" autocomplete="off"><button class="btn sm" id="giftSv">บันทึกชีต</button>${b.gift.sheet ? `<a class="btn sm" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(b.gift.sheet)}/edit">เปิดชีต</a>` : ''}</div>
-    <p class="muted small" style="margin:4px 0 0">ปีใหม่ถัดไป: ทำสำเนาชีต ใส่รายชื่อปีนั้น วางลิงก์ที่นี่ แล้วเปิดสวิตช์</p>` : ''}
-    ${b.token ? `<hr><div class="eyebrow">เมนูปุ่มใต้ช่องพิมพ์ (Rich Menu)</div>
-    <p class="muted small" style="margin:2px 0 6px">ครู: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ · ช่วยเหลือ<br>โทรโข่ง: ⏰ เวลางาน (ปุ่มแรก) · แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ<br>ฝ่ายบุคคล/ผู้บริหาร/แอดมิน 2 แท็บ — งานฝ่ายบุคคล: สรุปวันนี้ · ใครยังไม่มา · ใครลา · คำขอค้าง · เปิดเว็บ · ช่วยเหลือ / ของฉัน: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · ขอกลับก่อน · วันหยุด · ไม่กินโควตาข้อความ</p>
-    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}
-    ${b.ai ? `<hr><div class="eyebrow">🤖 AI ช่วยบอท (Gemini)</div>
+    ${quotaLine(r.health && r.health.quota)}`)}
+    ${pg('ai', `${b.ai ? `<div class="eyebrow">🤖 AI ช่วยบอท (Gemini)</div>
     <p class="small" style="margin:2px 0 6px">${!b.ai.key ? '⚪ ยังไม่ได้ใส่ key — ใส่ <b>GEMINI_API_KEY</b> เองใน Apps Script → Project Settings → Script properties (ห้ามส่ง key ในแชท)'
       : b.ai.off ? '⏸ ปิดอยู่ — บอทตอบแบบเดิม' : '🟢 เปิดอยู่'} · รุ่น ${esc(b.ai.model)} · วันนี้ใช้ ${b.ai.today}/${b.ai.cap} ครั้ง</p>
     <p class="muted small" style="margin:0 0 6px">ใช้เฉพาะตอนที่คำสั่งเดิมไม่เข้าใจ · ส่งไปแค่ข้อความที่พิมพ์ + รายการคำสั่ง + ความรู้ในแท็บ "ความรู้บอท" (ไม่ส่งข้อมูลการลงเวลา/การลา) · คำสั่งที่แก้ข้อมูลต้องกดยืนยันเอง · เกินเพดานต่อวันกลับไปตอบแบบเดิม</p>
-    ${b.ai.key ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="aiTog">${b.ai.off ? 'เปิด AI' : 'ปิด AI'}</button><button class="btn sm" id="aiTest">ทดสอบการเชื่อมต่อ</button></div>` : ''}` : ''}
-    <hr><div class="eyebrow">สถิติการใช้บอท</div><div id="bsBox"><p class="muted small">กำลังโหลด…</p></div>`;
+    ${b.ai.key ? `<div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm" id="aiTog">${b.ai.off ? 'เปิด AI' : 'ปิด AI'}</button><button class="btn sm" id="aiTest">ทดสอบการเชื่อมต่อ</button></div>` : ''}` : ''}`)}
+    ${pg('gift', `${b.gift ? `<div class="eyebrow">🎁 ของขวัญปีใหม่ ${b.flags.GIFT_ON ? '<span class="chip o">เปิดอยู่</span>' : '<span class="chip">ปิดอยู่</span>'}</div>
+    ${sw('GIFT_ON', 'เปิดคำสั่งของขวัญในบอท (ส่ง 31 · ออก 34 67 · เหลือ) — เปิดเฉพาะช่วงจัดงาน')}
+    <div class="row" style="margin-top:6px;flex-wrap:wrap"><input id="giftId" aria-label="ลิงก์ชีตทะเบียนของขวัญ" placeholder="${b.gift.sheet ? 'ตั้งชีตไว้แล้ว · วางลิงก์ใหม่เพื่อเปลี่ยน' : 'วางลิงก์ Google Sheets ทะเบียนของขวัญ'}" style="flex:1 1 280px" autocomplete="off"><button class="btn sm" id="giftSv">บันทึกชีต</button>${b.gift.sheet ? `<a class="btn sm" target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/${esc(b.gift.sheet)}/edit">เปิดชีต</a>` : ''}</div>
+    <p class="muted small" style="margin:4px 0 0">ปีใหม่ถัดไป: ทำสำเนาชีต ใส่รายชื่อปีนั้น วางลิงก์ที่นี่ แล้วเปิดสวิตช์</p>` : ''}`)}
+    ${pg('link', `<div class="eyebrow">เชื่อมต่อกับ LINE</div>
+    <div class="small">Channel access token: ${b.token ? '<span class="chip o">ตั้งแล้ว</span>' : '<span class="chip x">ยังไม่ได้ตั้ง</span>'}</div>
+    <div class="row" style="margin-top:6px"><input type="password" id="botTok" placeholder="วาง Channel access token (long-lived)" style="flex:1 1 320px;width:100%" autocomplete="off"><button class="btn sm" id="botTokSave">บันทึก token</button></div>
+    ${b.webhook ? `<div class="small" style="margin-top:6px">Webhook URL (วางใน LINE Developers → Messaging API → Webhook URL):</div>
+    <div class="row"><input readonly id="botHook" value="${esc(b.webhook)}" style="flex:1 1 420px;width:100%;font-size:12px"><button class="btn sm" id="botHookCp">คัดลอก</button></div>` : ''}
+    <div style="margin-top:8px">${sw('MONDAY_GROUP', 'ใช้ในกลุ่มไลน์ได้ (ตอบตามบทบาทของคนที่พิมพ์ · ต้องล็อกอินเว็บแล้ว)')}</div>
+    ${b.token ? `<hr><div class="eyebrow">เมนูปุ่มใต้ช่องพิมพ์ (Rich Menu)</div>
+    <p class="muted small" style="margin:2px 0 6px">ครู: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ · ช่วยเหลือ<br>โทรโข่ง: ⏰ เวลางาน (ปุ่มแรก) · แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · เปิดเว็บ<br>ฝ่ายบุคคล/ผู้บริหาร/แอดมิน 2 แท็บ — งานฝ่ายบุคคล: สรุปวันนี้ · ใครยังไม่มา · ใครลา · คำขอค้าง · เปิดเว็บ · ช่วยเหลือ / ของฉัน: แจ้งลา · เวลาฉัน · เดือนนี้ฉัน · วันลาฉัน · ขอกลับก่อน · วันหยุด · ไม่กินโควตาข้อความ</p>
+    <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm pri" id="rmOn">${b.richMenu ? 'อัปเดตเมนู' : 'ติดตั้งเมนู'}</button>${b.richMenu ? '<button class="btn sm" id="rmOff">ถอดเมนู</button><span class="muted small">ติดตั้งล่าสุด ' + esc(b.richMenu) + '</span>' : ''}</div>` : ''}`)}`;
 }
 // สถิติการใช้บอท MONDAY (แอดมินเท่านั้น) — นับทุกข้อความที่บุคลากรพิมพ์ถาม
 async function botStatsUI(box, month, getApw) {
@@ -1837,7 +1856,7 @@ async function botStatsUI(box, month, getApw) {
       <span><b>${r.total}</b> ข้อความ · ${r.people.length} คน${r.group ? ' · ในกลุ่ม ' + r.group : ''} · บอทไม่เข้าใจ ${r.unknown} (${r.total ? Math.round(r.unknown / r.total * 100) : 0}%)</span></div>
     ${r.ai && r.ai.all ? `<p class="small" style="margin:2px 0 4px">🤖 ใช้ AI ${r.ai.all} ครั้ง · สำเร็จ ${r.ai.ok}${r.ai.fail ? ' · ล้มเหลว ' + r.ai.fail : ''}${r.ai.cap ? ' · เกินเพดาน ' + r.ai.cap : ''}${r.ai.ms ? ' · ข้อความที่ใช้ AI ตอบเฉลี่ย <b>' + (r.ai.ms / 1000).toFixed(1) + ' วิ</b>' + (r.ai.msNo ? ' (คำสั่งปกติ ' + (r.ai.msNo / 1000).toFixed(1) + ' วิ)' : '') : ''}</p>` : ''}
     ${r.msAvg ? `<p class="small" style="margin:2px 0 8px">⏱ ความเร็วตอบ: เฉลี่ย <b>${sec(r.msAvg)}</b> · ครึ่งหนึ่งเร็วกว่า ${sec(r.msMed)} · ช้าสุด ${sec(r.msMax)}<br><span class="muted">ช้าสุด 5 คำสั่ง: ${r.slow.map(x => esc(x.cmd) + ' ' + sec(x.ms)).join(' · ')}</span><br><span class="muted">นับจากบอทรับข้อความจนส่งคำตอบ · ไม่รวมเวลาที่ LINE ส่งข้อความมาและเวลาปลุกระบบ (ครั้งแรกหลังว่างนานอาจช้าเพิ่ม 1–3 วินาที)</span></p>` : ''}
-    <details open><summary class="small"><b>คำสั่งที่ใช้</b></summary><table class="t small" style="width:100%">${r.cmds.map(c => `<tr><td style="width:40%">${esc(c.cmd)}</td><td style="width:12%;text-align:right">${c.n}</td><td>${bar(c.n, cmax)}</td><td class="muted" style="width:14%;text-align:right">${c.ms ? sec(c.ms) : ''}</td></tr>`).join('')}</table></details>
+    <details><summary class="small"><b>คำสั่งที่ใช้</b></summary><table class="t small" style="width:100%">${r.cmds.map(c => `<tr><td style="width:40%">${esc(c.cmd)}</td><td style="width:12%;text-align:right">${c.n}</td><td>${bar(c.n, cmax)}</td><td class="muted" style="width:14%;text-align:right">${c.ms ? sec(c.ms) : ''}</td></tr>`).join('')}</table></details>
     <details><summary class="small"><b>รายคน</b></summary><table class="t small" style="width:100%">${r.people.map((p, i) => `<tr><td>${i + 1}. ${esc(p.name)}</td><td style="text-align:right">${p.n}</td><td class="muted">ล่าสุด ${esc(p.last)}</td></tr>`).join('')}</table></details>
     <details><summary class="small"><b>รายวัน</b></summary><table class="t small" style="width:100%">${r.days.map(d => `<tr><td style="width:30%">${+d.d.slice(8)} ${TH[+d.d.slice(5, 7) - 1]}</td><td style="width:12%;text-align:right">${d.n}</td><td>${bar(d.n, max)}</td></tr>`).join('')}</table></details>
     <details><summary class="small"><b>คำที่บอทไม่เข้าใจ</b> (เก็บ 30 ตัวอักษร · 30 วันล่าสุด)</summary>${r.unk.length ? `<table class="t small" style="width:100%">${r.unk.map(x => `<tr><td class="muted" style="white-space:nowrap">${esc(x.at)}</td><td>${esc(x.name)}</td><td>${esc(x.text)}</td></tr>`).join('')}</table>` : '<p class="muted small">ไม่มี</p>'}</details>
