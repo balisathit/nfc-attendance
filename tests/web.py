@@ -33,6 +33,14 @@ try:
             ok = not err and on == 'ลากิจ' and (n1, n2, n3) == (20, 25, 12) and over <= 0 and sent; bad += not ok
             print('✓' if ok else '✗', f'เว็บ {w}px แจ้งลา/ประวัติ', '' if ok else (on, n1, n2, n3, over, sent, err)); err.clear()
             if not pages: bad += 1; print('✗ ไม่พบเมนูหน้าเว็บ')
+        # มาจากระบบอื่น (?next=): ล็อกอินแล้วพากลับถูกระบบ · ชื่อแปลกไม่พาไป
+        for q, want in (('?next=duty&p=rec', '/duty/#rec'), ('?next=sarabun&p=home', '/sarabun/#home'), ('?next=evil', '')):
+            c = b.new_context(); pg = c.new_page(); hit = []
+            pg.on('request', lambda r: hit.append(r.url) if r.is_navigation_request() else None)
+            pg.goto('http://localhost:8787/' + q); pg.wait_for_timeout(800)
+            pg.evaluate("() => { AUTH.me = { key: 'T001', name: 'x', role: 'teacher' }; localStorage.setItem('nfc_sess', 'a'.repeat(48)); goNext(); }"); pg.wait_for_timeout(500)
+            last = pg.url.replace('http://localhost:8787', '') if len(hit) > 1 else ''
+            ok = last == want; bad += not ok; print(('✓' if ok else '✗') + f' กลับหลังล็อกอิน {q} → {last or "อยู่หน้าเดิม"}'); c.close()
         b.close()
 finally: srv.kill()
 sys.exit(1 if bad else 0)
