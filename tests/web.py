@@ -34,7 +34,7 @@ try:
             print('✓' if ok else '✗', f'เว็บ {w}px แจ้งลา/ประวัติ', '' if ok else (on, n1, n2, n3, over, sent, err)); err.clear()
             if not pages: bad += 1; print('✗ ไม่พบเมนูหน้าเว็บ')
         # มาจากระบบอื่น (?next=): ล็อกอินแล้วพากลับถูกระบบ · ชื่อแปลกไม่พาไป
-        for q, want in (('?next=duty&p=rec', '/duty/#rec'), ('?next=sarabun&p=home', '/sarabun/#home'), ('?next=evil', '')):
+        for q, want in (('?next=duty&p=rec', '/duty/#rec'), ('?next=grades&p=find', '/grades/#find'), ('?next=sarabun&p=home', '/sarabun/#home'), ('?next=evil', '')):
             c = b.new_context(); pg = c.new_page(); hit = []
             pg.on('request', lambda r: hit.append(r.url) if r.is_navigation_request() else None)
             pg.goto('http://localhost:8787/' + q); pg.wait_for_timeout(800)
